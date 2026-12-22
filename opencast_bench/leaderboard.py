@@ -124,37 +124,47 @@ def _multi_pareto_svg(entries, flags):
         f'<text x="{pad - 8}" y="{sy(yv) + 4:.1f}" font-size="10" text-anchor="end" fill="var(--muted)">{yv:.0f}</text>'
         for yv in (0, max_y * 0.25, max_y * 0.5, max_y * 0.75, max_y)
     )
+    x_ticks = "".join(
+        f'<text x="{sx(xv):.1f}" y="{h - pad + 18:.1f}" font-size="10" text-anchor="middle" fill="var(--muted)">{xv:.0f}</text>'
+        for xv in (0, max_x * 0.25, max_x * 0.5, max_x * 0.75, max_x)
+    )
     poly = ""
     if len(front) >= 2:
         pts = " ".join(f"{x:.1f},{y:.1f}" for _, x, y in front)
-        poly = f'<polyline points="{pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 3" opacity="0.7"/>'
+        poly = f'<polyline points="{pts}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="6 4" opacity="0.8"/>'
     dots = []
     for e, is_p in zip(entries, flags):
         ov = e["overall"]
         x, y = sx(ov["mean_completion_tokens"]), sy(ov["overall_score"])
         fill = "var(--accent)" if is_p else "var(--neu)"
-        r = 8 if is_p else 5.5
+        r = 7.5 if is_p else 5.5
         lbl = f"{e['model']} ({e['quantization']})"
         tip = (f"{lbl} | {e['suite']} | Score {ov['overall_score']:.2f} | "
                f"Eff {ov['token_efficiency_score']:.2f} | {ov['mean_completion_tokens']:.1f} tok")
+        halo = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="13" fill="var(--accent)" opacity="0.14"/>' if is_p else ""
         text_el = (
-            f'<text x="{x + 11:.1f}" y="{y + 4:.1f}" font-size="11" font-weight="650" fill="var(--fg)">{escape(lbl)}</text>'
+            f'<text x="{x + 12:.1f}" y="{y + 4:.1f}" font-size="11.5" font-weight="700" fill="var(--fg)">{escape(lbl)}</text>'
             if is_p else ""
         )
         dots.append(
-            f'<g><title>{escape(tip)}</title>'
+            f'<g><title>{escape(tip)}</title>{halo}'
             f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" stroke="var(--card)" stroke-width="2"/>'
             f"{text_el}</g>"
         )
     return (
         f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" role="img" aria-label="Leaderboard Pareto Frontier">'
-        f"{grid}"
+        f"{grid}{x_ticks}"
         f'<line x1="{pad}" y1="{h - pad}" x2="{w - pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
         f'<line x1="{pad}" y1="{pad}" x2="{pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
         f"{poly}" + "".join(dots) +
-        f'<text x="{w / 2:.1f}" y="{h - 14}" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
+        f'<text x="{w / 2:.1f}" y="{h - 6}" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
         f'<text x="16" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 {h / 2:.1f})">Gesamt-Score (↑ better)</text>'
         "</svg>"
+        '<div class="legend">'
+        '<span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>Pareto-optimal</span>'
+        '<span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span>'
+        '<span class="legend-item"><span class="legend-dot" style="background:var(--accent-2)"></span>Hover point for details</span>'
+        '</div>'
     )
 
 
@@ -248,7 +258,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<div class="card highlight"><div class="label">Top Gesamt-Score</div>'
         f'<div class="value">{_num(best_score["overall"]["overall_score"]) if best_score else "—"}</div>'
         f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_score["quantization"]) if best_score else "no results"}</div></div>',
-        '<div class="card highlight"><div class="label">Top Token-Efficiency</div>'
+        '<div class="card gold-card"><div class="label">Top Token-Efficiency</div>'
         f'<div class="value">{_num(best_eff["overall"]["token_efficiency_score"]) if best_eff else "—"}</div>'
         f'<div class="meta">{escape(best_eff["model"]) + " · " + escape(best_eff["quantization"]) if best_eff else "no results"}</div></div>',
         '<div class="card"><div class="label">Pareto-Optimal Entries</div>'
@@ -259,7 +269,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         f'<div class="meta">{len(suites)} suite(s) · {len(backends)} engine(s)</div></div>',
         '</div>',
         '<h2>Pareto Frontier (Gesamt-Score vs. Mean Tokens)</h2>',
-        f'<div class="card">{_multi_pareto_svg(ranked, flags)}</div>',
+        f'<div class="chart-card">{_multi_pareto_svg(ranked, flags)}</div>',
         '<h2>All Verified Results</h2>',
         '<div class="filters">'
         '<input type="search" id="lb-search" placeholder="Search model, label, hardware…">'
@@ -299,8 +309,8 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'<td class="left"><span class="quant-tag">{escape(e["quantization"])}</span></td>'
             f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
             f'<td class="left">{escape(e["suite"])} <span class="muted">({e["max_tokens"]})</span></td>'
-            f'<td><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></td>'
-            f'<td>{_num(ov["token_efficiency_score"])}</td>'
+            f'<td><span class="score-cell"><span class="mini-bar"><span class="mini-fill" style="width:{min(100.0, max(0.0, ov["overall_score"])):.1f}%"></span></span><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></span></td>'
+            f'<td><span class="score-cell"><span class="mini-bar"><span class="mini-fill eff" style="width:{min(100.0, max(0.0, ov["token_efficiency_score"])):.1f}%"></span></span>{_num(ov["token_efficiency_score"])}</span></td>'
             f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'
             f'<td>{ov["cutoffs"]}/{ov["n"]}</td>'
             f'<td class="left">{escape(e["hardware"])}</td>'
