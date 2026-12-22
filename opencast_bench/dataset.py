@@ -5,6 +5,7 @@ import random
 from .cases import BANK, digest, dump
 from . import learning  # noqa: F401 - register train and transfer generators
 from . import comprehensive  # noqa: F401 - register hard short comprehensive suite
+from . import hard  # noqa: F401 - register frontier-difficulty hard suite
 from .horizon import LONG, TRAIN_LONG
 
 SUITES = {
@@ -13,6 +14,7 @@ SUITES = {
     "long": ("eval", 1), "train-long": ("train", 1), "train": ("train", 10),
     "calibration": ("calibration", 5), "holdout": ("holdout", 5),
     "comprehensive": ("comprehensive", 2),
+    "hard": ("hard", 1),
     "code-exec": ("comprehensive", 2),
     "safety": ("comprehensive", 2),
     "multilingual": ("comprehensive", 2),

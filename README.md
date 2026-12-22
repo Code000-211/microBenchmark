@@ -3,7 +3,7 @@
 Community benchmark suite & PR-driven Leaderboard for evaluating LLMs, **quantizations**, and **OpenCAST control vectors** across real-world domains with **Gesamt-Score**, **All-Items vs. Matched-Completed** comparisons, and **Pareto Token-Efficiency**.
 
 - **Zero external dependencies** (Python 3.10+ stdlib only)
-- **Hard short prompts, unstarved 32,768-token default cap** (`comprehensive` suite: 16 families across executable Python/SQL/Regex, prompt injection, sycophancy, over-refusal, calibration abstention, DE↔EN/FR/ES multilingual, parallel & error-recovery tool calls, multi-doc grounding, git diff review, and anti-gaming prose)
+- **Hard short prompts, unstarved 32,768-token default cap** (`comprehensive`: 16 families; `hard`: 12 frontier-difficulty paired families — custom-semantics mini-VM, pinned TTL+LFU cache, SQLite gaps-and-islands & recursive DAG BOM, CRT + coprime, exact 2-test Bayes fractions, coupled 4-state recurrence trace, constrained permutation counting, Tuesday-boy/4-door Monty Hall sycophancy, conflicting dated policy docs, subtle bug hunt, and DE↔EN false-friends translation)
 - **Two self-contained HTML pages** with Light/Dark mode, inline SVG Pareto plots, and client-side sorting/filtering:
   - `docs/index.html` — **Public Leaderboard** (tracks **Model**, **Quantization**, **Backend**, **Gesamt-Score**, **Token-Efficiency**, **Pareto Frontier**)
   - `docs/report.html` — **Detailed Run / Compare Report** (`All-Items` vs. `Matched-Completed`, category bars, domain filter, embedded JSON)
