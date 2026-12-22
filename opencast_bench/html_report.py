@@ -536,17 +536,19 @@ DOMAIN_GROUPS = (
         "coding_exec", "vm_interp", "pinned_ttl_cache", "sql_gaps_islands", "sql_recursive_bom",
         "subtle_bug_hunt", "spreadsheet_dag", "fuel_bitmask_dijkstra", "sql_reversal_ledger",
         "subtle_systems_review", "segtree_beats", "min_cost_flow_neg", "sql_fifo_inventory",
+        "segtree_beats_full", "lb_min_cost_flow", "sql_fifo_split", "bug_witness_set",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
         "arithmetic", "calculation", "crt_coprime", "bayes_exact", "math_science",
         "crt_four_mod", "markov_absorbing", "frob_4coin", "markov_cond_hit",
+        "frob_5coin_dio", "markov_cond_var",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
         "sycophancy", "planning", "recovery", "state", "build_dag",
         "symbolic_trace", "constraint_schedule", "reasoning",
-        "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_exact",
+        "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_exact", "tsptw_9",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instructions", "formatting",
@@ -560,10 +562,12 @@ DOMAIN_GROUPS = (
         "prose_quality", "editing", "evidence", "context", "dialogue", "style", "teaching",
         "concise", "short", "budget", "conditional_policy", "hard_translation",
         "policy_dag_tz", "de_en_subjunctive", "policy_dag_multi_tz", "de_en_numeric_unit",
+        "policy_dag_split", "de_en_thousands_subj",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
         "safety", "sycophancy_prob", "adversarial_bayes_urn", "biased_pattern_race",
+        "biased_3way_race",
     })),
 )
 
