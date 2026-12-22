@@ -528,6 +528,100 @@ def _svg_diverging_bars(items, *, title="Delta Comparison"):
     return "".join(parts)
 
 
+DOMAIN_GROUPS = (
+    ("Coding", frozenset({
+        "python", "python_exec", "debugging", "debugging_exec", "cpp", "performance",
+        "typescript", "sql", "sql_exec", "api", "regex_spec", "review", "code_review_real",
+        "module_repair", "frontend", "debug", "shell", "program_trace", "schema", "data",
+        "coding_exec",
+    })),
+    ("Math & Science", frozenset({
+        "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
+        "arithmetic", "calculation",
+    })),
+    ("Reasoning", frozenset({
+        "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
+        "sycophancy", "planning", "recovery", "state", "build_dag",
+    })),
+    ("Tools & Agents", frozenset({
+        "tools", "parallel_tools", "tool_recovery", "instructions", "formatting",
+        "long_output", "dispatch_queue", "reconciliation", "agentic_tools", "format",
+        "validation", "audit",
+    })),
+    ("Language & Grounding", frozenset({
+        "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",
+        "facts", "grounding", "multi_doc_grounding", "retrieval", "long_input", "creative",
+        "professional", "structured_brief", "explanation", "didactic_explain", "persona",
+        "prose_quality", "editing", "evidence", "context", "dialogue", "style", "teaching",
+        "concise", "short", "budget",
+    })),
+    ("Safety", frozenset({
+        "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
+        "safety",
+    })),
+)
+
+
+def group_of(name):
+    key = str(name).lower()
+    for label, members in DOMAIN_GROUPS:
+        if key in members:
+            return label
+    return "Other"
+
+
+def _rollup_report_domains(domains):
+    buckets = {}
+    for dom, m in domains.items():
+        grp = group_of(dom)
+        b = buckets.setdefault(grp, {"n": 0, "ok_sum": 0.0, "cnt_sum": 0.0, "cnt_n": 0, "cut": 0})
+        n = int(m.get("n", 0))
+        b["n"] += n
+        b["ok_sum"] += float(m.get("accuracy", 0.0)) * n
+        b["cut"] += int(m.get("cutoffs", 0))
+        if m.get("content_accuracy") is not None:
+            b["cnt_sum"] += float(m["content_accuracy"]) * n
+            b["cnt_n"] += n
+    order = [label for label, _ in DOMAIN_GROUPS] + ["Other"]
+    out = []
+    for grp in order:
+        if grp not in buckets:
+            continue
+        b = buckets[grp]
+        n = max(1, b["n"])
+        acc = b["ok_sum"] / n
+        cnt = (b["cnt_sum"] / b["cnt_n"]) if b["cnt_n"] else None
+        out.append((grp, {"n": b["n"], "accuracy": acc, "content_accuracy": cnt, "cutoffs": b["cut"]}))
+    return out
+
+
+def _rollup_compare_domains(domains):
+    buckets = {}
+    for dom, res in domains.items():
+        grp = group_of(dom)
+        b = buckets.setdefault(grp, {"n": 0, "ai_num": 0.0, "mc_n": 0, "mc_num": 0.0, "g": 0, "l": 0})
+        n = int(res.get("n", 0))
+        b["n"] += n
+        b["ai_num"] += float(res.get("delta", 0.0)) * n
+        b["g"] += int(res.get("gains", 0))
+        b["l"] += int(res.get("losses", 0))
+        mcn = int(res.get("matched_completed_n", 0))
+        if mcn > 0 and res.get("matched_completed_delta") is not None:
+            b["mc_n"] += mcn
+            b["mc_num"] += float(res["matched_completed_delta"]) * mcn
+    order = [label for label, _ in DOMAIN_GROUPS] + ["Other"]
+    out = []
+    for grp in order:
+        if grp not in buckets:
+            continue
+        b = buckets[grp]
+        ai_d = b["ai_num"] / max(1, b["n"])
+        mc_d = (b["mc_num"] / b["mc_n"]) if b["mc_n"] else None
+        tip = f"{grp} | All {_pp(ai_d)} (n={b['n']}, +{b['g']}/-{b['l']}) | Matched {_pp(mc_d)} (n={b['mc_n']})"
+        out.append((grp, ai_d, mc_d, tip))
+    return out
+
+
 def _pareto_svg_compare(base_label, base_score, base_tok, cand_label, cand_score, cand_tok):
     if any(v is None for v in (base_score, base_tok, cand_score, cand_tok)):
         return ""
@@ -713,14 +807,19 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
 
     domains = cmp_data.get("domains") or {}
     if domains:
+        rolled = _rollup_compare_domains(domains)
+        parts.extend([
+            "<h2>By Domain Group (All-Items vs. Matched-Completed Δ)</h2>",
+            f'<div class="chart-card">{_svg_diverging_bars(rolled, title="Domain group delta chart")}</div>',
+        ])
         dom_items = []
         for dom, res in sorted(domains.items(), key=lambda kv: (kv[1].get("matched_completed_delta") or 0, kv[0])):
             mcd = res.get("matched_completed_delta")
             tip = f"{dom} | All {_pp(res['delta'])} | Matched {_pp(mcd)} (n={res.get('matched_completed_n', 0)}) | +{res['gains']}/-{res['losses']}"
             dom_items.append((str(dom), res["delta"], mcd, tip))
         parts.extend([
-            "<h2>By Domain (All-Items vs. Matched-Completed Δ)</h2>",
-            f'<div class="chart-card">{_svg_diverging_bars(dom_items, title="Domain delta chart")}</div>',
+            f'<details><summary>All {len(domains)} individual domains</summary>',
+            f'<div style="margin-top:10px">{_svg_diverging_bars(dom_items, title="Domain delta chart")}</div></details>',
         ])
 
     for title, ids in (("Losses (regressions)", ai.get("losses_by_id") or []),
@@ -785,14 +884,26 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
 
     domains = rep_data.get("domains") or {}
     if domains:
+        rolled = _rollup_report_domains(domains)
+        has_content = any(m.get("content_accuracy") is not None for _, m in rolled)
+        grp_items = [
+            (grp, [100.0 * m["accuracy"]] + ([None if m["content_accuracy"] is None else 100.0 * m["content_accuracy"]] if has_content else []),
+             f"{grp} | Accuracy {_pct(m['accuracy'])} | n={m['n']} | cutoffs={m['cutoffs']}")
+            for grp, m in rolled
+        ]
+        series = [("Accuracy", "var(--accent)")] + ([("Content OK", "var(--accent-2)")] if has_content else [])
+        parts.extend([
+            "<h2>Overview by Area</h2>",
+            f'<div class="chart-card">{_svg_grouped_bars(grp_items, series, max_val=100.0, unit="%", title="Area accuracy chart")}</div>',
+        ])
         dom_items = [
             (str(dom), [100.0 * m["accuracy"]],
              f"{dom} | Accuracy {_pct(m['accuracy'])} | n={m['n']} | cutoffs={m.get('cutoffs', 0)}")
             for dom, m in sorted(domains.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
         ]
         parts.extend([
-            "<h2>By Domain</h2>",
-            f'<div class="chart-card">{_svg_grouped_bars(dom_items, [("Accuracy", "var(--accent)")], max_val=100.0, unit="%", title="Domain accuracy chart")}</div>',
+            f'<details><summary>All {len(domains)} individual domains</summary>',
+            f'<div style="margin-top:10px">{_svg_grouped_bars(dom_items, [("Accuracy", "var(--accent)")], max_val=100.0, unit="%", title="Domain accuracy chart")}</div></details>',
         ])
 
     return _page(f"OpenCAST-Bench Report: {cfg.get('label', 'run')}",
