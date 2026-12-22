@@ -180,7 +180,7 @@ def check_prose(case, text):
 
 
 # A domain is a reporting stratum. Families, including their two variants, belong to one split only.
-BANK = {s: {} for s in ("eval", "train", "calibration", "holdout", "transfer", "comprehensive", "hard")}
+BANK = {s: {} for s in ("eval", "train", "calibration", "holdout", "transfer", "comprehensive", "hard", "extreme")}
 
 
 def family(domain, route, split="eval"):

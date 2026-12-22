@@ -534,16 +534,19 @@ DOMAIN_GROUPS = (
         "typescript", "sql", "sql_exec", "api", "regex_spec", "review", "code_review_real",
         "module_repair", "frontend", "debug", "shell", "program_trace", "schema", "data",
         "coding_exec", "vm_interp", "pinned_ttl_cache", "sql_gaps_islands", "sql_recursive_bom",
-        "subtle_bug_hunt",
+        "subtle_bug_hunt", "spreadsheet_dag", "fuel_bitmask_dijkstra", "sql_reversal_ledger",
+        "subtle_systems_review",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
         "arithmetic", "calculation", "crt_coprime", "bayes_exact", "math_science",
+        "crt_four_mod", "markov_absorbing",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
         "sycophancy", "planning", "recovery", "state", "build_dag",
         "symbolic_trace", "constraint_schedule", "reasoning",
+        "deep_state_trace", "poset_count_8", "rcpsp_optimal",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instructions", "formatting",
@@ -556,10 +559,11 @@ DOMAIN_GROUPS = (
         "professional", "structured_brief", "explanation", "didactic_explain", "persona",
         "prose_quality", "editing", "evidence", "context", "dialogue", "style", "teaching",
         "concise", "short", "budget", "conditional_policy", "hard_translation",
+        "policy_dag_tz", "de_en_subjunctive",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
-        "safety", "sycophancy_prob",
+        "safety", "sycophancy_prob", "adversarial_bayes_urn",
     })),
 )
 
