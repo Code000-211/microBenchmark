@@ -5,7 +5,7 @@ import json
 import math
 from pathlib import Path
 
-from .html_report import _CSS, _THEME_JS, _num, _pct
+from .html_report import _CSS, _THEME_JS, _num, _pct, _svg_grouped_bars
 from .metrics import pareto_relation, token_efficiency
 
 REQUIRED_FIELDS = (
@@ -176,62 +176,93 @@ _LB_JS = """
   const fBack = document.getElementById('lb-backend');
   const fPareto = document.getElementById('lb-pareto');
   const fSort = document.getElementById('lb-sort');
-  const bars = document.getElementById('lb-bars');
   const tbl = document.getElementById('lb-table');
-  if (!bars) return;
+  const chartBox = document.getElementById('lb-chart');
+  const rawEl = document.getElementById('opencast-leaderboard-data');
+  if (!chartBox || !rawEl) return;
+  const allData = JSON.parse(rawEl.textContent || '[]');
   const tbody = tbl ? tbl.querySelector('tbody') : null;
 
-  function cmp(a, b, key, dir) {
-    const va = a.dataset[key], vb = b.dataset[key];
-    const na = parseFloat(va), nb = parseFloat(vb);
-    if (!Number.isNaN(na) && !Number.isNaN(nb)) return (na - nb) * dir;
-    return va.localeCompare(vb) * dir;
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function renderChart(items) {
+    if (!items.length) {
+      chartBox.innerHTML = '<div class="empty">No matching results.</div>';
+      return;
+    }
+    const rowH = 48, labelW = 240, rightPad = 76, topPad = 32, botPad = 34, chartW = 580;
+    const w = labelW + chartW + rightPad;
+    const h = topPad + items.length * rowH + botPad;
+    const maxV = Math.max(20, ...items.flatMap(e => [e.overall.overall_score, e.overall.token_efficiency_score]));
+    const sx = v => labelW + (Math.max(0, Math.min(maxV, v)) / maxV) * chartW;
+    let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="pareto-svg" style="max-width:1020px" role="img" aria-label="Model benchmark comparison">';
+    [0, 0.25, 0.5, 0.75, 1].forEach(f => {
+      const tv = maxV * f, x = sx(tv);
+      svg += '<line x1="' + x.toFixed(1) + '" y1="' + (topPad - 6) + '" x2="' + x.toFixed(1) + '" y2="' + (h - botPad) + '" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/>';
+      svg += '<text x="' + x.toFixed(1) + '" y="' + (h - botPad + 16) + '" font-size="10.5" text-anchor="middle" fill="var(--muted)">' + tv.toFixed(0) + '</text>';
+    });
+    svg += '<rect x="' + labelW + '" y="6" width="12" height="12" rx="3" fill="var(--accent)"/>';
+    svg += '<text x="' + (labelW + 17) + '" y="16" font-size="11.5" font-weight="680" fill="var(--fg)">Gesamt-Score</text>';
+    svg += '<rect x="' + (labelW + 135) + '" y="6" width="12" height="12" rx="3" fill="var(--accent-2)"/>';
+    svg += '<text x="' + (labelW + 152) + '" y="16" font-size="11.5" font-weight="680" fill="var(--fg)">Token-Efficiency</text>';
+    items.forEach((e, i) => {
+      const y0 = topPad + i * rowH, ym = y0 + rowH / 2;
+      if (i % 2 === 1) svg += '<rect x="0" y="' + y0 + '" width="' + w + '" height="' + rowH + '" rx="6" fill="var(--card-2)" opacity="0.55"/>';
+      const lbl = e.model + ' · ' + e.quantization;
+      const short = lbl.length <= 32 ? lbl : lbl.slice(0, 31) + '…';
+      const sub = e.backend + ' · ' + e.suite + ' (cap ' + e.max_tokens + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok';
+      const tip = lbl + ' | ' + sub + ' | Score ' + e.overall.overall_score.toFixed(2) + ' | Eff ' + e.overall.token_efficiency_score.toFixed(2);
+      const sw = Math.max(e.overall.overall_score > 0 ? 3 : 0, sx(e.overall.overall_score) - labelW);
+      const ew = Math.max(e.overall.token_efficiency_score > 0 ? 3 : 0, sx(e.overall.token_efficiency_score) - labelW);
+      svg += '<g><title>' + esc(tip) + '</title>';
+      svg += '<text x="' + (labelW - 14) + '" y="' + (ym - 3).toFixed(1) + '" font-size="11.8" font-weight="720" text-anchor="end" fill="var(--fg)">' + esc(short) + '</text>';
+      svg += '<text x="' + (labelW - 14) + '" y="' + (ym + 11).toFixed(1) + '" font-size="9.6" text-anchor="end" fill="var(--muted)">' + esc(sub) + '</text>';
+      svg += '<rect x="' + labelW + '" y="' + (ym - 14).toFixed(1) + '" width="' + sw.toFixed(1) + '" height="12" rx="4" fill="var(--accent)"/>';
+      svg += '<text x="' + (labelW + sw + 7).toFixed(1) + '" y="' + (ym - 4).toFixed(1) + '" font-size="10.5" font-weight="740" fill="var(--fg)">' + e.overall.overall_score.toFixed(2) + '</text>';
+      svg += '<rect x="' + labelW + '" y="' + (ym + 2).toFixed(1) + '" width="' + ew.toFixed(1) + '" height="12" rx="4" fill="var(--accent-2)"/>';
+      svg += '<text x="' + (labelW + ew + 7).toFixed(1) + '" y="' + (ym + 12).toFixed(1) + '" font-size="10.5" font-weight="740" fill="var(--fg)">' + e.overall.token_efficiency_score.toFixed(2) + '</text>';
+      svg += '</g>';
+    });
+    svg += '</svg>';
+    chartBox.innerHTML = svg;
   }
 
   function apply() {
     const term = (q.value || '').trim().toLowerCase();
     const s = fSuite.value, qt = fQuant.value, bk = fBack.value, po = fPareto.checked;
-    const raw = fSort ? fSort.value : 'score:-1';
-    const [sortKey, dirStr] = raw.split(':');
-    const sortDir = parseInt(dirStr, 10) || -1;
-
-    const match = el => (!term || el.dataset.search.includes(term))
-      && (!s || el.dataset.suite === s)
-      && (!qt || el.dataset.quant === qt)
-      && (!bk || el.dataset.backend === bk)
-      && (!po || el.dataset.pareto === '1');
-
-    const cardRows = Array.from(bars.querySelectorAll('.bar-row'));
-    cardRows.forEach(el => { el.style.display = match(el) ? '' : 'none'; });
-    cardRows.filter(el => el.style.display !== 'none')
-      .sort((a, b) => cmp(a, b, sortKey, sortDir))
-      .forEach((el, i) => {
-        bars.appendChild(el);
-        const badge = el.querySelector('.rank-badge');
-        if (badge) {
-          badge.textContent = String(i + 1);
-          badge.className = 'rank-badge' + (i < 3 ? ' rank-' + (i + 1) : '');
-        }
-      });
-
+    const [sortKey, dirStr] = (fSort ? fSort.value : 'score:-1').split(':');
+    const dir = parseInt(dirStr, 10) || -1;
+    const getVal = e => ({
+      score: e.overall.overall_score, eff: e.overall.token_efficiency_score,
+      tok: e.overall.mean_completion_tokens, cut: e.overall.cutoffs, date: e.date
+    }[sortKey]);
+    const filtered = allData.filter(e => {
+      const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite).toLowerCase();
+      return (!term || hay.includes(term))
+        && (!s || e.suite === s) && (!qt || e.quantization === qt)
+        && (!bk || e.backend === bk) && (!po || e._pareto);
+    }).sort((a, b) => {
+      const va = getVal(a), vb = getVal(b);
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+      return String(va).localeCompare(String(vb)) * dir;
+    });
+    renderChart(filtered);
     if (tbody) {
       const trs = Array.from(tbody.querySelectorAll('tr'));
-      trs.forEach(tr => { tr.style.display = match(tr) ? '' : 'none'; });
-      trs.filter(tr => tr.style.display !== 'none')
-        .sort((a, b) => cmp(a, b, sortKey, sortDir))
-        .forEach((tr, i) => {
-          tbody.appendChild(tr);
-          const badge = tr.querySelector('.rank-badge');
-          if (badge) {
-            badge.textContent = String(i + 1);
-            badge.className = 'rank-badge' + (i < 3 ? ' rank-' + (i + 1) : '');
-          }
-        });
+      trs.forEach(tr => {
+        const ok = (!term || tr.dataset.search.includes(term))
+          && (!s || tr.dataset.suite === s) && (!qt || tr.dataset.quant === qt)
+          && (!bk || tr.dataset.backend === bk) && (!po || tr.dataset.pareto === '1');
+        tr.style.display = ok ? '' : 'none';
+      });
     }
   }
 
   [q, fSuite, fQuant, fBack, fPareto, fSort].forEach(el => el && el.addEventListener('input', apply));
   [fSuite, fQuant, fBack, fPareto, fSort].forEach(el => el && el.addEventListener('change', apply));
+  apply();
 })();
 """
 
@@ -283,7 +314,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '</div>',
         '<h2>Pareto Frontier (Gesamt-Score vs. Mean Tokens)</h2>',
         f'<div class="chart-card">{_multi_pareto_svg(ranked, flags)}</div>',
-        '<h2>All Verified Results</h2>',
+        '<h2>Model Comparison (Gesamt-Score vs. Token-Efficiency)</h2>',
         '<div class="filters">'
         '<input type="search" id="lb-search" placeholder="Search model, label, hardware…">'
         f'<select id="lb-suite"><option value="">All Suites</option>{opts(suites)}</select>'
@@ -298,50 +329,26 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '</select>'
         '<label><input type="checkbox" id="lb-pareto"> Pareto only</label>'
         '</div>',
-        '<div class="bar-list" id="lb-bars">',
+        '<div class="chart-card" id="lb-chart">',
     ]
-    # Scale bars nicely relative to the best visible score (at least 20 for visual clarity on early runs).
-    max_bar = max([20.0, *(float(e["overall"]["overall_score"]) for e in ranked),
-                   *(float(e["overall"]["token_efficiency_score"]) for e in ranked)])
-    for i, (e, is_p) in enumerate(zip(ranked, flags), 1):
-        ov = e["overall"]
-        rcls = f" rank-{i}" if i <= 3 else ""
-        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']}".lower()
-        p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
-        s_w = max(0.0, min(100.0, 100.0 * ov["overall_score"] / max_bar))
-        e_w = max(0.0, min(100.0, 100.0 * ov["token_efficiency_score"] / max_bar))
-        body.append(
-            f'<div class="bar-row{" is-pareto" if is_p else ""}" '
-            f'data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
-            f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
-            f'data-pareto="{"1" if is_p else "0"}" data-model="{escape(e["model"].lower())}" '
-            f'data-score="{ov["overall_score"]}" data-eff="{ov["token_efficiency_score"]}" '
-            f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
-            f'data-date="{escape(str(e["date"]))}">'
-            '<div class="bar-head">'
-            f'<span class="rank-badge{rcls}">{i}</span>'
-            f'<div><div class="bar-title">{escape(e["model"])}</div>'
-            f'<div class="bar-sub"><span class="quant-tag">{escape(e["quantization"])}</span>'
-            f'<span>{escape(e["backend"])}</span>·<span>{escape(e["suite"])} ({e["max_tokens"]})</span>'
-            f'{p_badge}</div></div></div>'
-            '<div class="bar-tracks">'
-            f'<div class="track-line"><span class="track-lbl">Score</span>'
-            f'<div class="track-bg"><div class="track-fill" style="width:{s_w:.1f}%"></div></div>'
-            f'<span class="track-val">{_num(ov["overall_score"])}</span></div>'
-            f'<div class="track-line"><span class="track-lbl">Efficiency</span>'
-            f'<div class="track-bg"><div class="track-fill eff" style="width:{e_w:.1f}%"></div></div>'
-            f'<span class="track-val">{_num(ov["token_efficiency_score"])}</span></div>'
-            '</div>'
-            '<div class="bar-meta">'
-            f'<span><strong>{_num(ov["mean_completion_tokens"], 1)}</strong> tok/item · cut {ov["cutoffs"]}/{ov["n"]}</span>'
-            f'<span>{escape(e["hardware"])} · {escape(str(e["date"]))}</span>'
-            '</div></div>'
-        )
-    if not ranked:
-        body.append('<div class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</div>')
+    # Server-rendered SVG fallback so the unified chart also works with JS disabled.
+    chart_items = [
+        (f"{e['model']} · {e['quantization']}",
+         [e["overall"]["overall_score"], e["overall"]["token_efficiency_score"]],
+         f"{e['model']} ({e['quantization']}) | {e['backend']} | {e['suite']} | "
+         f"Score {e['overall']['overall_score']:.2f} | Eff {e['overall']['token_efficiency_score']:.2f} | "
+         f"{e['overall']['mean_completion_tokens']:.1f} tok")
+        for e in ranked
+    ]
+    body.append(_svg_grouped_bars(
+        chart_items,
+        [("Gesamt-Score", "var(--accent)"), ("Token-Efficiency", "var(--accent-2)")],
+        max_val=max([20.0, *(e["overall"]["overall_score"] for e in ranked)], default=100.0),
+        title="Model benchmark comparison",
+    ))
     body.extend([
         '</div>',
-        '<details><summary>Compact table view (all columns)</summary>',
+        '<details><summary>Raw details (hardware, cutoffs, dates)</summary>',
         '<div class="table-wrap" style="margin-top:10px;box-shadow:none"><table id="lb-table"><thead><tr>'
         '<th>#</th><th class="left">Model</th><th class="left">Quant</th>'
         '<th class="left">Backend / Label</th><th class="left">Suite (cap)</th>'
@@ -350,6 +357,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '</tr></thead><tbody>',
     ])
     for i, (e, is_p) in enumerate(zip(ranked, flags), 1):
+        e["_pareto"] = bool(is_p)
         ov = e["overall"]
         rcls = f" rank-{i}" if i <= 3 else ""
         search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']}".lower()
@@ -366,8 +374,8 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'<td class="left"><span class="quant-tag">{escape(e["quantization"])}</span></td>'
             f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
             f'<td class="left">{escape(e["suite"])} <span class="muted">({e["max_tokens"]})</span></td>'
-            f'<td><span class="score-cell"><span class="mini-bar"><span class="mini-fill" style="width:{min(100.0, max(0.0, ov["overall_score"])):.1f}%"></span></span><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></span></td>'
-            f'<td><span class="score-cell"><span class="mini-bar"><span class="mini-fill eff" style="width:{min(100.0, max(0.0, ov["token_efficiency_score"])):.1f}%"></span></span>{_num(ov["token_efficiency_score"])}</span></td>'
+            f'<td><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></td>'
+            f'<td>{_num(ov["token_efficiency_score"])}</td>'
             f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'
             f'<td>{ov["cutoffs"]}/{ov["n"]}</td>'
             f'<td class="left">{escape(e["hardware"])}</td>'

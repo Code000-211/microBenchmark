@@ -405,6 +405,129 @@ def _page(title, body_html, raw_json_obj, *, active="report", report_href="repor
     )
 
 
+def _svg_grouped_bars(items, series, *, max_val=100.0, unit="", title="Chart"):
+    """Single unified horizontal grouped SVG bar chart with shared axis & gridlines.
+
+    items: list of (label, values_list, tooltip_text)
+    series: list of (name, color)
+    """
+    if not items:
+        return '<div class="empty">No data.</div>'
+    n_s = len(series)
+    row_h = max(34, 18 * n_s + 14)
+    label_w = 210
+    right_pad = 66
+    top_pad = 30
+    bot_pad = 34
+    chart_w = 560
+    w = label_w + chart_w + right_pad
+    h = top_pad + len(items) * row_h + bot_pad
+    scale_max = max(float(max_val), max((float(v) for _, vals, _ in items for v in vals if v is not None), default=1.0), 1.0)
+
+    def sx(v):
+        return label_w + (max(0.0, min(scale_max, float(v))) / scale_max) * chart_w
+
+    # Grid & ticks
+    ticks = [0.0, 0.25, 0.5, 0.75, 1.0]
+    parts = [f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" style="max-width:980px" role="img" aria-label="{escape(title)}">']
+    for frac in ticks:
+        tv = scale_max * frac
+        x = sx(tv)
+        parts.append(f'<line x1="{x:.1f}" y1="{top_pad - 6}" x2="{x:.1f}" y2="{h - bot_pad}" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/>')
+        parts.append(f'<text x="{x:.1f}" y="{h - bot_pad + 16}" font-size="10.5" text-anchor="middle" fill="var(--muted)">{tv:.0f}{escape(unit)}</text>')
+    # Legend at top
+    lx = label_w
+    for s_name, s_col in series:
+        parts.append(f'<rect x="{lx}" y="6" width="11" height="11" rx="3" fill="{s_col}"/>')
+        parts.append(f'<text x="{lx + 16}" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">{escape(s_name)}</text>')
+        lx += 16 + max(72, len(s_name) * 7 + 22)
+    # Rows
+    bh = 13 if n_s > 1 else 18
+    gap = 3
+    group_h = n_s * bh + (n_s - 1) * gap
+    for idx, (lbl, vals, tip) in enumerate(items):
+        y0 = top_pad + idx * row_h
+        ym = y0 + row_h / 2
+        if idx % 2 == 1:
+            parts.append(f'<rect x="0" y="{y0}" width="{w}" height="{row_h}" rx="6" fill="var(--card-2)" opacity="0.55"/>')
+        parts.append(f'<g><title>{escape(tip)}</title>')
+        short = lbl if len(lbl) <= 28 else lbl[:27] + "…"
+        parts.append(f'<text x="{label_w - 12}" y="{ym + 4:.1f}" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">{escape(short)}</text>')
+        top_bar = ym - group_h / 2
+        for si, val in enumerate(vals):
+            by = top_bar + si * (bh + gap)
+            col = series[si][1]
+            v = 0.0 if val is None else float(val)
+            bw = max(2.0 if v > 0 else 0.0, sx(v) - label_w)
+            parts.append(f'<rect x="{label_w}" y="{by:.1f}" width="{bw:.1f}" height="{bh}" rx="4" fill="{col}"/>')
+            if val is not None:
+                parts.append(f'<text x="{label_w + bw + 6:.1f}" y="{by + bh - 2.5:.1f}" font-size="10.5" font-weight="700" fill="var(--fg)">{v:.1f}{escape(unit)}</text>')
+        parts.append("</g>")
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _svg_diverging_bars(items, *, title="Delta Comparison"):
+    """Single unified diverging SVG chart comparing All-Items Δ vs Matched-Completed Δ."""
+    if not items:
+        return '<div class="empty">No data.</div>'
+    row_h = 38
+    label_w = 175
+    right_pad = 36
+    top_pad = 30
+    bot_pad = 34
+    chart_w = 600
+    w = label_w + chart_w + right_pad
+    h = top_pad + len(items) * row_h + bot_pad
+    abs_max = max(
+        0.10,
+        max((abs(float(v)) for _, ai_d, mc_d, _ in items for v in (ai_d, mc_d) if v is not None), default=0.10),
+    )
+    abs_max = min(1.0, abs_max * 1.18)
+    cx = label_w + chart_w / 2.0
+
+    def sx(v):
+        return cx + (float(v) / abs_max) * (chart_w / 2.0)
+
+    parts = [f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" style="max-width:980px" role="img" aria-label="{escape(title)}">']
+    for frac in (-1.0, -0.5, 0.0, 0.5, 1.0):
+        tv = abs_max * frac
+        x = sx(tv)
+        stroke = "var(--muted)" if frac == 0 else "var(--border)"
+        dash = "" if frac == 0 else ' stroke-dasharray="2 4"'
+        sw = "1.5" if frac == 0 else "1"
+        parts.append(f'<line x1="{x:.1f}" y1="{top_pad - 6}" x2="{x:.1f}" y2="{h - bot_pad}" stroke="{stroke}"{dash} stroke-width="{sw}"/>')
+        parts.append(f'<text x="{x:.1f}" y="{h - bot_pad + 16}" font-size="10.5" text-anchor="middle" fill="var(--muted)">{tv * 100:+.0f} pp</text>')
+    # Legend
+    parts.append(f'<rect x="{label_w}" y="6" width="11" height="11" rx="3" fill="var(--accent)" opacity="0.4"/>')
+    parts.append(f'<text x="{label_w + 16}" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">All-Items Δ</text>')
+    parts.append(f'<rect x="{label_w + 110}" y="6" width="11" height="11" rx="3" fill="var(--accent)"/>')
+    parts.append(f'<text x="{label_w + 126}" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">Matched-Completed Δ (solid)</text>')
+    for idx, (lbl, ai_d, mc_d, tip) in enumerate(items):
+        y0 = top_pad + idx * row_h
+        ym = y0 + row_h / 2
+        if idx % 2 == 1:
+            parts.append(f'<rect x="0" y="{y0}" width="{w}" height="{row_h}" rx="6" fill="var(--card-2)" opacity="0.55"/>')
+        parts.append(f'<g><title>{escape(tip)}</title>')
+        short = lbl if len(lbl) <= 22 else lbl[:21] + "…"
+        parts.append(f'<text x="{label_w - 12}" y="{ym + 4:.1f}" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">{escape(short)}</text>')
+        for val, by, op in ((ai_d, ym - 12, "0.42"), (mc_d, ym + 1, "1.0")):
+            if val is None:
+                continue
+            v = float(val)
+            col = "var(--pos)" if v >= 0 else "var(--neg)"
+            x1, x2 = (cx, sx(v)) if v >= 0 else (sx(v), cx)
+            bw = max(2.0 if abs(v) > 1e-6 else 0.0, x2 - x1)
+            bx = x1 if v >= 0 else cx - bw
+            parts.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="11" rx="3" fill="{col}" opacity="{op}"/>')
+            tx = bx + bw + 5 if v >= 0 else bx - 5
+            anchor = "start" if v >= 0 else "end"
+            parts.append(f'<text x="{tx:.1f}" y="{by + 9:.1f}" font-size="10" font-weight="700" text-anchor="{anchor}" fill="var(--fg)">{v * 100:+.1f} pp</text>')
+        parts.append("</g>")
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 def _pareto_svg_compare(base_label, base_score, base_tok, cand_label, cand_score, cand_tok):
     if any(v is None for v in (base_score, base_tok, cand_score, cand_tok)):
         return ""
@@ -576,44 +699,29 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
 
     cats = cmp_data.get("categories")
     if cats:
-        parts.extend(["<h2>By Category</h2>", '<div class="cmp-bars">'])
+        cat_items = []
         for cat, block in sorted(cats.items()):
             cai, cmc = block["all_items"], block["matched_completed"]
             mc_d = None if cmc is None else cmc["delta"]
-            ctok = "—" if "token_delta" not in cai else f"{cai['token_delta']:+d} tok"
-            parts.append(
-                '<div class="cmp-bar-card">'
-                f'<div class="cmp-bar-top"><span class="cmp-bar-name">{escape(str(cat))}</span>'
-                f'<span><span class="pill {_inv_delta_cls(cai["cutoff_delta"])}">Cut {cai["cutoff_delta"]:+d}</span> '
-                f'<span class="pill {_inv_delta_cls(cai.get("token_delta"))}">{escape(ctok)}</span></span></div>'
-                f'<div class="div-line"><span class="div-lbl">All-Items</span>{_div_bar(cai["delta"])}'
-                f'<span class="div-val {_delta_cls(cai["delta"])}">{_pp(cai["delta"])}</span></div>'
-                f'<div class="div-line"><span class="div-lbl">Matched</span>{_div_bar(mc_d)}'
-                f'<span class="div-val {_delta_cls(mc_d)}">{_pp(mc_d)}</span></div>'
-                "</div>"
-            )
-        parts.append("</div>")
+            tip = (f"{cat} | All-Items {_pp(cai['delta'])} (n={cai['n']}, +{cai['gains']}/-{cai['losses']}) | "
+                   f"Matched {_pp(mc_d)} | Cut {cai['cutoff_delta']:+d}")
+            cat_items.append((str(cat), cai["delta"], mc_d, tip))
+        parts.extend([
+            "<h2>By Category (All-Items vs. Matched-Completed Δ)</h2>",
+            f'<div class="chart-card">{_svg_diverging_bars(cat_items, title="Category delta chart")}</div>',
+        ])
 
     domains = cmp_data.get("domains") or {}
     if domains:
-        parts.extend([
-            "<h2>By Domain</h2>",
-            '<div class="bar-list">',
-        ])
+        dom_items = []
         for dom, res in sorted(domains.items(), key=lambda kv: (kv[1].get("matched_completed_delta") or 0, kv[0])):
             mcd = res.get("matched_completed_delta")
-            mcn = res.get("matched_completed_n", 0)
-            parts.append(
-                '<div class="bar-row" style="grid-template-columns:minmax(160px,0.8fr) minmax(240px,2fr) auto;padding:12px 18px">'
-                f'<div><div class="bar-title">{escape(str(dom))}</div><div class="bar-sub">n={res["n"]} · +{res["gains"]}/-{res["losses"]}</div></div>'
-                '<div class="bar-tracks">'
-                f'<div class="div-line" style="margin:0"><span class="div-lbl">All</span>{_div_bar(res["delta"])}<span class="div-val {_delta_cls(res["delta"])}">{_pp(res["delta"])}</span></div>'
-                f'<div class="div-line" style="margin:0"><span class="div-lbl">Matched</span>{_div_bar(mcd)}<span class="div-val {_delta_cls(mcd)}">{_pp(mcd)}</span></div>'
-                '</div>'
-                f'<div class="bar-meta"><span class="pill">matched n={mcn}</span><span>reg {_pct(res["regression_rate"])}</span></div>'
-                '</div>'
-            )
-        parts.append("</div>")
+            tip = f"{dom} | All {_pp(res['delta'])} | Matched {_pp(mcd)} (n={res.get('matched_completed_n', 0)}) | +{res['gains']}/-{res['losses']}"
+            dom_items.append((str(dom), res["delta"], mcd, tip))
+        parts.extend([
+            "<h2>By Domain (All-Items vs. Matched-Completed Δ)</h2>",
+            f'<div class="chart-card">{_svg_diverging_bars(dom_items, title="Domain delta chart")}</div>',
+        ])
 
     for title, ids in (("Losses (regressions)", ai.get("losses_by_id") or []),
                        ("Gains (recoveries)", ai.get("gains_by_id") or [])):
@@ -665,36 +773,27 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
     ]
     cats = rep_data.get("categories")
     if cats:
-        parts.extend(["<h2>By Category</h2>", '<div class="bar-list">'])
-        for cat, m in sorted(cats.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0])):
-            acc = max(0.0, min(100.0, 100.0 * m["accuracy"]))
-            cnt = 0.0 if m.get("content_accuracy") is None else max(0.0, min(100.0, 100.0 * m["content_accuracy"]))
-            parts.append(
-                '<div class="bar-row" style="grid-template-columns:minmax(160px,0.8fr) minmax(240px,2fr) auto;padding:12px 18px">'
-                f'<div><div class="bar-title">{escape(str(cat))}</div><div class="bar-sub">n={m["n"]} · cutoffs {m.get("cutoffs", 0)}</div></div>'
-                '<div class="bar-tracks">'
-                f'<div class="track-line"><span class="track-lbl">Strict</span><div class="track-bg"><div class="track-fill" style="width:{acc:.1f}%"></div></div><span class="track-val">{_pct(m["accuracy"])}</span></div>'
-                f'<div class="track-line"><span class="track-lbl">Content</span><div class="track-bg"><div class="track-fill eff" style="width:{cnt:.1f}%"></div></div><span class="track-val">{_pct(m.get("content_accuracy"))}</span></div>'
-                '</div>'
-                f'<div class="bar-meta"><span class="pill">fmt {_pct(m.get("format_accuracy"))}</span></div>'
-                '</div>'
-            )
-        parts.append("</div>")
+        cat_items = [
+            (str(cat), [100.0 * m["accuracy"], None if m.get("content_accuracy") is None else 100.0 * m["content_accuracy"]],
+             f"{cat} | Strict {_pct(m['accuracy'])} | Content {_pct(m.get('content_accuracy'))} | n={m['n']}")
+            for cat, m in sorted(cats.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
+        ]
+        parts.extend([
+            "<h2>By Category</h2>",
+            f'<div class="chart-card">{_svg_grouped_bars(cat_items, [("Strict OK", "var(--accent)"), ("Content OK", "var(--accent-2)")], max_val=100.0, unit="%", title="Category accuracy chart")}</div>',
+        ])
 
     domains = rep_data.get("domains") or {}
     if domains:
-        parts.extend(["<h2>By Domain</h2>", '<div class="cmp-bars">'])
-        for dom, m in sorted(domains.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0])):
-            acc = max(0.0, min(100.0, 100.0 * m["accuracy"]))
-            parts.append(
-                '<div class="cmp-bar-card" style="padding:12px 16px">'
-                f'<div class="cmp-bar-top" style="margin-bottom:6px"><span class="cmp-bar-name">{escape(str(dom))}</span>'
-                f'<span class="pill">n={m["n"]} · cut {m.get("cutoffs", 0)}</span></div>'
-                f'<div class="div-line" style="margin:0"><div class="track-bg" style="flex:1;height:11px"><div class="track-fill" style="width:{acc:.1f}%"></div></div>'
-                f'<span class="div-val" style="width:68px">{_pct(m["accuracy"])}</span></div>'
-                '</div>'
-            )
-        parts.append("</div>")
+        dom_items = [
+            (str(dom), [100.0 * m["accuracy"]],
+             f"{dom} | Accuracy {_pct(m['accuracy'])} | n={m['n']} | cutoffs={m.get('cutoffs', 0)}")
+            for dom, m in sorted(domains.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
+        ]
+        parts.extend([
+            "<h2>By Domain</h2>",
+            f'<div class="chart-card">{_svg_grouped_bars(dom_items, [("Accuracy", "var(--accent)")], max_val=100.0, unit="%", title="Domain accuracy chart")}</div>',
+        ])
 
     return _page(f"OpenCAST-Bench Report: {cfg.get('label', 'run')}",
                  "\n".join(parts), rep_data, active="report",
