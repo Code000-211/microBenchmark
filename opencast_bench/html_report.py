@@ -535,18 +535,18 @@ DOMAIN_GROUPS = (
         "module_repair", "frontend", "debug", "shell", "program_trace", "schema", "data",
         "coding_exec", "vm_interp", "pinned_ttl_cache", "sql_gaps_islands", "sql_recursive_bom",
         "subtle_bug_hunt", "spreadsheet_dag", "fuel_bitmask_dijkstra", "sql_reversal_ledger",
-        "subtle_systems_review",
+        "subtle_systems_review", "segtree_beats", "min_cost_flow_neg", "sql_fifo_inventory",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
         "arithmetic", "calculation", "crt_coprime", "bayes_exact", "math_science",
-        "crt_four_mod", "markov_absorbing",
+        "crt_four_mod", "markov_absorbing", "frob_4coin", "markov_cond_hit",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
         "sycophancy", "planning", "recovery", "state", "build_dag",
         "symbolic_trace", "constraint_schedule", "reasoning",
-        "deep_state_trace", "poset_count_8", "rcpsp_optimal",
+        "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_exact",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instructions", "formatting",
@@ -559,11 +559,11 @@ DOMAIN_GROUPS = (
         "professional", "structured_brief", "explanation", "didactic_explain", "persona",
         "prose_quality", "editing", "evidence", "context", "dialogue", "style", "teaching",
         "concise", "short", "budget", "conditional_policy", "hard_translation",
-        "policy_dag_tz", "de_en_subjunctive",
+        "policy_dag_tz", "de_en_subjunctive", "policy_dag_multi_tz", "de_en_numeric_unit",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
-        "safety", "sycophancy_prob", "adversarial_bayes_urn",
+        "safety", "sycophancy_prob", "adversarial_bayes_urn", "biased_pattern_race",
     })),
 )
 
