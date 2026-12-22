@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "model": "Qwen3-4B",
+  "quantization": "BF16",
+  "suite": "flash-mini-6",
+  "max_tokens": 96,
+  "label": "stock",
+  "backend": "hf-ocn2",
+  "hardware": "1x Radeon AI PRO R9700 32GB",
+  "date": "2026-12-21",
+  "submitter": "Code000-211",
+  "notes": "Smoke baseline with native chat template and enable_thinking=false (6 tasks).",
+  "overall": {
+    "n": 6,
+    "accuracy": 0.0,
+    "overall_score": 0.0,
+    "token_efficiency_score": 0.0,
+    "mean_completion_tokens": 174.5,
+    "cutoffs": 0,
+    "completed_accuracy": 0.0
+  },
+  "domains": {
+    "algebra": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "python": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "reconciliation": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    }
+  }
+}

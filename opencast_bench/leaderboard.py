@@ -1,0 +1,327 @@
+"""Community PR submission schema validator and multi-model Pareto Leaderboard HTML generator."""
+from datetime import date
+from html import escape
+import json
+import math
+from pathlib import Path
+
+from .html_report import _CSS, _THEME_JS, _num, _pct
+from .metrics import pareto_relation, token_efficiency
+
+REQUIRED_FIELDS = (
+    "schema_version", "model", "quantization", "suite", "max_tokens",
+    "label", "backend", "hardware", "date", "overall",
+)
+
+REQUIRED_OVERALL = ("n", "accuracy", "overall_score", "token_efficiency_score",
+                    "mean_completion_tokens", "cutoffs")
+
+
+def validate_submission(obj, origin="<submission>"):
+    """Validate one PR result JSON object. Raises ValueError with a clear message on error."""
+    if not isinstance(obj, dict):
+        raise ValueError(f"{origin}: submission must be a JSON object")
+    for field in REQUIRED_FIELDS:
+        if field not in obj:
+            raise ValueError(f"{origin}: missing required field '{field}'")
+    if obj["schema_version"] != 1:
+        raise ValueError(f"{origin}: unsupported schema_version {obj['schema_version']!r} (expected 1)")
+    for sfield in ("model", "quantization", "suite", "label", "backend", "hardware"):
+        val = obj[sfield]
+        if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"{origin}: '{sfield}' must be a non-empty string")
+    mt = obj["max_tokens"]
+    if isinstance(mt, bool) or not isinstance(mt, int) or mt < 1:
+        raise ValueError(f"{origin}: 'max_tokens' must be a positive integer")
+    try:
+        date.fromisoformat(str(obj["date"]))
+    except ValueError as exc:
+        raise ValueError(f"{origin}: 'date' must be YYYY-MM-DD") from exc
+
+    ov = obj["overall"]
+    if not isinstance(ov, dict):
+        raise ValueError(f"{origin}: 'overall' must be an object")
+    for field in REQUIRED_OVERALL:
+        if field not in ov:
+            raise ValueError(f"{origin}: missing 'overall.{field}'")
+    n = ov["n"]
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError(f"{origin}: 'overall.n' must be a positive integer")
+    cutoffs = ov["cutoffs"]
+    if isinstance(cutoffs, bool) or not isinstance(cutoffs, int) or not 0 <= cutoffs <= n:
+        raise ValueError(f"{origin}: 'overall.cutoffs' must be an integer in [0, n]")
+    for key, lo, hi in (("accuracy", 0.0, 1.0), ("overall_score", 0.0, 100.0),
+                        ("token_efficiency_score", 0.0, 100.0)):
+        val = ov[key]
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not lo <= val <= hi:
+            raise ValueError(f"{origin}: 'overall.{key}' must be a finite number in [{lo}, {hi}]")
+    mtok = ov["mean_completion_tokens"]
+    if isinstance(mtok, bool) or not isinstance(mtok, (int, float)) or not math.isfinite(mtok) or mtok < 0:
+        raise ValueError(f"{origin}: 'overall.mean_completion_tokens' must be finite and >= 0")
+    expected_eff = token_efficiency(ov["overall_score"], mtok)
+    if abs(float(ov["token_efficiency_score"]) - expected_eff) > 0.15:
+        raise ValueError(
+            f"{origin}: 'overall.token_efficiency_score' ({ov['token_efficiency_score']}) does not match "
+            f"formula result ({expected_eff}) from overall_score and mean_completion_tokens"
+        )
+    return obj
+
+
+def load_results(results_dir):
+    """Load and validate every *.json submission in results_dir."""
+    root = Path(results_dir)
+    entries = []
+    for path in sorted(root.glob("*.json")):
+        obj = json.loads(path.read_text(encoding="utf-8"))
+        validate_submission(obj, origin=str(path))
+        entry = dict(obj)
+        entry["_file"] = path.name
+        entries.append(entry)
+    return entries
+
+
+def compute_pareto_flags(entries):
+    """Compute Pareto optimality separately within each suite (apples-to-apples!)."""
+    by_suite = {}
+    for idx, e in enumerate(entries):
+        by_suite.setdefault(e["suite"], []).append(idx)
+    flags = [False] * len(entries)
+    for idxs in by_suite.values():
+        for i in idxs:
+            si = entries[i]["overall"]["overall_score"]
+            ti = entries[i]["overall"]["mean_completion_tokens"]
+            dominated = any(
+                pareto_relation(si, ti,
+                                entries[j]["overall"]["overall_score"],
+                                entries[j]["overall"]["mean_completion_tokens"]) == "dominates"
+                for j in idxs if j != i
+            )
+            flags[i] = not dominated
+    return flags
+
+
+def _multi_pareto_svg(entries, flags):
+    if not entries:
+        return '<div class="empty">No benchmark submissions yet.</div>'
+    w, h, pad = 760, 290, 56
+    max_x = max(10.0, max(float(e["overall"]["mean_completion_tokens"]) for e in entries)) * 1.15
+    max_y = min(100.0, max(10.0, max(float(e["overall"]["overall_score"]) for e in entries) * 1.2 + 5.0))
+
+    def sx(t):
+        return pad + (float(t) / max_x) * (w - 2 * pad)
+
+    def sy(s):
+        return (h - pad) - (float(s) / max_y) * (h - 2 * pad)
+
+    # Connect Pareto-optimal points ordered by mean tokens.
+    front = sorted(
+        [(e, sx(e["overall"]["mean_completion_tokens"]), sy(e["overall"]["overall_score"]))
+         for e, is_p in zip(entries, flags) if is_p],
+        key=lambda item: item[1],
+    )
+    grid = "".join(
+        f'<line x1="{pad}" y1="{sy(yv):.1f}" x2="{w - pad}" y2="{sy(yv):.1f}" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/>'
+        f'<text x="{pad - 8}" y="{sy(yv) + 4:.1f}" font-size="10" text-anchor="end" fill="var(--muted)">{yv:.0f}</text>'
+        for yv in (0, max_y * 0.25, max_y * 0.5, max_y * 0.75, max_y)
+    )
+    poly = ""
+    if len(front) >= 2:
+        pts = " ".join(f"{x:.1f},{y:.1f}" for _, x, y in front)
+        poly = f'<polyline points="{pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 3" opacity="0.7"/>'
+    dots = []
+    for e, is_p in zip(entries, flags):
+        ov = e["overall"]
+        x, y = sx(ov["mean_completion_tokens"]), sy(ov["overall_score"])
+        fill = "var(--accent)" if is_p else "var(--neu)"
+        r = 8 if is_p else 5.5
+        lbl = f"{e['model']} ({e['quantization']})"
+        tip = (f"{lbl} | {e['suite']} | Score {ov['overall_score']:.2f} | "
+               f"Eff {ov['token_efficiency_score']:.2f} | {ov['mean_completion_tokens']:.1f} tok")
+        text_el = (
+            f'<text x="{x + 11:.1f}" y="{y + 4:.1f}" font-size="11" font-weight="650" fill="var(--fg)">{escape(lbl)}</text>'
+            if is_p else ""
+        )
+        dots.append(
+            f'<g><title>{escape(tip)}</title>'
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" stroke="var(--card)" stroke-width="2"/>'
+            f"{text_el}</g>"
+        )
+    return (
+        f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" role="img" aria-label="Leaderboard Pareto Frontier">'
+        f"{grid}"
+        f'<line x1="{pad}" y1="{h - pad}" x2="{w - pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
+        f'<line x1="{pad}" y1="{pad}" x2="{pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
+        f"{poly}" + "".join(dots) +
+        f'<text x="{w / 2:.1f}" y="{h - 14}" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
+        f'<text x="16" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 {h / 2:.1f})">Gesamt-Score (↑ better)</text>'
+        "</svg>"
+    )
+
+
+_LB_JS = """
+(function(){
+  const q = document.getElementById('lb-search');
+  const fSuite = document.getElementById('lb-suite');
+  const fQuant = document.getElementById('lb-quant');
+  const fBack = document.getElementById('lb-backend');
+  const fPareto = document.getElementById('lb-pareto');
+  const tbl = document.getElementById('lb-table');
+  if (!tbl) return;
+  const tbody = tbl.querySelector('tbody');
+  let sortKey = 'score', sortDir = -1;
+
+  function apply() {
+    const term = (q.value || '').trim().toLowerCase();
+    const s = fSuite.value, qt = fQuant.value, bk = fBack.value, po = fPareto.checked;
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    rows.forEach(tr => {
+      const ok = (!term || tr.dataset.search.includes(term))
+        && (!s || tr.dataset.suite === s)
+        && (!qt || tr.dataset.quant === qt)
+        && (!bk || tr.dataset.backend === bk)
+        && (!po || tr.dataset.pareto === '1');
+      tr.style.display = ok ? '' : 'none';
+    });
+    const visible = rows.filter(tr => tr.style.display !== 'none');
+    visible.sort((a, b) => {
+      const va = a.dataset[sortKey], vb = b.dataset[sortKey];
+      const na = parseFloat(va), nb = parseFloat(vb);
+      if (!Number.isNaN(na) && !Number.isNaN(nb)) return (na - nb) * sortDir;
+      return va.localeCompare(vb) * sortDir;
+    });
+    visible.forEach((tr, i) => {
+      tbody.appendChild(tr);
+      const badge = tr.querySelector('.rank-badge');
+      if (badge) {
+        badge.textContent = String(i + 1);
+        badge.className = 'rank-badge' + (i < 3 ? ' rank-' + (i + 1) : '');
+      }
+    });
+  }
+
+  [q, fSuite, fQuant, fBack, fPareto].forEach(el => el && el.addEventListener('input', apply));
+  [fSuite, fQuant, fBack, fPareto].forEach(el => el && el.addEventListener('change', apply));
+  tbl.querySelectorAll('th.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+      const k = th.dataset.sort;
+      if (sortKey === k) sortDir *= -1;
+      else { sortKey = k; sortDir = (k === 'tok' || k === 'cut' || k === 'model') ? 1 : -1; }
+      apply();
+    });
+  });
+})();
+"""
+
+
+def render_leaderboard_html(entries, *, report_href="report.html", repo_url="https://github.com/Code000-211/opencast-bench"):
+    """Render Page 2: Public PR-driven Leaderboard showing Model, Quantization & Pareto front."""
+    ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
+    flags = compute_pareto_flags(ranked)
+    best_score = ranked[0] if ranked else None
+    best_eff = max(ranked, key=lambda e: e["overall"]["token_efficiency_score"]) if ranked else None
+    pareto_cnt = sum(flags)
+    suites = sorted({e["suite"] for e in ranked})
+    quants = sorted({e["quantization"] for e in ranked})
+    backends = sorted({e["backend"] for e in ranked})
+    unique_models = len({(e["model"], e["quantization"]) for e in ranked})
+
+    def opts(vals):
+        return "".join(f'<option value="{escape(v)}">{escape(v)}</option>' for v in vals)
+
+    nav = (
+        '<nav class="topnav"><div class="topnav-inner">'
+        '<div class="brand"><span class="brand-dot"></span><span>OpenCAST-Bench</span></div>'
+        f'<div class="navlinks"><a class="navlink" href="{escape(report_href)}">Latest Report</a>'
+        '<a class="navlink active" href="index.html">Leaderboard</a>'
+        '<button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div>'
+        '</div></nav>'
+    )
+
+    body = [
+        '<header class="hero"><div>',
+        '<h1>Best Benchmark Results</h1>',
+        '<div class="sub"><span>Community leaderboard tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Gesamt-Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.</span></div>',
+        '</div>'
+        f'<a class="cta" href="{escape(repo_url)}/blob/main/CONTRIBUTING.md">Submit Result (PR)</a>'
+        '</header>',
+        '<div class="grid">',
+        '<div class="card highlight"><div class="label">Top Gesamt-Score</div>'
+        f'<div class="value">{_num(best_score["overall"]["overall_score"]) if best_score else "—"}</div>'
+        f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_score["quantization"]) if best_score else "no results"}</div></div>',
+        '<div class="card highlight"><div class="label">Top Token-Efficiency</div>'
+        f'<div class="value">{_num(best_eff["overall"]["token_efficiency_score"]) if best_eff else "—"}</div>'
+        f'<div class="meta">{escape(best_eff["model"]) + " · " + escape(best_eff["quantization"]) if best_eff else "no results"}</div></div>',
+        '<div class="card"><div class="label">Pareto-Optimal Entries</div>'
+        f'<div class="value">{pareto_cnt}</div>'
+        f'<div class="meta">out of {len(ranked)} verified runs</div></div>',
+        '<div class="card"><div class="label">Model × Quant Combos</div>'
+        f'<div class="value">{unique_models}</div>'
+        f'<div class="meta">{len(suites)} suite(s) · {len(backends)} engine(s)</div></div>',
+        '</div>',
+        '<h2>Pareto Frontier (Gesamt-Score vs. Mean Tokens)</h2>',
+        f'<div class="card">{_multi_pareto_svg(ranked, flags)}</div>',
+        '<h2>All Verified Results</h2>',
+        '<div class="filters">'
+        '<input type="search" id="lb-search" placeholder="Search model, label, hardware…">'
+        f'<select id="lb-suite"><option value="">All Suites</option>{opts(suites)}</select>'
+        f'<select id="lb-quant"><option value="">All Quants</option>{opts(quants)}</select>'
+        f'<select id="lb-backend"><option value="">All Backends</option>{opts(backends)}</select>'
+        '<label><input type="checkbox" id="lb-pareto"> Pareto only</label>'
+        '</div>',
+        '<div class="table-wrap"><table id="lb-table"><thead><tr>'
+        '<th>#</th><th class="sortable left" data-sort="model">Model</th>'
+        '<th class="sortable left" data-sort="quant">Quant</th>'
+        '<th class="left">Backend / Label</th>'
+        '<th class="left">Suite (cap)</th>'
+        '<th class="sortable" data-sort="score">Gesamt-Score</th>'
+        '<th class="sortable" data-sort="eff">Token-Eff.</th>'
+        '<th class="sortable" data-sort="tok">Mean Tok</th>'
+        '<th class="sortable" data-sort="cut">Cutoffs</th>'
+        '<th class="left">Hardware</th>'
+        '<th class="sortable" data-sort="date">Date</th>'
+        '<th>Pareto</th>'
+        '</tr></thead><tbody>',
+    ]
+    for i, (e, is_p) in enumerate(zip(ranked, flags), 1):
+        ov = e["overall"]
+        rcls = f" rank-{i}" if i <= 3 else ""
+        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']}".lower()
+        p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
+        body.append(
+            f'<tr data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
+            f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
+            f'data-pareto="{"1" if is_p else "0"}" data-model="{escape(e["model"].lower())}" '
+            f'data-score="{ov["overall_score"]}" data-eff="{ov["token_efficiency_score"]}" '
+            f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
+            f'data-date="{escape(str(e["date"]))}">'
+            f'<td><span class="rank-badge{rcls}">{i}</span></td>'
+            f'<td class="left"><strong>{escape(e["model"])}</strong></td>'
+            f'<td class="left"><span class="quant-tag">{escape(e["quantization"])}</span></td>'
+            f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
+            f'<td class="left">{escape(e["suite"])} <span class="muted">({e["max_tokens"]})</span></td>'
+            f'<td><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></td>'
+            f'<td>{_num(ov["token_efficiency_score"])}</td>'
+            f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'
+            f'<td>{ov["cutoffs"]}/{ov["n"]}</td>'
+            f'<td class="left">{escape(e["hardware"])}</td>'
+            f'<td>{escape(str(e["date"]))}</td>'
+            f'<td>{p_badge}</td></tr>'
+        )
+    if not ranked:
+        body.append('<tr><td colspan="12" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
+    body.append("</tbody></table></div>")
+
+    raw = json.dumps(ranked, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
+    return (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
+        '<title>OpenCAST-Bench Leaderboard</title>\n'
+        f"<style>{_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
+        + "\n".join(body) +
+        f'\n<footer>OpenCAST-Bench Leaderboard · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
+        "</div>\n"
+        f'<script type="application/json" id="opencast-leaderboard-data">{raw}</script>\n'
+        f"<script>{_THEME_JS}{_LB_JS}</script>\n"
+        "</body>\n</html>\n"
+    )

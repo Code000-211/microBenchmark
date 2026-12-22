@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "model": "NemoChonk-Nano-95B-A7B-Preview",
+  "quantization": "BF16",
+  "suite": "flash-wide-64",
+  "max_tokens": 512,
+  "label": "stock",
+  "backend": "nemoarch",
+  "hardware": "2x Radeon AI PRO R9700 32GB",
+  "date": "2026-12-21",
+  "submitter": "Code000-211",
+  "notes": "Baseline stock run from OpenCAST autocalibrate wide panel (raw completion mode).",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.0625,
+    "overall_score": 6.25,
+    "token_efficiency_score": 6.03,
+    "mean_completion_tokens": 37.16,
+    "cutoffs": 1,
+    "completed_accuracy": 0.063492
+  },
+  "domains": {
+    "abstention": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0
+    },
+    "algebra": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "api": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "causal": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "chemistry": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "combinatorics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "constraints": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "debugging": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0
+    },
+    "discrete_math": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "experiment": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "factual": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0
+    },
+    "instructions": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "logic": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "performance": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "physics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "planning": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "probability": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "professional": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "python": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "reconciliation": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "recovery": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "retrieval": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "review": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1
+    },
+    "spatial": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "state": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "statistics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "translation": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0
+    }
+  }
+}
