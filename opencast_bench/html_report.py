@@ -293,6 +293,46 @@ summary { cursor: pointer; font-weight: 680; font-size: 0.92rem; }
   padding: 3px 9px; border-radius: 7px; background: var(--card-2); border: 1px solid var(--border);
 }
 .empty { padding: 38px 20px; text-align: center; color: var(--muted); }
+.bar-list { display: flex; flex-direction: column; gap: 12px; }
+.bar-row {
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+  padding: 16px 20px; box-shadow: var(--shadow);
+  display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(260px, 1.8fr) auto;
+  gap: 18px; align-items: center; transition: transform .12s, border-color .15s;
+}
+.bar-row:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); }
+.bar-row.is-pareto { border-left: 4px solid var(--accent); }
+.bar-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bar-title { font-weight: 780; font-size: 0.98rem; letter-spacing: -0.015em; line-height: 1.25; }
+.bar-sub { font-size: 0.78rem; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bar-tracks { display: flex; flex-direction: column; gap: 8px; }
+.track-line { display: grid; grid-template-columns: 74px 1fr 78px; gap: 10px; align-items: center; }
+.track-lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 720; color: var(--muted); }
+.track-bg { height: 14px; border-radius: 999px; background: var(--track); overflow: hidden; position: relative; }
+.track-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0d9488, #2dd4bf); transition: width .35s ease; }
+.track-fill.eff { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.track-fill.neg { background: linear-gradient(90deg, #be123c, #fb7185); }
+.track-val { font-size: 0.85rem; font-weight: 760; text-align: right; font-variant-numeric: tabular-nums; }
+.bar-meta { text-align: right; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.cmp-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.cmp-bar-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 15px;
+  padding: 15px 18px; box-shadow: var(--shadow);
+}
+.cmp-bar-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.cmp-bar-name { font-weight: 760; font-size: 0.94rem; }
+.div-track { position: relative; height: 12px; border-radius: 999px; background: var(--track); flex: 1; }
+.div-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1.5px; background: var(--muted); opacity: 0.7; }
+.div-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+.div-fill.pos { background: linear-gradient(90deg, #14b8a6, #0d9488); }
+.div-fill.neg { background: linear-gradient(90deg, #be123c, #fb7185); }
+.div-line { display: flex; align-items: center; gap: 10px; margin-top: 7px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.div-lbl { width: 68px; font-size: 0.72rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.div-val { width: 88px; text-align: right; font-weight: 740; }
+@media (max-width: 820px) {
+  .bar-row { grid-template-columns: 1fr; gap: 12px; }
+  .bar-meta { flex-direction: row; justify-content: space-between; align-items: center; }
+}
 footer { margin-top: 44px; color: var(--muted); font-size: 0.8rem; text-align: center; }
 footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 @media print {
@@ -475,6 +515,14 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
     def mc_val(key, fmt):
         return "—" if mc is None else fmt(mc.get(key))
 
+    def _div_bar(delta, scale=0.5):
+        if delta is None:
+            return '<div class="div-track"><div class="div-zero"></div></div>'
+        frac = min(1.0, abs(delta) / max(scale, 1e-6)) * 50.0
+        cls = _delta_cls(delta)
+        st = f"left:50%;width:{frac:.1f}%" if delta >= 0 else f"left:{50.0 - frac:.1f}%;width:{frac:.1f}%"
+        return f'<div class="div-track"><div class="div-fill {cls}" style="{st}"></div><div class="div-zero"></div></div>'
+
     rows = [
         ("Items (n)", str(ai["n"]), "—" if mc is None else str(mc["n"])),
         (cmp_data["baseline"], _pct(ai["baseline"]), mc_val("baseline", _pct)),
@@ -490,60 +538,82 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
         rows.append(("Tokens / Solve",
                      f"{ai.get('baseline_tokens_per_solve')} → {ai.get('candidate_tokens_per_solve')}",
                      "shared subset"))
+    # Visual side-by-side diverging bar summary for All-Items vs. Matched-Completed.
+    mc_d_ov = None if mc is None else mc["delta"]
+    mc_gl = "—" if mc is None else f"+{mc['gains']}/-{mc['losses']}"
     parts.extend([
         "<h2>Overall Comparison (All-Items vs. Matched-Completed)</h2>",
-        '<div class="table-wrap"><table><thead><tr>'
+        '<div class="cmp-bars">',
+        '<div class="cmp-bar-card"><div class="cmp-bar-top"><span class="cmp-bar-name">All-Items</span>'
+        f'<span class="pill">n = {ai["n"]} · +{ai["gains"]}/-{ai["losses"]}</span></div>'
+        f'<div class="div-line"><span class="div-lbl">Delta</span>{_div_bar(ai["delta"])}'
+        f'<span class="div-val {_delta_cls(ai["delta"])}">{_pp(ai["delta"])}</span></div>'
+        f'<div class="div-line"><span class="div-lbl">Baseline</span>'
+        f'<div class="track-bg" style="flex:1"><div class="track-fill" style="width:{100*ai["baseline"]:.1f}%;opacity:0.45"></div></div>'
+        f'<span class="div-val">{_pct(ai["baseline"])}</span></div>'
+        f'<div class="div-line"><span class="div-lbl">Candidate</span>'
+        f'<div class="track-bg" style="flex:1"><div class="track-fill" style="width:{100*ai["candidate"]:.1f}%"></div></div>'
+        f'<span class="div-val">{_pct(ai["candidate"])}</span></div></div>',
+        '<div class="cmp-bar-card"><div class="cmp-bar-top"><span class="cmp-bar-name">Matched-Completed</span>'
+        f'<span class="pill">n = {0 if mc is None else mc["n"]} · {mc_gl}</span></div>'
+        f'<div class="div-line"><span class="div-lbl">Delta</span>{_div_bar(mc_d_ov)}'
+        f'<span class="div-val {_delta_cls(mc_d_ov)}">{_pp(mc_d_ov)}</span></div>'
+        f'<div class="div-line"><span class="div-lbl">Baseline</span>'
+        f'<div class="track-bg" style="flex:1"><div class="track-fill eff" style="width:{0 if mc is None else 100*mc["baseline"]:.1f}%;opacity:0.45"></div></div>'
+        f'<span class="div-val">{mc_val("baseline", _pct)}</span></div>'
+        f'<div class="div-line"><span class="div-lbl">Candidate</span>'
+        f'<div class="track-bg" style="flex:1"><div class="track-fill eff" style="width:{0 if mc is None else 100*mc["candidate"]:.1f}%"></div></div>'
+        f'<span class="div-val">{mc_val("candidate", _pct)}</span></div></div>',
+        '</div>',
+        '<details><summary>Detailed comparison table</summary>',
+        '<div class="table-wrap" style="margin-top:10px;box-shadow:none"><table><thead><tr>'
         "<th>Metric</th><th>All-Items</th><th>Matched-Completed</th>"
         "</tr></thead><tbody>",
     ])
     for lbl, v1, v2 in rows:
         parts.append(f"<tr><td>{escape(str(lbl))}</td><td>{escape(v1)}</td><td>{escape(v2)}</td></tr>")
-    parts.append("</tbody></table></div>")
+    parts.append("</tbody></table></div></details>")
 
     cats = cmp_data.get("categories")
     if cats:
-        parts.extend([
-            "<h2>By Category</h2>",
-            '<div class="table-wrap"><table><thead><tr>'
-            "<th>Category</th><th>Matched Δ Bar</th><th>All-Items Δ</th><th>Matched-Completed Δ</th>"
-            "<th>Cutoffs Δ</th><th>Tokens Δ</th>"
-            "</tr></thead><tbody>",
-        ])
+        parts.extend(["<h2>By Category</h2>", '<div class="cmp-bars">'])
         for cat, block in sorted(cats.items()):
             cai, cmc = block["all_items"], block["matched_completed"]
             mc_d = None if cmc is None else cmc["delta"]
-            mc_txt = "—" if cmc is None else f"{_pp(mc_d)} (n={cmc['n']}, +{cmc['gains']}/-{cmc['losses']})"
-            ctok = "—" if "token_delta" not in cai else f"{cai['token_delta']:+d}"
+            ctok = "—" if "token_delta" not in cai else f"{cai['token_delta']:+d} tok"
             parts.append(
-                f"<tr><td><strong>{escape(str(cat))}</strong></td>"
-                f"<td>{_bar(mc_d)}</td>"
-                f'<td class="{_delta_cls(cai["delta"])}">{_pp(cai["delta"])} <span class="muted">(n={cai["n"]}, +{cai["gains"]}/-{cai["losses"]})</span></td>'
-                f'<td class="{_delta_cls(mc_d)}">{escape(mc_txt)}</td>'
-                f'<td class="{_inv_delta_cls(cai["cutoff_delta"])}">{cai["cutoff_delta"]:+d}</td>'
-                f'<td class="{_inv_delta_cls(cai.get("token_delta"))}">{escape(ctok)}</td></tr>'
+                '<div class="cmp-bar-card">'
+                f'<div class="cmp-bar-top"><span class="cmp-bar-name">{escape(str(cat))}</span>'
+                f'<span><span class="pill {_inv_delta_cls(cai["cutoff_delta"])}">Cut {cai["cutoff_delta"]:+d}</span> '
+                f'<span class="pill {_inv_delta_cls(cai.get("token_delta"))}">{escape(ctok)}</span></span></div>'
+                f'<div class="div-line"><span class="div-lbl">All-Items</span>{_div_bar(cai["delta"])}'
+                f'<span class="div-val {_delta_cls(cai["delta"])}">{_pp(cai["delta"])}</span></div>'
+                f'<div class="div-line"><span class="div-lbl">Matched</span>{_div_bar(mc_d)}'
+                f'<span class="div-val {_delta_cls(mc_d)}">{_pp(mc_d)}</span></div>'
+                "</div>"
             )
-        parts.append("</tbody></table></div>")
+        parts.append("</div>")
 
     domains = cmp_data.get("domains") or {}
     if domains:
         parts.extend([
             "<h2>By Domain</h2>",
-            '<div class="filters"><input type="search" id="dom-filter" placeholder="Filter domains…"></div>',
-            '<div class="table-wrap"><table id="dom-table"><thead><tr>'
-            "<th>Domain</th><th>n</th><th>All-Items Δ</th><th>Matched Δ</th><th>Gains / Losses</th><th>Regression</th>"
-            "</tr></thead><tbody>",
+            '<div class="bar-list">',
         ])
         for dom, res in sorted(domains.items(), key=lambda kv: (kv[1].get("matched_completed_delta") or 0, kv[0])):
             mcd = res.get("matched_completed_delta")
             mcn = res.get("matched_completed_n", 0)
             parts.append(
-                f"<tr><td>{escape(str(dom))}</td><td>{res['n']}</td>"
-                f'<td class="{_delta_cls(res["delta"])}">{_pp(res["delta"])}</td>'
-                f'<td class="{_delta_cls(mcd)}">{_pp(mcd)} <span class="muted">(n={mcn})</span></td>'
-                f"<td>+{res['gains']} / -{res['losses']}</td>"
-                f"<td>{_pct(res['regression_rate'])}</td></tr>"
+                '<div class="bar-row" style="grid-template-columns:minmax(160px,0.8fr) minmax(240px,2fr) auto;padding:12px 18px">'
+                f'<div><div class="bar-title">{escape(str(dom))}</div><div class="bar-sub">n={res["n"]} · +{res["gains"]}/-{res["losses"]}</div></div>'
+                '<div class="bar-tracks">'
+                f'<div class="div-line" style="margin:0"><span class="div-lbl">All</span>{_div_bar(res["delta"])}<span class="div-val {_delta_cls(res["delta"])}">{_pp(res["delta"])}</span></div>'
+                f'<div class="div-line" style="margin:0"><span class="div-lbl">Matched</span>{_div_bar(mcd)}<span class="div-val {_delta_cls(mcd)}">{_pp(mcd)}</span></div>'
+                '</div>'
+                f'<div class="bar-meta"><span class="pill">matched n={mcn}</span><span>reg {_pct(res["regression_rate"])}</span></div>'
+                '</div>'
             )
-        parts.append("</tbody></table></div>")
+        parts.append("</div>")
 
     for title, ids in (("Losses (regressions)", ai.get("losses_by_id") or []),
                        ("Gains (recoveries)", ai.get("gains_by_id") or [])):
@@ -595,42 +665,36 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
     ]
     cats = rep_data.get("categories")
     if cats:
-        parts.extend([
-            "<h2>By Category</h2>",
-            '<div class="table-wrap"><table><thead><tr>'
-            "<th>Category</th><th>Accuracy</th><th>Bar</th><th>Content</th><th>Format</th><th>Cutoffs</th><th>Tokens</th>"
-            "</tr></thead><tbody>",
-        ])
-        for cat, m in sorted(cats.items()):
+        parts.extend(["<h2>By Category</h2>", '<div class="bar-list">'])
+        for cat, m in sorted(cats.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0])):
+            acc = max(0.0, min(100.0, 100.0 * m["accuracy"]))
+            cnt = 0.0 if m.get("content_accuracy") is None else max(0.0, min(100.0, 100.0 * m["content_accuracy"]))
             parts.append(
-                f"<tr><td><strong>{escape(str(cat))}</strong></td>"
-                f"<td>{_pct(m['accuracy'])} <span class=\"muted\">(n={m['n']})</span></td>"
-                f"<td>{_progress_bar(m['accuracy'])}</td>"
-                f"<td>{_pct(m.get('content_accuracy'))}</td>"
-                f"<td>{_pct(m.get('format_accuracy'))}</td>"
-                f"<td>{m.get('cutoffs', 0)}</td>"
-                f"<td>{m.get('completion_tokens') if m.get('completion_tokens') is not None else '—'}</td></tr>"
+                '<div class="bar-row" style="grid-template-columns:minmax(160px,0.8fr) minmax(240px,2fr) auto;padding:12px 18px">'
+                f'<div><div class="bar-title">{escape(str(cat))}</div><div class="bar-sub">n={m["n"]} · cutoffs {m.get("cutoffs", 0)}</div></div>'
+                '<div class="bar-tracks">'
+                f'<div class="track-line"><span class="track-lbl">Strict</span><div class="track-bg"><div class="track-fill" style="width:{acc:.1f}%"></div></div><span class="track-val">{_pct(m["accuracy"])}</span></div>'
+                f'<div class="track-line"><span class="track-lbl">Content</span><div class="track-bg"><div class="track-fill eff" style="width:{cnt:.1f}%"></div></div><span class="track-val">{_pct(m.get("content_accuracy"))}</span></div>'
+                '</div>'
+                f'<div class="bar-meta"><span class="pill">fmt {_pct(m.get("format_accuracy"))}</span></div>'
+                '</div>'
             )
-        parts.append("</tbody></table></div>")
+        parts.append("</div>")
 
     domains = rep_data.get("domains") or {}
     if domains:
-        parts.extend([
-            "<h2>By Domain</h2>",
-            '<div class="filters"><input type="search" id="dom-filter" placeholder="Filter domains…"></div>',
-            '<div class="table-wrap"><table id="dom-table"><thead><tr>'
-            "<th>Domain</th><th>n</th><th>Accuracy</th><th>Bar</th><th>Content</th><th>Cutoffs</th>"
-            "</tr></thead><tbody>",
-        ])
-        for dom, m in sorted(domains.items()):
+        parts.extend(["<h2>By Domain</h2>", '<div class="cmp-bars">'])
+        for dom, m in sorted(domains.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0])):
+            acc = max(0.0, min(100.0, 100.0 * m["accuracy"]))
             parts.append(
-                f"<tr><td>{escape(str(dom))}</td><td>{m['n']}</td>"
-                f"<td>{_pct(m['accuracy'])}</td>"
-                f"<td>{_progress_bar(m['accuracy'])}</td>"
-                f"<td>{_pct(m.get('content_accuracy'))}</td>"
-                f"<td>{m.get('cutoffs', 0)}</td></tr>"
+                '<div class="cmp-bar-card" style="padding:12px 16px">'
+                f'<div class="cmp-bar-top" style="margin-bottom:6px"><span class="cmp-bar-name">{escape(str(dom))}</span>'
+                f'<span class="pill">n={m["n"]} · cut {m.get("cutoffs", 0)}</span></div>'
+                f'<div class="div-line" style="margin:0"><div class="track-bg" style="flex:1;height:11px"><div class="track-fill" style="width:{acc:.1f}%"></div></div>'
+                f'<span class="div-val" style="width:68px">{_pct(m["accuracy"])}</span></div>'
+                '</div>'
             )
-        parts.append("</tbody></table></div>")
+        parts.append("</div>")
 
     return _page(f"OpenCAST-Bench Report: {cfg.get('label', 'run')}",
                  "\n".join(parts), rep_data, active="report",
