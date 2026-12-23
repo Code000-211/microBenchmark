@@ -59,8 +59,8 @@ python -m microbenchmark list
 python -m microbenchmark generate tasks.jsonl
 
 # Run against any OpenAI-compatible endpoint (5 seeds by default; --seeds 42 for 1x; --no-cap to omit max_tokens)
-python -m microbenchmark run tasks.jsonl stock.jsonl --label stock --allow-exec --workers 16
-python -m microbenchmark run tasks.jsonl cand.jsonl  --label cand  --allow-exec --workers 16
+python -m microbenchmark run tasks.jsonl stock.jsonl --label stock --allow-exec
+python -m microbenchmark run tasks.jsonl cand.jsonl  --label cand  --allow-exec
 
 # Single-run HTML + JSON report (optionally embed backend config)
 python -m microbenchmark report stock.jsonl --json-out report.json --html-out report.html --config server.yaml
