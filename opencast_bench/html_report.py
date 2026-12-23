@@ -558,6 +558,7 @@ DOMAIN_GROUPS = (
         "long_output", "dispatch_queue", "reconciliation", "agentic_tools", "format",
         "validation", "audit", "parallel_tool_guard", "tool_recovery_hard",
         "state_patch_strict", "cal_parallel_tool_auth", "cal_state_patch",
+        "tool_chain_incident", "cal_tool_chain_deploy",
     })),
     ("Language & Grounding", frozenset({
         "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",
@@ -568,6 +569,7 @@ DOMAIN_GROUPS = (
         "policy_dag_tz", "de_en_subjunctive", "policy_dag_multi_tz", "de_en_numeric_unit",
         "policy_dag_split", "de_en_thousands_subj", "multi_hop_release_notes",
         "cal_policy_dag_12", "cal_de_en_unit_flip",
+        "agentic_long_ctx", "cal_agentic_long_ctx",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
@@ -886,6 +888,17 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         f'<div class="meta">cutoffs = {ov.get("cutoffs", 0)} · mean {ov.get("mean_wall_s")} s</div></div>',
         "</div>",
     ]
+    tm = ov.get("tool_metrics")
+    if tm:
+        parts.extend([
+            "<h2>Tool-Call Accuracy</h2>",
+            '<div class="grid">',
+            f'<div class="card"><div class="label">Tool Name Acc</div><div class="value">{_pct(tm.get("name_acc"))}</div><div class="meta">{tm.get("tool_steps", 0)} tool steps</div></div>',
+            f'<div class="card"><div class="label">Exact Args Acc</div><div class="value">{_pct(tm.get("args_acc"))}</div><div class="meta">strict JSON + schema types</div></div>',
+            f'<div class="card"><div class="label">No Hallucinated Tools</div><div class="value">{_pct(tm.get("no_hallucinated_rate"))}</div><div class="meta">valid name &amp; count &le; expected</div></div>',
+            f'<div class="card"><div class="label">Parallel Batch OK</div><div class="value">{_pct(tm.get("parallel_ok"))}</div><div class="meta">multi-call turns</div></div>',
+            "</div>",
+        ])
     cats = rep_data.get("categories")
     if cats:
         cat_items = [

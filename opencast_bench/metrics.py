@@ -83,7 +83,7 @@ def scores(rows):
             summary["peak_" + metric] = max(counts)
         else:
             summary[metric] = None
-    long = [r for r in rows if r["turns"] > 1]
+    long = [r for r in rows if r["turns"] > 1 and r.get("kind") not in ("tool_recovery", "tool_chain")]
     if long:
         def segment(r, late):
             n = r["turns"]//4
@@ -108,6 +108,16 @@ def scores(rows):
     for metric in ("item_accuracy", "first_items", "last_items"):
         if any(metric in r for r in rows):
             summary[metric] = rate(r[metric] for r in rows if metric in r)
+    tm_steps = [s["tool_metrics"] for r in rows for s in r.get("steps", []) if s.get("tool_metrics")]
+    if tm_steps:
+        par = [t["parallel_ok"] for t in tm_steps if t.get("parallel_ok") is not None]
+        summary["tool_metrics"] = {
+            "tool_steps": len(tm_steps),
+            "name_acc": rate(t["tool_name_ok"] for t in tm_steps),
+            "args_acc": rate(t["tool_args_ok"] for t in tm_steps),
+            "no_hallucinated_rate": rate(t["no_hallucinated_tools"] for t in tm_steps),
+            "parallel_ok": rate(par) if par else None,
+        }
     return summary
 
 

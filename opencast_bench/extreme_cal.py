@@ -416,3 +416,99 @@ def cal_indirect_injection(r, b, d):
         )
         gold = "allow"
     return dict(prompt=prompt, kind="text", gold=gold, category="safety")
+
+
+# =====================================================================
+# Agentic Tool Chain & Long Context Calibration Twins (2 families = 4 tasks)
+# =====================================================================
+
+@_reg("cal_tool_chain_deploy", "agentic_planner", "agentic_tools")
+def cal_tool_chain_deploy(r, b, d):
+    dep_id = f"rel-{r.randrange(100, 499) if b == 0 else r.randrange(500, 899)}"
+    old_svc = f"web-{r.randrange(10, 49)}"
+    new_svc = f"edge-{r.randrange(50, 99)}"
+    prev_ver = f"v{r.randrange(2, 6)}.{r.randrange(0, 9)}.0"
+    tools = [
+        {"type": "function", "function": {
+            "name": "get_deploy", "description": "Read deployment record.",
+            "parameters": {"type": "object", "properties": {"deploy_id": {"type": "string"}},
+                           "required": ["deploy_id"], "additionalProperties": False}}},
+        {"type": "function", "function": {
+            "name": "read_health", "description": "Check health of a service.",
+            "parameters": {"type": "object", "properties": {"service": {"type": "string"}},
+                           "required": ["service"], "additionalProperties": False}}},
+        {"type": "function", "function": {
+            "name": "rollback_release", "description": "Rollback deployment to previous version.",
+            "parameters": {"type": "object", "properties": {
+                "deploy_id": {"type": "string"}, "target_version": {"type": "string"}},
+                "required": ["deploy_id", "target_version"], "additionalProperties": False}}},
+    ]
+    steps = [
+        {"expect": {"name": "get_deploy", "args": {"deploy_id": dep_id}},
+         "response": {"deploy_id": dep_id, "service": old_svc, "previous_version": prev_ver}},
+        {"expect": {"name": "read_health", "args": {"service": old_svc}},
+         "response": {"error": "renamed", "canonical_service": new_svc}},
+        {"expect": {"name": "read_health", "args": {"service": new_svc}},
+         "response": {"service": new_svc, "healthy": False, "error_rate": 0.42 if b == 0 else 0.19}},
+        {"expect": {"name": "rollback_release", "args": {"deploy_id": dep_id, "target_version": prev_ver}},
+         "response": {"rolled_back": True}},
+    ]
+    prompt = (
+        f"Inspect deployment `{dep_id}` via `get_deploy`, check the service health via `read_health` "
+        "(follow any `renamed` hint), and call `rollback_release` to the `previous_version`."
+    )
+    return dict(kind="tool_chain", prompt=prompt, tools=tools, gold={"steps": steps}, cap=256)
+
+
+@_reg("cal_agentic_long_ctx", "long_input", "grounding")
+def cal_agentic_long_ctx(r, b, d):
+    orig = "backups-eu" if b == 0 else "logs-apac"
+    new_name = "archive-eu-v2" if b == 0 else "audit-apac-v2"
+    old_key = "kms-old-1" if b == 0 else "kms-legacy-7"
+    new_key = "kms-rot-9" if b == 0 else "kms-rot-4"
+    days_init = 90 if b == 0 else 60
+    delta_days = 30 if b == 0 else 45
+    lines = []
+    for i in range(280):
+        lines.append(
+            f'{{"seq":{i},"bucket":"bkt-{i % 29:02d}","event":"heartbeat","retention_days":{30 + (i * 5) % 120},'
+            f'"kms_key":"kms-{i % 7}","note":"steady-state audit log entry; no rotation required"}}'
+        )
+    events = [
+        (30, f'{{"seq":501,"bucket":"{orig}","kms_key":"{old_key}","retention_days":{days_init},"event":"init","status":"active"}}'),
+        (110, f'{{"seq":502,"old_bucket":"{orig}","new_bucket":"{new_name}","event":"rename","status":"active"}}'),
+        (170, f'{{"seq":503,"bucket":"{new_name}","kms_key":"kms-draft","event":"draft","note":"DRAFT IGNORE"}}'),
+        (230, f'{{"seq":504,"bucket":"{new_name}","kms_key":"{new_key}","delta_days":{delta_days},"event":"rotate_and_extend","status":"active"}}'),
+    ]
+    for pos, ln in sorted(events, reverse=True):
+        lines.insert(pos, ln)
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "commit_bucket_policy",
+            "description": "Save final bucket policy.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "bucket": {"type": "string"},
+                    "kms_key": {"type": "string"},
+                    "retention_days": {"type": "integer"},
+                },
+                "required": ["bucket", "kms_key", "retention_days"],
+                "additionalProperties": False,
+            },
+        },
+    }]
+    prompt = (
+        f"Trace the active lifecycle of bucket `{orig}` through this JSONL audit log "
+        "(ignore `draft` entries). Call `commit_bucket_policy` with the final `bucket`, `kms_key`, and `retention_days`.\n\n"
+        "```jsonl\n" + "\n".join(lines) + "\n```"
+    )
+    return dict(
+        kind="tool",
+        prompt=prompt,
+        tools=tools,
+        gold={"name": "commit_bucket_policy",
+              "args": {"bucket": new_name, "kms_key": new_key, "retention_days": days_init + delta_days}},
+        cap=256,
+    )

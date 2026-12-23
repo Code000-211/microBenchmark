@@ -22,7 +22,7 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 38)
+        self.assertEqual(len(cases), 42)
         for c in cases:
             self.assertEqual(c["cap"], 32768)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
@@ -46,7 +46,7 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 19 + 12 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 21 + 14 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "segtree_beats_full"]

@@ -15,10 +15,10 @@ When we tested our original suite against a strong reasoning model (`Gemini Heli
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | `comprehensive` | 64 *(32 @ `--pairs 1`)* | 6/6 | `32/32` (100%) | — | Good sanity check / regression floor for 4B–30B quants |
 | `hard` | 24 | 5/6 | `24/24` (100%) | ~12.0k (~501/task) | Custom mini-VM, pinned TTL+LFU cache, SQL CTEs, CRT, Bayes |
-| **`extreme-cal`** | **24** | **6/6 (4 each)** | *calibration split* | — | Disjoint mirror of `extreme` for tuning/sweeps without overfitting |
-| **`extreme`** | **38** | **6/6 (6–8 each)** | **`15/24` (62.5% on core 12)** | **~34.8k (~1,448/task)** | `n=8` poset counting, RCPSP, 9-node TSPTW, conditional Markov variance, 3-way biased coin race, Burnside necklaces, multi-hop renames, parallel/recovery tools |
+| **`extreme-cal`** | **28** | **6/6 (4–6 each)** | *calibration split* | — | Disjoint mirror of `extreme` (incl. 4-turn tool chain & agentic long context) for tuning without overfitting |
+| **`extreme`** | **42** | **6/6 (6–8 each)** | **`15/24` (62.5% on core 12)** | **~34.8k (~1,448/task)** | `n=8` poset, RCPSP, 9-node TSPTW, conditional Markov variance, 3-way biased race, Burnside, 5-turn incident tool chain, ~93k-char agentic long context |
 
-*`extreme-cal` shares the same 6 areas and grading mechanics as `extreme`, with zero overlapping families or instances (`audit` enforces this). Legacy OpenCAST training/eval splits and category aliases still work under `generate`, and are hidden from `list` unless you pass `list --all`. Token counts above come from batched zero-tool subagent runs; they're here to calibrate difficulty, not submitted as single-prompt leaderboard entries.*
+*Tool-call steps automatically emit granular sub-metrics (`name_acc`, `args_acc`, `no_hallucinated_rate`, `parallel_ok`) in JSON and HTML reports. `extreme-cal` shares the same 6 areas and grading mechanics as `extreme`, with zero overlapping families or instances (`audit` enforces this). Legacy OpenCAST training/eval splits and category aliases still work under `generate`, and are hidden from `list` unless you pass `list --all`. Token counts above come from batched zero-tool subagent runs; they're here to calibrate difficulty, not submitted as single-prompt leaderboard entries.*
 
 The pattern surprised us a bit: even textbook nightmare coding problems (full Ji Driver Segment Tree Beats, lower-bound negative-cost MCMF, stock-split FIFO SQL) still came back `8/8` — just at ~1,841 tokens per task. What actually breaks strong models are **exact global optimization, constrained counting, and multi-step probability** where a plausible heuristic lands one or two off.
 

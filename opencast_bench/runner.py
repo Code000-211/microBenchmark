@@ -13,7 +13,7 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None
 
-from .cases import check_prose, diagnose, digest, dump, grade, strict_json
+from .cases import check_prose, diagnose, diagnose_tool_calls, digest, dump, grade, strict_json
 from .code_exec import evaluate_code, extract_code_block
 from .comprehensive import check_rubric_ext
 from .dataset import load_manifest, read
@@ -122,10 +122,12 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None)
     start = time.monotonic()
     episode = None
     is_tool_recovery = case["kind"] == "tool_recovery"
+    is_tool_chain = case["kind"] == "tool_chain"
+    chain_steps = case["gold"]["steps"] if is_tool_chain else None
     if "turns" in case:
         episode = RepairEpisode(case) if case["kind"] == "repair" else Episode(case)
     messages, steps = [], []
-    turns = 2 if is_tool_recovery else case.get("turns", 1)
+    turns = 2 if is_tool_recovery else (len(chain_steps) if is_tool_chain else case.get("turns", 1))
     row = {k: case[k] for k in ("id", "pair", "variant", "family", "domain", "route", "split", "kind")}
     if "category" in case:
         row["category"] = case["category"]
@@ -149,6 +151,26 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None)
                 messages.append({"role": "assistant", "content": steps[-1]["answer"] or None,
                                  "tool_calls": steps[-1]["calls"]})
                 messages.append({"role": "tool", "tool_call_id": call_id, "content": prompt})
+        elif is_tool_chain:
+            cs = chain_steps[i]
+            expect = cs["expect"]
+            t_kind = cs.get("kind") or ("multi_tool" if isinstance(expect, list) else "tool")
+            task = dict(kind=t_kind, gold=expect, tools=case.get("tools"))
+            if i == 0:
+                prompt = case["prompt"]
+                messages.append({"role": "user", "content": prompt})
+            else:
+                prev_calls = steps[-1]["calls"]
+                prev_resp = chain_steps[i - 1]["response"]
+                prompt = prev_resp if isinstance(prev_resp, str) else dump(prev_resp)
+                messages.append({"role": "assistant", "content": steps[-1]["answer"] or None,
+                                 "tool_calls": prev_calls})
+                if prev_calls:
+                    for ci, pc in enumerate(prev_calls):
+                        cid = pc.get("id") or f"call_{i - 1}_{ci}"
+                        messages.append({"role": "tool", "tool_call_id": cid, "content": prompt})
+                else:
+                    messages.append({"role": "user", "content": prompt})
         else:
             prompt, task = case["prompt"], case
             messages.append({"role": "user", "content": prompt})
@@ -178,6 +200,9 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None)
                         sec=round(time.monotonic()-t0, 5), usage=usage, seed=req_seed)
             if exec_info is not None:
                 step["exec"] = exec_info
+            tm = diagnose_tool_calls(task, calls, tools=case.get("tools"))
+            if tm is not None:
+                step["tool_metrics"] = tm
             if task["kind"] == "rubric":
                 step["checks"] = check_prose(task, text)
             elif task["kind"] == "rubric_ext":
@@ -199,6 +224,8 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None)
                 row["cutoff"] = True
                 break
             if is_tool_recovery and i == 0 and not calls:
+                break
+            if is_tool_chain and task["kind"] in ("tool", "multi_tool") and not calls:
                 break
         except (OSError, http.client.HTTPException, RuntimeError, KeyError, TypeError, ValueError, IndexError, AttributeError) as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"[:500]
