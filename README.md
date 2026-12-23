@@ -11,13 +11,13 @@ Every task is generated deterministically in pure Python stdlib and graded again
 
 When we tested our original suite against a strong reasoning model (`Gemini Helium`, low thinking, zero tools), it swept it at `32/32`. Even our first "hard" suite came back `24/24`. So instead of piling on trivia, we kept climbing until things actually broke:
 
-| Suite | Tasks | Gemini Helium (low, no tools) | Output tokens | What breaks |
+| Suite | Default tasks | Gemini Helium (low, no tools) | Output tokens | What breaks |
 | :--- | :---: | :---: | :---: | :--- |
-| `comprehensive` | 32 | `32/32` (100%) | — | Good sanity check / regression floor for 4B–30B quants |
+| `comprehensive` | 64 *(32 @ `--pairs 1`)* | `32/32` (100%) | — | Good sanity check / regression floor for 4B–30B quants |
 | `hard` | 24 | `24/24` (100%) | ~12.0k (~501/task) | Custom mini-VM, pinned TTL+LFU cache, SQL CTEs, CRT, Bayes |
 | `extreme` | 24 | **`15/24` (62.5%)** | **~34.8k (~1,448/task)** | `n=8` poset counting, RCPSP scheduling, 9-node TSPTW, conditional Markov variance, 3-way biased coin race |
 
-*Token counts above come from batched zero-tool subagent runs; they're here to calibrate difficulty, not submitted as single-prompt leaderboard entries.*
+*Legacy OpenCAST training/eval splits and category aliases still work under `generate`, and are hidden from `list` unless you pass `list --all`. Token counts above come from batched zero-tool subagent runs; they're here to calibrate difficulty, not submitted as single-prompt leaderboard entries.*
 
 The pattern surprised us a bit: even textbook nightmare coding problems (full Ji Driver Segment Tree Beats, lower-bound negative-cost MCMF, stock-split FIFO SQL) still came back `8/8` — just at ~1,841 tokens per task. What actually breaks strong models are **exact global optimization, constrained counting, and multi-step probability** where a plausible heuristic lands one or two off.
 

@@ -17,10 +17,14 @@ def positive(text):
     return n
 
 
+PRIMARY_SUITES = ("comprehensive", "hard", "extreme")
+
+
 def main():
-    parser = argparse.ArgumentParser(description="OpenCAST paired regression and training data tools")
+    parser = argparse.ArgumentParser(description="microBenchmark: compact, deterministic LLM benchmarks")
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("list", help="show suite families")
+    p_list = commands.add_parser("list", help="show primary benchmark suites (use --all for legacy splits)")
+    p_list.add_argument("--all", action="store_true", help="include legacy OpenCAST training/eval splits and aliases")
     p = commands.add_parser("generate", help="create a frozen task manifest with verification labels")
     p.add_argument("suite", choices=SUITES)
     p.add_argument("output")
@@ -86,7 +90,15 @@ def main():
             result = dict(path=output, tasks=len(items), requests=sum(c.get("turns", 1) for c in items),
                           max_generated_tokens=sum(c.get("turns", 1)*c["cap"] for c in items))
         elif action == "list":
-            result = {name: list(catalog(name)) for name in SUITES}
+            show_all = args.pop("all")
+            names = SUITES if show_all else {k: SUITES[k] for k in PRIMARY_SUITES}
+            result = {
+                name: {
+                    "tasks": len(catalog(name)) * 2 * default_pairs,
+                    "families": list(catalog(name)),
+                }
+                for name, (_, default_pairs) in names.items()
+            }
         elif action == "report":
             json_out = args.pop("json_out")
             html_out = args.pop("html_out")
