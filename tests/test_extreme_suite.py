@@ -72,20 +72,20 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        self.assertEqual(by_fam["frob_5coin_dio"][0]["gold"], [72, 41])
-        self.assertEqual(by_fam["frob_5coin_dio"][1]["gold"], 23)
-        self.assertEqual(by_fam["markov_cond_var"][0]["gold"], [1596801957, 138109504])
-        self.assertEqual(by_fam["markov_cond_var"][1]["gold"], [921595269, 97614400])
+        self.assertEqual(by_fam["frob_5coin_dio"][0]["gold"], [72, 40, 3])
+        self.assertEqual(by_fam["frob_5coin_dio"][1]["gold"], 15)
+        self.assertEqual(by_fam["markov_cond_var"][0]["gold"], [60504151277, 2982470544])
+        self.assertEqual(by_fam["markov_cond_var"][1]["gold"], [46678372685, 2806032784])
         self.assertEqual(by_fam["tsptw_9"][0]["gold"], 34)
         self.assertEqual(by_fam["tsptw_9"][1]["gold"], 46)
         self.assertEqual(by_fam["biased_3way_race"][0]["gold"], [225, 511])
         self.assertEqual(by_fam["biased_3way_race"][1]["gold"], [43, 216])
         self.assertEqual(by_fam["poset_count_8"][0]["gold"], 84)
         self.assertEqual(by_fam["poset_count_8"][1]["gold"], 80)
-        self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 15)
-        self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 12)
-        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 36)
-        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 29)
+        self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 17)
+        self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 14)
+        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 108)
+        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 93)
         self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"]["pooled_diff_pp"], 18)
         self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"]["pooled_diff_pp"], 21)
         self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"]["slo_ms"], 330)
@@ -104,26 +104,28 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        # 1. Hard world knowledge: 2-fact JSON array over timeless niche facts
+        # 1. Hard world knowledge: 4-fact JSON array over timeless expert facts
         wk0, wk1 = by_fam["world_knowledge_hard"]
         self.assertEqual(wk0["kind"], "json")
-        self.assertEqual(len(wk0["gold"]), 2)
-        self.assertEqual(len(wk1["gold"]), 2)
+        self.assertEqual(len(wk0["gold"]), 4)
+        self.assertEqual(len(wk1["gold"]), 4)
         self.assertNotEqual(wk0["prompt"], wk1["prompt"])
 
-        # 2. Creative constrained writing: 'e'-lipogram (b=0) & 6-line 'y'-less acrostic (b=1)
+        # 2. Creative constrained writing: 'e'-lipogram (b=0) & 6-line 'y'+'z'-less acrostic (b=1)
         cr0, cr1 = by_fam["creative_constrained"]
         self.assertEqual(cr0["spec"]["forbidden_chars"], ["e"])
         self.assertFalse(check_rubric_ext(cr0, "This line has forbidden vowel.")["forbidden_chars"])
         self.assertFalse(check_rubric_ext(cr0, "No quotes around talking.")["dialogue"])
         acro = cr1["spec"]["acrostic"]
         self.assertEqual(len(acro), 6)
-        self.assertEqual(cr1["spec"]["forbidden_chars"], ["y"])
+        self.assertEqual(cr1["spec"]["forbidden_chars"], ["y", "z"])
         self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest")["acrostic"])
 
-        # 3. 6-file repo debugging: buggy versions fail, fixed patches pass 6/6 in isolated python -I
+        # 3. 6-file repo debugging: NO `# BUG:` hints leaked, buggy versions fail, fixed patches pass 6/6
         rp0, rp1 = by_fam["repo_multifile_bug"]
         self.assertEqual(rp0["kind"], "repo_exec")
+        self.assertNotIn("# BUG:", rp0["prompt"])
+        self.assertNotIn("# BUG:", rp1["prompt"])
         self.assertEqual(len(rp0["spec"]["files"]), 6)
         self.assertEqual(len(rp1["spec"]["files"]), 6)
         self.assertFalse(evaluate_code(rp0, json.dumps({"service.py": rp0["spec"]["files"]["service.py"]}))["ok"])
