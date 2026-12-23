@@ -62,7 +62,10 @@ def catalog(suite):
     return bank
 
 
-def generate(suite, seed=42, pairs=None, difficulty=2, turns=16, records=0, families=()):
+DEFAULT_SUITE = "extreme"
+
+
+def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, records=0, families=()):
     split, default = SUITES[suite]
     bank = catalog(suite)
     names = list(families or bank)

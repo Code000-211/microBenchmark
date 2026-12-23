@@ -39,8 +39,8 @@ The pattern surprised us a bit: even textbook nightmare coding problems (full Ji
 ```bash
 python -m opencast_bench list
 
-# Generate a suite (comprehensive | hard | extreme)
-python -m opencast_bench generate extreme tasks.jsonl
+# Generate the default 'extreme' suite (42 tasks, 21 domains; or pass hard | extreme-cal | comprehensive)
+python -m opencast_bench generate tasks.jsonl
 
 # Run against any OpenAI-compatible endpoint (5 seeds by default; add --no-cap to omit max_tokens, or --seeds 42 for 1x)
 python -m opencast_bench run tasks.jsonl stock.jsonl --label stock --allow-exec --workers 16

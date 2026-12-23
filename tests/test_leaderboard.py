@@ -166,6 +166,24 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("--judge-url and --judge-model", proc.stderr)
 
+        # 6. `generate <output>` defaults to `extreme` (42 tasks, 21 domains)
+        import json as _json
+        import tempfile as _tf
+        from opencast_bench.dataset import DEFAULT_SUITE, generate
+        self.assertEqual(DEFAULT_SUITE, "extreme")
+        self.assertEqual(len(list(generate())), 42)
+        with _tf.TemporaryDirectory() as tmp:
+            out_mf = str(Path(tmp) / "default.jsonl")
+            gp = subprocess.run(
+                [sys.executable, "-m", "opencast_bench", "generate", out_mf],
+                cwd=Path(__file__).resolve().parent.parent,
+                capture_output=True, text=True,
+            )
+            self.assertEqual(gp.returncode, 0, gp.stderr)
+            meta_out = _json.loads(gp.stdout)
+            self.assertEqual(meta_out["suite"], "extreme")
+            self.assertEqual(meta_out["tasks"], 42)
+
     def test_radiance_yaml_config_and_lossless_checks(self):
         import hashlib
         import json

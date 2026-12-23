@@ -6,9 +6,9 @@ Submit verified microBenchmark runs via Pull Request so we keep an open, reprodu
 
 1. **Run the benchmark** (use `--allow-exec` for `comprehensive` / `hard` / `extreme` so Python/SQL/Regex tasks run in the isolated evaluator):
    ```bash
-   python -m opencast_bench generate comprehensive comp.jsonl
-   python -m opencast_bench run comp.jsonl run.jsonl --label stock --allow-exec --workers 16
-   python -m opencast_bench report run.jsonl --json-out rep.json --html-out rep.html
+   python -m opencast_bench generate tasks.jsonl            # defaults to 'extreme' (42 tasks, 21 domains)
+   python -m opencast_bench run tasks.jsonl run.jsonl --label stock --allow-exec --workers 16
+   python -m opencast_bench report run.jsonl --json-out rep.json --html-out rep.html --config your-run.yaml
    ```
 2. **Add one JSON file under `results/`** following `results/SCHEMA.md`, named:
    ```text

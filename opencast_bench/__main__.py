@@ -4,7 +4,7 @@ import json
 import math
 import sys
 
-from .dataset import SUITES, audit, catalog, generate, write
+from .dataset import DEFAULT_SUITE, SUITES, audit, catalog, generate, write
 from .html_report import render_compare_html, render_report_html
 from .metrics import compare, export_sft, format_compare_table, matrix, mine, report, select
 from .runner import DEFAULT_SEEDS, run
@@ -17,7 +17,7 @@ def positive(text):
     return n
 
 
-PRIMARY_SUITES = ("comprehensive", "hard", "extreme-cal", "extreme")
+PRIMARY_SUITES = ("extreme", "extreme-cal", "hard", "comprehensive")
 
 
 def main():
@@ -25,9 +25,9 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     p_list = commands.add_parser("list", help="show primary benchmark suites (use --all for legacy splits)")
     p_list.add_argument("--all", action="store_true", help="include legacy OpenCAST training/eval splits and aliases")
-    p = commands.add_parser("generate", help="create a frozen task manifest with verification labels")
-    p.add_argument("suite", choices=SUITES)
-    p.add_argument("output")
+    p = commands.add_parser("generate", help="create a frozen task manifest (default suite: extreme)")
+    p.add_argument("suite_or_output", help="suite name, or output path to generate the default 'extreme' suite")
+    p.add_argument("output", nargs="?", help="output path when a suite name is given explicitly")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--pairs", type=positive, help="number of pairs per family")
     p.add_argument("--difficulty", type=int, choices=[1, 2, 3], default=2)
@@ -89,10 +89,17 @@ def main():
     action = args.pop("action")
     try:
         if action == "generate":
-            output = args.pop("output")
-            items = list(generate(**args))
+            first = args.pop("suite_or_output")
+            second = args.pop("output")
+            if second is None:
+                suite, output = DEFAULT_SUITE, first
+            else:
+                if first not in SUITES:
+                    parser.error(f"unknown suite {first!r}; choose from {', '.join(SUITES)}")
+                suite, output = first, second
+            items = list(generate(suite=suite, **args))
             write(output, items)
-            result = dict(path=output, tasks=len(items), requests=sum(c.get("turns", 1) for c in items),
+            result = dict(path=output, suite=suite, tasks=len(items), requests=sum(c.get("turns", 1) for c in items),
                           max_generated_tokens=sum(c.get("turns", 1)*c["cap"] for c in items))
         elif action == "list":
             show_all = args.pop("all")

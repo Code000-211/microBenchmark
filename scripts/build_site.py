@@ -23,7 +23,15 @@ def main():
 
     # Page 1: Latest featured run report (docs/report.html)
     if entries:
-        top = max(entries, key=lambda e: (e["overall"]["n"], e["overall"]["overall_score"], -e["overall"]["mean_completion_tokens"]))
+        top = max(
+            entries,
+            key=lambda e: (
+                1 if e["suite"] == "extreme" else 0,
+                e["overall"]["n"],
+                e["overall"]["overall_score"],
+                -e["overall"]["mean_completion_tokens"],
+            ),
+        )
         cap_txt = f"cap={top['max_tokens']}" if top["max_tokens"] else "no cap"
         rep_data = {
             "config": {
