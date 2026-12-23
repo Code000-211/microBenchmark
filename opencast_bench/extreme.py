@@ -271,9 +271,10 @@ def _count_poset_perms(letters, preds, not_adj, min_dist, exact_forbidden, exact
     return total[0]
 
 
-# Full Ji Driver Segment Tree Beats: add + chmin + chmax + sum!
+# 5-op Ji Driver Segment Tree Beats: add + chmin + chmax + sum + hmax!
 def _brute_beats_full(arr, ops):
     a = list(arr)
+    h = list(arr)
     out = []
     for op in ops:
         k = op[0]
@@ -281,6 +282,8 @@ def _brute_beats_full(arr, ops):
             _, l, r, x = op
             for i in range(l, r + 1):
                 a[i] += x
+                if a[i] > h[i]:
+                    h[i] = a[i]
         elif k == "chmin":
             _, l, r, x = op
             for i in range(l, r + 1):
@@ -291,94 +294,139 @@ def _brute_beats_full(arr, ops):
             for i in range(l, r + 1):
                 if a[i] < x:
                     a[i] = x
-        else:
+                if a[i] > h[i]:
+                    h[i] = a[i]
+        elif k == "sum":
             _, l, r = op
             out.append(sum(a[l:r + 1]))
+        else:
+            _, l, r = op
+            out.append(max(h[l:r + 1]))
     return out
 
 
 def _ref_beats_full(arr, ops):
-    """Exact full Ji Driver Segment Tree Beats (add + chmin + chmax + sum)."""
+    """Exact 5-op symmetric Ji Driver Segment Tree Beats (add, chmin, chmax, sum, hmax)."""
     n = len(arr)
     INF = 10**30
     size = 1
     while size < n:
         size <<= 1
-    sm = [0] * (2 * size)
-    mx1 = [-INF] * (2 * size)
-    mx2 = [-INF] * (2 * size)
-    cmx = [0] * (2 * size)
-    mn1 = [INF] * (2 * size)
-    mn2 = [INF] * (2 * size)
-    cmn = [0] * (2 * size)
-    laz = [0] * (2 * size)
+    m = size << 1
+    sm = [0] * m
+    mx1 = [-INF] * m
+    mx2 = [-INF] * m
+    cmx = [0] * m
+    mn1 = [INF] * m
+    mn2 = [INF] * m
+    cmn = [0] * m
+    hmx = [-INF] * m
+    amx = [0] * m
+    hamx = [0] * m
+    amn = [0] * m
+    hamn = [0] * m
+    aot = [0] * m
+    haot = [0] * m
 
     def pull(k):
         l, r = k << 1, (k << 1) | 1
         sm[k] = sm[l] + sm[r]
+        hmx[k] = hmx[l] if hmx[l] > hmx[r] else hmx[r]
         if mx1[l] == mx1[r]:
-            mx1[k] = mx1[l]; cmx[k] = cmx[l] + cmx[r]; mx2[k] = max(mx2[l], mx2[r])
+            mx1[k] = mx1[l]
+            cmx[k] = cmx[l] + cmx[r]
+            mx2[k] = mx2[l] if mx2[l] > mx2[r] else mx2[r]
         elif mx1[l] > mx1[r]:
-            mx1[k] = mx1[l]; cmx[k] = cmx[l]; mx2[k] = max(mx2[l], mx1[r])
+            mx1[k] = mx1[l]
+            cmx[k] = cmx[l]
+            mx2[k] = mx2[l] if mx2[l] > mx1[r] else mx1[r]
         else:
-            mx1[k] = mx1[r]; cmx[k] = cmx[r]; mx2[k] = max(mx1[l], mx2[r])
+            mx1[k] = mx1[r]
+            cmx[k] = cmx[r]
+            mx2[k] = mx1[l] if mx1[l] > mx2[r] else mx2[r]
         if mn1[l] == mn1[r]:
-            mn1[k] = mn1[l]; cmn[k] = cmn[l] + cmn[r]; mn2[k] = min(mn2[l], mn2[r])
+            mn1[k] = mn1[l]
+            cmn[k] = cmn[l] + cmn[r]
+            mn2[k] = mn2[l] if mn2[l] < mn2[r] else mn2[r]
         elif mn1[l] < mn1[r]:
-            mn1[k] = mn1[l]; cmn[k] = cmn[l]; mn2[k] = min(mn2[l], mn1[r])
+            mn1[k] = mn1[l]
+            cmn[k] = cmn[l]
+            mn2[k] = mn2[l] if mn2[l] < mn1[r] else mn1[r]
         else:
-            mn1[k] = mn1[r]; cmn[k] = cmn[r]; mn2[k] = min(mn1[l], mn2[r])
+            mn1[k] = mn1[r]
+            cmn[k] = cmn[r]
+            mn2[k] = mn1[l] if mn1[l] < mn2[r] else mn2[r]
 
-    def apply_add(k, ln, x):
-        sm[k] += x * ln
-        mx1[k] += x
-        if mx2[k] > -INF // 2:
-            mx2[k] += x
-        mn1[k] += x
-        if mn2[k] < INF // 2:
-            mn2[k] += x
-        laz[k] += x
-
-    def apply_chmin(k, x):
-        if x >= mx1[k]:
-            return
-        sm[k] += (x - mx1[k]) * cmx[k]
+    def apply(k, ln, dmx, hmx_d, dmn, hmn_d, dot, hot_d):
+        if mx1[k] + hmx_d > hmx[k]:
+            hmx[k] = mx1[k] + hmx_d
+        if amx[k] + hmx_d > hamx[k]:
+            hamx[k] = amx[k] + hmx_d
+        if amn[k] + hmn_d > hamn[k]:
+            hamn[k] = amn[k] + hmn_d
+        if aot[k] + hot_d > haot[k]:
+            haot[k] = aot[k] + hot_d
         if mn1[k] == mx1[k]:
-            mn1[k] = x
-        elif mn2[k] == mx1[k]:
-            mn2[k] = x
-        mx1[k] = x
-
-    def apply_chmax(k, x):
-        if x <= mn1[k]:
-            return
-        sm[k] += (x - mn1[k]) * cmn[k]
-        if mx1[k] == mn1[k]:
-            mx1[k] = x
-        elif mx2[k] == mn1[k]:
-            mx2[k] = x
-        mn1[k] = x
+            sm[k] += dmx * ln
+            mx1[k] += dmx
+            mn1[k] += dmx
+            amx[k] += dmx
+            amn[k] = amx[k]
+            hamn[k] = hamx[k]
+            aot[k] = amx[k]
+            haot[k] = hamx[k]
+        elif mn1[k] == mx2[k]:
+            sm[k] += dmx * cmx[k] + dmn * cmn[k]
+            mx1[k] += dmx
+            mn1[k] += dmn
+            mx2[k] = mn1[k]
+            mn2[k] = mx1[k]
+            amx[k] += dmx
+            amn[k] += dmn
+            aot[k] += dot
+        else:
+            mid_cnt = ln - cmx[k] - cmn[k]
+            sm[k] += dmx * cmx[k] + dmn * cmn[k] + dot * mid_cnt
+            mx1[k] += dmx
+            mn1[k] += dmn
+            mx2[k] += dot
+            mn2[k] += dot
+            amx[k] += dmx
+            amn[k] += dmn
+            aot[k] += dot
 
     def push(k, ln):
+        if not (amx[k] or hamx[k] or amn[k] or hamn[k] or aot[k] or haot[k]):
+            return
         l, r = k << 1, (k << 1) | 1
-        h = ln >> 1
-        if laz[k]:
-            ad = laz[k]
-            apply_add(l, h, ad)
-            apply_add(r, h, ad)
-            laz[k] = 0
-        if mx1[l] > mx1[k]:
-            apply_chmin(l, mx1[k])
-        if mx1[r] > mx1[k]:
-            apply_chmin(r, mx1[k])
-        if mn1[l] < mn1[k]:
-            apply_chmax(l, mn1[k])
-        if mn1[r] < mn1[k]:
-            apply_chmax(r, mn1[k])
+        hl = ln >> 1
+        hr = ln - hl
+        tmx = mx1[l] if mx1[l] > mx1[r] else mx1[r]
+        tmn = mn1[l] if mn1[l] < mn1[r] else mn1[r]
+        for ch, cln in ((l, hl), (r, hr)):
+            cm_mx = (mx1[ch] == tmx)
+            cm_mn = (mn1[ch] == tmn)
+            if mn1[ch] == mx1[ch]:
+                if cm_mx:
+                    apply(ch, cln, amx[k], hamx[k], amx[k], hamx[k], amx[k], hamx[k])
+                elif cm_mn:
+                    apply(ch, cln, amn[k], hamn[k], amn[k], hamn[k], amn[k], hamn[k])
+                else:
+                    apply(ch, cln, aot[k], haot[k], aot[k], haot[k], aot[k], haot[k])
+            else:
+                apply(
+                    ch, cln,
+                    amx[k] if cm_mx else aot[k],
+                    hamx[k] if cm_mx else haot[k],
+                    amn[k] if cm_mn else aot[k],
+                    hamn[k] if cm_mn else haot[k],
+                    aot[k], haot[k],
+                )
+        amx[k] = hamx[k] = amn[k] = hamn[k] = aot[k] = haot[k] = 0
 
     for i, v in enumerate(arr):
         idx = size + i
-        sm[idx] = mx1[idx] = mn1[idx] = v
+        sm[idx] = mx1[idx] = mn1[idx] = hmx[idx] = v
         cmx[idx] = cmn[idx] = 1
     for i in range(size - 1, 0, -1):
         pull(i)
@@ -387,36 +435,42 @@ def _ref_beats_full(arr, ops):
         if qr < nl or nr < ql:
             return
         if ql <= nl and nr <= qr:
-            apply_add(k, nr - nl + 1, x)
+            hx = x if x > 0 else 0
+            apply(k, nr - nl + 1, x, hx, x, hx, x, hx)
             return
         push(k, nr - nl + 1)
-        m = (nl + nr) >> 1
-        r_add(k << 1, nl, m, ql, qr, x)
-        r_add((k << 1) | 1, m + 1, nr, ql, qr, x)
+        mid = (nl + nr) >> 1
+        r_add(k << 1, nl, mid, ql, qr, x)
+        r_add((k << 1) | 1, mid + 1, nr, ql, qr, x)
         pull(k)
 
     def r_chmin(k, nl, nr, ql, qr, x):
         if qr < nl or nr < ql or x >= mx1[k]:
             return
         if ql <= nl and nr <= qr and x > mx2[k]:
-            apply_chmin(k, x)
+            d = x - mx1[k]
+            apply(k, nr - nl + 1, d, 0, 0, 0, 0, 0)
             return
         push(k, nr - nl + 1)
-        m = (nl + nr) >> 1
-        r_chmin(k << 1, nl, m, ql, qr, x)
-        r_chmin((k << 1) | 1, m + 1, nr, ql, qr, x)
+        mid = (nl + nr) >> 1
+        r_chmin(k << 1, nl, mid, ql, qr, x)
+        r_chmin((k << 1) | 1, mid + 1, nr, ql, qr, x)
         pull(k)
 
     def r_chmax(k, nl, nr, ql, qr, x):
         if qr < nl or nr < ql or x <= mn1[k]:
             return
         if ql <= nl and nr <= qr and x < mn2[k]:
-            apply_chmax(k, x)
+            d = x - mn1[k]
+            if mn1[k] == mx1[k]:
+                apply(k, nr - nl + 1, d, d, d, d, d, d)
+            else:
+                apply(k, nr - nl + 1, 0, 0, d, d, 0, 0)
             return
         push(k, nr - nl + 1)
-        m = (nl + nr) >> 1
-        r_chmax(k << 1, nl, m, ql, qr, x)
-        r_chmax((k << 1) | 1, m + 1, nr, ql, qr, x)
+        mid = (nl + nr) >> 1
+        r_chmax(k << 1, nl, mid, ql, qr, x)
+        r_chmax((k << 1) | 1, mid + 1, nr, ql, qr, x)
         pull(k)
 
     def r_sum(k, nl, nr, ql, qr):
@@ -425,8 +479,19 @@ def _ref_beats_full(arr, ops):
         if ql <= nl and nr <= qr:
             return sm[k]
         push(k, nr - nl + 1)
-        m = (nl + nr) >> 1
-        return r_sum(k << 1, nl, m, ql, qr) + r_sum((k << 1) | 1, m + 1, nr, ql, qr)
+        mid = (nl + nr) >> 1
+        return r_sum(k << 1, nl, mid, ql, qr) + r_sum((k << 1) | 1, mid + 1, nr, ql, qr)
+
+    def r_hmax(k, nl, nr, ql, qr):
+        if qr < nl or nr < ql:
+            return -INF
+        if ql <= nl and nr <= qr:
+            return hmx[k]
+        push(k, nr - nl + 1)
+        mid = (nl + nr) >> 1
+        a = r_hmax(k << 1, nl, mid, ql, qr)
+        b = r_hmax((k << 1) | 1, mid + 1, nr, ql, qr)
+        return a if a > b else b
 
     out = []
     for op in ops:
@@ -437,8 +502,10 @@ def _ref_beats_full(arr, ops):
             r_chmin(1, 0, size - 1, op[1], op[2], op[3])
         elif k == "chmax":
             r_chmax(1, 0, size - 1, op[1], op[2], op[3])
-        else:
+        elif k == "sum":
             out.append(r_sum(1, 0, size - 1, op[1], op[2]))
+        else:
+            out.append(r_hmax(1, 0, size - 1, op[1], op[2]))
     return out
 
 
@@ -494,20 +561,30 @@ def _ref_mcmf_spfa(n, edges, s, t, max_k=None):
 
 
 def _ref_lb_circulation(n, edges, s=None, t=None):
-    """Min-cost feasible circulation (or s->t flow if s,t given) with lo <= f <= hi."""
+    """Min-cost feasible circulation (or s->t flow with net_out(s)>=0) allowing NEGATIVE-COST CYCLES."""
     balance = [0] * n
     base_cost = 0
     res_edges = []
+    tot_cap = 0
     for u, v, lo, hi, cost in edges:
         if lo > hi:
             return None
-        balance[u] -= lo
-        balance[v] += lo
-        base_cost += lo * cost
-        if hi > lo:
-            res_edges.append((u, v, hi - lo, cost))
+        tot_cap += hi
+        if cost < 0:
+            # Pre-saturate negative-cost edges at hi so all residual costs become >= 0!
+            balance[u] -= hi
+            balance[v] += hi
+            base_cost += hi * cost
+            if hi > lo:
+                res_edges.append((v, u, hi - lo, -cost))
+        else:
+            balance[u] -= lo
+            balance[v] += lo
+            base_cost += lo * cost
+            if hi > lo:
+                res_edges.append((u, v, hi - lo, cost))
     if s is not None and t is not None and s != t:
-        res_edges.append((t, s, 10**9, 0))
+        res_edges.append((t, s, tot_cap + 1, 0))
     SS, ST = n, n + 1
     need = 0
     for i in range(n):
@@ -581,7 +658,7 @@ def segtree_beats_full(r, b, d):
     s_arr = [rng.randint(-15, 15) for _ in range(32)]
     s_ops = []
     for _ in range(240):
-        k = rng.choice(["add", "chmin", "chmax", "sum"])
+        k = rng.choice(["add", "chmin", "chmax", "sum", "hmax"])
         l = rng.randrange(32)
         rr = rng.randint(l, 31)
         if k == "add":
@@ -589,21 +666,18 @@ def segtree_beats_full(r, b, d):
         elif k in ("chmin", "chmax"):
             s_ops.append([k, l, rr, rng.randint(-20, 20)])
         else:
-            s_ops.append(["sum", l, rr])
-    # Cross-clamp edge case: single/two distinct values!
-    edge_arr = [5, 5, 5, 5, 10, 10, 10, 10]
+            s_ops.append([k, l, rr])
+    edge_arr = [5, 5, 10, 10, -2, -2, 8, 8]
     edge_ops = [
-        ["chmin", 0, 7, 5], ["sum", 0, 7],
-        ["chmax", 0, 7, 8], ["sum", 0, 7],
-        ["add", 2, 5, -3], ["chmin", 0, 7, 6], ["chmax", 0, 7, 7], ["sum", 0, 7],
-        ["chmin", 0, 7, 4], ["chmax", 0, 7, 9], ["sum", 0, 7],
+        ["add", 0, 7, 10], ["chmin", 0, 7, 12], ["chmax", 0, 7, 9], ["add", 0, 7, -15], ["hmax", 0, 7],
+        ["add", 2, 5, 25], ["chmin", 1, 6, 10], ["chmax", 0, 7, 3], ["add", 0, 7, -5], ["sum", 0, 7], ["hmax", 0, 3], ["hmax", 4, 7],
     ]
     n_big = 2048 if b == 0 else 2047
     q_big = 1500 if b == 0 else 1550
     big_arr = [rng.randint(-40, 40) for _ in range(n_big)]
     big_ops = []
     for _ in range(q_big):
-        k = rng.choice(["add", "chmin", "chmax", "sum"])
+        k = rng.choice(["add", "chmin", "chmax", "sum", "hmax"])
         l = rng.randrange(n_big // 4)
         rr = rng.randint(3 * n_big // 4, n_big - 1)
         if k == "add":
@@ -611,25 +685,23 @@ def segtree_beats_full(r, b, d):
         elif k in ("chmin", "chmax"):
             big_ops.append([k, l, rr, rng.randint(-60, 60)])
         else:
-            big_ops.append(["sum", l, rr])
+            big_ops.append([k, l, rr])
     prompt = (
-        "Write Python function `process_beats_full(arr, ops)` implementing **FULL Ji Driver Segment Tree Beats** "
-        "(0-based inclusive `[l, r]`) supporting ALL FOUR operations simultaneously:\n"
-        "- `['add', l, r, x]`: `arr[i] += x` (signed int)\n"
+        "Write Python function `process_beats_hmax(arr, ops)` supporting ALL FIVE range operations "
+        "(0-based inclusive `[l, r]`) simultaneously, while tracking `hist[i]` = maximum value ever attained by `arr[i]` "
+        "initially and after every completed update:\n"
+        "- `['add', l, r, x]`: `arr[i] += x` (signed int), `hist[i] = max(hist[i], arr[i])`\n"
         "- `['chmin', l, r, x]`: `arr[i] = min(arr[i], x)`\n"
-        "- `['chmax', l, r, x]`: `arr[i] = max(arr[i], x)`\n"
-        "- `['sum', l, r]`: append `sum(arr[l..r])` to output list.\n"
-        "Watch out for the subtle `mx1 == mn1` and `mx2 == mn1` cross-update invariants when `chmin` and `chmax` "
-        "act on nodes with 1 or 2 distinct values!\n"
+        "- `['chmax', l, r, x]`: `arr[i] = max(arr[i], x)`, `hist[i] = max(hist[i], arr[i])`\n"
+        "- `['sum', l, r]`: append `sum(arr[l..r])`\n"
+        "- `['hmax', l, r]`: append `max(hist[l..r])`.\n"
         f"Must pass randomized stress tests + `n={n_big}, q={len(big_ops)}` wide-range queries within 3s. "
-        "Do NOT import `sys` or `os` (use iterative code or stay within default recursion depth). Return only Python code."
+        "Do NOT import `sys` or `os`. Return only Python code."
     )
     if b == 1:
-        # Variant 1 reverses chmin/chmax emphasis with tighter values
         edge_ops = [
-            ["chmax", 0, 7, 10], ["sum", 0, 7],
-            ["chmin", 0, 7, 2], ["sum", 0, 7],
-            ["add", 1, 6, 4], ["chmax", 0, 7, 7], ["chmin", 0, 7, 5], ["sum", 0, 7],
+            ["add", 0, 7, 6], ["chmax", 0, 3, 12], ["add", 0, 3, -10], ["chmin", 0, 7, 4],
+            ["add", 2, 6, 12], ["chmin", 0, 7, 0], ["hmax", 0, 7], ["hmax", 0, 1], ["sum", 0, 7],
         ]
     tests = [
         {"args": [edge_arr, edge_ops], "expected": _brute_beats_full(edge_arr, edge_ops)},
@@ -637,51 +709,46 @@ def segtree_beats_full(r, b, d):
         {"args": [big_arr, big_ops], "expected": _ref_beats_full(big_arr, big_ops)},
     ]
     return dict(prompt=prompt, kind="code_exec", gold=None,
-                spec={"func": "process_beats_full", "tests": tests}, category="coding_exec")
+                spec={"func": "process_beats_hmax", "tests": tests}, category="coding_exec")
 
 
 # =====================================================================
-# 2. Lower-Bound Min-Cost Circulation & Flow (code_exec)
+# 2. Lower-Bound Min-Cost Circulation & Flow WITH NEGATIVE-COST CYCLES
 # =====================================================================
 
 @_reg("lb_min_cost_flow", "python_backend", "coding_exec")
 def lb_min_cost_flow(r, b, d):
     if b == 0:
-        # Lower-bound s->t flow (edges = (u, v, lo, hi, cost); NO negative cycle)
         prompt = (
             "Write Python function `lb_min_cost_st_flow(n, edges, s, t)` for directed edges `(u, v, lo, hi, cost)` "
-            "(guaranteed no negative-cost cycle in the feasible residual graph; parallel edges and `lo > hi` possible!).\n"
-            "Find the **minimum total cost** of ANY valid `s->t` flow satisfying `lo <= f_e <= hi` on every edge "
-            "and flow conservation at all nodes `v not in {s, t}` (total `s->t` flow is NOT required to be maximized — "
-            "just minimize total cost over all feasible flows, including possible negative costs!).\n"
-            "Return `None` if infeasible. Do NOT import `sys` or `os`. Return only Python code."
+            "(parallel edges, self-loops, `lo > hi`, and negative-cost cycles may all occur).\n"
+            "Return the minimum total cost of ANY valid `s->t` flow (`net_out(s) == net_in(t) >= 0`, "
+            "`lo <= f_e <= hi`, flow conservation at all `v not in {s, t}`), or `None` if infeasible. "
+            "Total `s->t` flow need not be maximized. Do NOT import `sys` or `os`. Return only Python code."
         )
         cases = [
             (4, [(0, 1, 2, 5, -1), (1, 3, 1, 4, 3), (0, 2, 0, 3, 4), (2, 3, 2, 4, -1), (1, 2, 0, 2, 3)], 0, 3),
-            # Infeasible lower bound
-            (3, [(0, 1, 4, 5, 1), (1, 2, 0, 2, 1)], 0, 2),
-            # lo > hi
-            (2, [(0, 1, 5, 3, 0)], 0, 1),
-            # Feasible with zero flow
-            (3, [(0, 1, 0, 2, 5), (1, 2, 0, 2, 5)], 0, 2),
-            # Forced negative edge (overall s->t path cost >= 0, no negative cycle with t->s)
-            (4, [(0, 1, 1, 3, -2), (1, 2, 1, 2, 1), (2, 3, 0, 4, 2), (0, 3, 0, 5, 10)], 0, 3),
+            (4, [(0, 1, 0, 3, 2), (1, 2, 0, 4, -3), (2, 1, 0, 4, -2), (2, 3, 1, 3, 1)], 0, 3),
+            (3, [(0, 1, 1, 2, 3), (1, 1, 0, 3, -5), (1, 2, 1, 2, 2)], 0, 2),
+            (3, [(0, 1, 4, 5, -2), (1, 2, 0, 2, -1)], 0, 2),
+            (2, [(0, 1, 5, 3, -1)], 0, 1),
+            (3, [(2, 0, 1, 2, -4), (0, 2, 0, 1, 1)], 0, 2),
         ]
         tests = [{"args": list(c), "expected": _ref_lb_circulation(*c)} for c in cases]
         func = "lb_min_cost_st_flow"
     else:
         prompt = (
             "Write Python function `lb_min_cost_circulation(n, edges)` for directed edges `(u, v, lo, hi, cost)` "
-            "(guaranteed no negative-cost cycle in the graph with `cost`; parallel edges and `lo > hi` possible!).\n"
-            "Find the **minimum total cost** of a valid circulation satisfying `lo <= f_e <= hi` on every edge "
-            "and exact flow conservation (`inflow == outflow`) at EVERY node `0..n-1`.\n"
-            "Return `None` if infeasible. Do NOT import `sys` or `os`. Return only Python code."
+            "(parallel edges, self-loops, `lo > hi`, and negative-cost cycles may all occur).\n"
+            "Return the minimum total cost of a valid circulation (`lo <= f_e <= hi`, `inflow == outflow` at every node `0..n-1`), "
+            "or `None` if infeasible. Do NOT import `sys` or `os`. Return only Python code."
         )
         cases = [
-            (3, [(0, 1, 2, 4, 1), (1, 2, 1, 5, 2), (2, 0, 0, 4, -1)]),
-            (3, [(0, 1, 3, 4, 1), (1, 2, 0, 2, 1), (2, 0, 0, 5, 1)]),  # infeasible
-            (4, [(0, 1, 1, 3, 2), (1, 2, 2, 4, -1), (2, 3, 1, 3, 3), (3, 0, 0, 5, 1), (0, 2, 1, 2, 4)]),
-            (2, [(0, 1, 2, 1, 0), (1, 0, 0, 5, 0)]),  # lo > hi
+            (3, [(0, 1, 1, 4, -2), (1, 2, 1, 5, -1), (2, 0, 0, 4, -1)]),
+            (3, [(0, 1, 3, 4, -5), (1, 2, 0, 2, 1), (2, 0, 0, 5, 1)]),
+            (4, [(0, 1, 0, 3, -4), (1, 0, 0, 3, -1), (2, 3, 1, 2, 3), (3, 2, 1, 2, -5)]),
+            (2, [(0, 0, 0, 5, -3), (0, 1, 2, 1, 0)]),
+            (3, [(0, 1, 0, 2, -3), (1, 2, 0, 2, 2), (2, 0, 1, 3, -2), (1, 0, 0, 2, -1)]),
         ]
         tests = [{"args": list(c), "expected": _ref_lb_circulation(*c)} for c in cases]
         func = "lb_min_cost_circulation"
@@ -2107,82 +2174,135 @@ def creative_constrained(r, b, d):
 # 22. Multi-File Repository Debugging (6-File Repos in Isolated python -I)
 # =====================================================================
 
-_REPO_INVOICE = {
-    "money.py": (
-        "def pct_round(amount_cents: int, bps: int) -> int:\n"
-        "    return (amount_cents * bps + 5000) // 10000\n"
+_REPO_MVCC = {
+    "errors.py": (
+        "class ConflictError(Exception):\n"
+        "    pass\n\n"
+        "class TxClosedError(Exception):\n"
+        "    pass\n"
     ),
-    "discounts.py": (
-        "def apply_discount(subtotal_cents: int, discount_cents: int) -> int:\n"
-        "    if discount_cents < 0 or discount_cents > subtotal_cents:\n"
-        "        raise ValueError('invalid discount')\n"
-        "    return subtotal_cents - discount_cents\n"
+    "sentinel.py": (
+        "TOMBSTONE = object()\n"
     ),
-    "tax.py": (
-        "from money import pct_round\n\n"
-        "def compute_tax(net_subtotal_cents: int, tax_bps: int, exempt: bool = False) -> int:\n"
-        "    if exempt:\n"
-        "        return 0\n"
-        "    return pct_round(net_subtotal_cents, tax_bps)\n"
-    ),
-    "ledger.py": (
-        "from discounts import apply_discount\n"
-        "from tax import compute_tax\n\n"
-        "class Invoice:\n"
-        "    def __init__(self, tenant: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0, tax_exempt: bool = False):\n"
-        "        self.tenant = tenant\n"
-        "        self.gross_subtotal_cents = subtotal_cents\n"
-        "        self.subtotal_cents = apply_discount(subtotal_cents, discount_cents)\n"
-        "        self.qty = qty\n"
-        "        self.tax_bps = tax_bps\n"
-        "        self.tax_exempt = tax_exempt\n"
-        "        # BUG: computes tax on pre-discount gross subtotal and ignores tax_exempt\n"
-        "        self.tax_cents = compute_tax(self.gross_subtotal_cents, tax_bps)\n"
-        "        self.refunded_qty = 0\n"
-        "        self.refunded_sub = 0\n"
-        "        self.refunded_tax = 0\n"
-        "        self.applied_credit = 0\n\n"
-        "    def refund(self, count: int) -> tuple[int, int]:\n"
-        "        if count <= 0 or self.refunded_qty + count > self.qty:\n"
-        "            raise ValueError('invalid refund quantity')\n"
-        "        # BUG: does not track cumulative rounding target\n"
-        "        sub = (self.subtotal_cents * count) // self.qty\n"
-        "        tax = (self.tax_cents * count) // self.qty\n"
-        "        self.refunded_qty += count\n"
-        "        self.refunded_sub += sub\n"
-        "        self.refunded_tax += tax\n"
-        "        return sub, tax\n"
-    ),
-    "credits.py": (
-        "def apply_credit(invoice, amount_cents: int) -> int:\n"
-        "    # BUG: ignores refunded amounts and applied_credit, and allows non-positive credits\n"
-        "    total = invoice.subtotal_cents + invoice.tax_cents\n"
-        "    applied = min(amount_cents, total)\n"
-        "    invoice.applied_credit += applied\n"
-        "    return applied\n"
-    ),
-    "service.py": (
-        "from ledger import Invoice\n\n"
-        "class BillingService:\n"
+    "versions.py": (
+        "from sentinel import TOMBSTONE\n\n"
+        "class VersionLog:\n"
         "    def __init__(self):\n"
-        "        self._by_key = {}\n\n"
-        "    def create_invoice(self, tenant: str, idem_key: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0, tax_exempt: bool = False) -> Invoice:\n"
-        "        # BUG: key not scoped to tenant, and payload conflicts are silently ignored\n"
-        "        if idem_key in self._by_key:\n"
-        "            return self._by_key[idem_key]\n"
-        "        inv = Invoice(tenant, subtotal_cents, qty, tax_bps, discount_cents, tax_exempt=tax_exempt)\n"
-        "        self._by_key[idem_key] = inv\n"
-        "        return inv\n\n"
-        "    def total_outstanding(self, tenant: str) -> int:\n"
-        "        # BUG: sums all tenants instead of filtering, ignores refunds & credits\n"
-        "        return sum(inv.subtotal_cents + inv.tax_cents for inv in self._by_key.values())\n"
+        "        self._hist = {}  # key -> list of (commit_ts, value_or_TOMBSTONE), ascending commit_ts\n\n"
+        "    def append(self, key: str, commit_ts: int, value):\n"
+        "        self._hist.setdefault(key, []).append((commit_ts, value))\n\n"
+        "    def latest_ts(self, key: str) -> int:\n"
+        "        vers = self._hist.get(key)\n"
+        "        return vers[-1][0] if vers else 0\n\n"
+        "    def read_at(self, key: str, snap_ts: int):\n"
+        "        # BUG: ignores TOMBSTONE and uses strict < instead of <=\n"
+        "        vers = self._hist.get(key, [])\n"
+        "        res = None\n"
+        "        for ts, val in vers:\n"
+        "            if ts < snap_ts and val is not TOMBSTONE:\n"
+        "                res = val\n"
+        "        return res\n\n"
+        "    def gc(self, min_active_ts: int) -> int:\n"
+        "        # BUG: drops ALL versions <= min_active_ts instead of keeping the newest visible one!\n"
+        "        dropped = 0\n"
+        "        for k in list(self._hist.keys()):\n"
+        "            old = self._hist[k]\n"
+        "            kept = [(ts, v) for ts, v in old if ts > min_active_ts]\n"
+        "            dropped += len(old) - len(kept)\n"
+        "            if kept:\n"
+        "                self._hist[k] = kept\n"
+        "            else:\n"
+        "                del self._hist[k]\n"
+        "        return dropped\n"
+    ),
+    "conflicts.py": (
+        "def has_write_conflict(versions, start_ts: int, write_keys) -> bool:\n"
+        "    # BUG: uses >= instead of > (false conflict when key committed at exact start_ts)\n"
+        "    for k in write_keys:\n"
+        "        if versions.latest_ts(k) >= start_ts:\n"
+        "            return True\n"
+        "    return False\n"
+    ),
+    "tx.py": (
+        "from errors import TxClosedError\n"
+        "from sentinel import TOMBSTONE\n\n"
+        "class Transaction:\n"
+        "    def __init__(self, store, start_ts: int):\n"
+        "        self._store = store\n"
+        "        self.start_ts = start_ts\n"
+        "        self._writes = {}  # key -> val_or_TOMBSTONE\n"
+        "        self._savepoints = {}\n"
+        "        self.closed = False\n\n"
+        "    def _ensure_open(self):\n"
+        "        if self.closed:\n"
+        "            raise TxClosedError('transaction is closed')\n\n"
+        "    def get(self, key: str):\n"
+        "        self._ensure_open()\n"
+        "        if key in self._writes:\n"
+        "            v = self._writes[key]\n"
+        "            return None if v is TOMBSTONE else v\n"
+        "        return self._store._versions.read_at(key, self.start_ts)\n\n"
+        "    def put(self, key: str, value):\n"
+        "        self._ensure_open()\n"
+        "        self._writes[key] = value\n\n"
+        "    def delete(self, key: str):\n"
+        "        self._ensure_open()\n"
+        "        # BUG: pops from _writes instead of recording TOMBSTONE!\n"
+        "        self._writes.pop(key, None)\n\n"
+        "    def savepoint(self, name: str):\n"
+        "        self._ensure_open()\n"
+        "        # BUG: stores reference instead of shallow copy!\n"
+        "        self._savepoints[name] = self._writes\n\n"
+        "    def rollback_to(self, name: str):\n"
+        "        self._ensure_open()\n"
+        "        if name not in self._savepoints:\n"
+        "            raise KeyError(name)\n"
+        "        self._writes = dict(self._savepoints[name])\n"
+    ),
+    "store.py": (
+        "from conflicts import has_write_conflict\n"
+        "from errors import ConflictError, TxClosedError\n"
+        "from tx import Transaction\n"
+        "from versions import VersionLog\n\n"
+        "class MVCCStore:\n"
+        "    def __init__(self):\n"
+        "        self._versions = VersionLog()\n"
+        "        self._clock = 0\n"
+        "        self._active = set()\n\n"
+        "    def begin(self) -> Transaction:\n"
+        "        tx = Transaction(self, self._clock)\n"
+        "        self._active.add(tx)\n"
+        "        return tx\n\n"
+        "    def abort(self, tx: Transaction):\n"
+        "        tx.closed = True\n"
+        "        self._active.discard(tx)\n\n"
+        "    def commit(self, tx: Transaction) -> int:\n"
+        "        if tx.closed:\n"
+        "            raise TxClosedError('transaction is closed')\n"
+        "        if not tx._writes:\n"
+        "            tx.closed = True\n"
+        "            self._active.discard(tx)\n"
+        "            return tx.start_ts\n"
+        "        # BUG: does not discard tx from _active or mark closed on conflict abort!\n"
+        "        if has_write_conflict(self._versions, tx.start_ts, tx._writes.keys()):\n"
+        "            raise ConflictError('write-write conflict')\n"
+        "        self._clock += 1\n"
+        "        cts = self._clock\n"
+        "        for k, v in tx._writes.items():\n"
+        "            self._versions.append(k, cts, v)\n"
+        "        tx.closed = True\n"
+        "        self._active.discard(tx)\n"
+        "        return cts\n\n"
+        "    def gc(self) -> int:\n"
+        "        watermark = min((t.start_ts for t in self._active), default=self._clock)\n"
+        "        return self._versions.gc(watermark)\n"
     ),
 }
 
-_REPO_INVOICE_TESTS = r'''
+_REPO_MVCC_TESTS = r'''
 import json
-from credits import apply_credit
-from service import BillingService
+from errors import ConflictError, TxClosedError
+from store import MVCCStore
 
 passed = 0
 errors = []
@@ -2194,202 +2314,216 @@ def check(name, fn):
     except Exception as exc:
         errors.append(f"{name}: {exc}")
 
-def t_tenant_isolation():
-    svc = BillingService()
-    a = svc.create_invoice("acme", "req-1", 1000, 3, 1900)
-    b = svc.create_invoice("globex", "req-1", 2000, 2, 700)
-    assert a is not b
-    assert a.tenant == "acme" and b.tenant == "globex"
-    assert svc.create_invoice("acme", "req-1", 1000, 3, 1900) is a
+def t_snapshot_visibility_and_inclusive_ts():
+    s = MVCCStore()
+    t1 = s.begin(); t1.put("a", 1); s.commit(t1)  # cts=1
+    t2 = s.begin()  # snap=1
+    t3 = s.begin(); t3.put("a", 2); s.commit(t3)  # cts=2
+    assert t2.get("a") == 1, t2.get("a")
+    s.commit(t2)
+    t4 = s.begin()
+    assert t4.get("a") == 2
 
-def t_idempotency_conflict_raises():
-    svc = BillingService()
-    svc.create_invoice("acme", "req-x", 1000, 3, 1900)
-    for args in (
-        ("acme", "req-x", 1500, 3, 1900, 0, False),
-        ("acme", "req-x", 1000, 3, 1900, 0, True),
-    ):
-        try:
-            svc.create_invoice(*args)
-            raise AssertionError("expected ValueError on conflicting payload")
-        except ValueError:
-            pass
+def t_tombstone_masks_old_value():
+    s = MVCCStore()
+    t1 = s.begin(); t1.put("k", "v1"); s.commit(t1)
+    t_old = s.begin()
+    t2 = s.begin(); t2.delete("k"); assert t2.get("k") is None; s.commit(t2)
+    t_new = s.begin()
+    assert t_old.get("k") == "v1"
+    assert t_new.get("k") is None, t_new.get("k")
 
-def t_tax_on_net_after_discount_and_exempt():
-    svc = BillingService()
-    inv = svc.create_invoice("acme", "tax-1", 1000, 2, 1000, discount_cents=300)
-    assert inv.subtotal_cents == 700 and inv.tax_cents == 70, (inv.subtotal_cents, inv.tax_cents)
-    ex = svc.create_invoice("acme", "tax-2", 1000, 2, 1900, discount_cents=100, tax_exempt=True)
-    assert ex.subtotal_cents == 900 and ex.tax_cents == 0, (ex.subtotal_cents, ex.tax_cents)
-
-def t_exact_split_refund():
-    svc = BillingService()
-    inv = svc.create_invoice("acme", "r2", 100, 3, 1900)
-    r1 = inv.refund(1); r2 = inv.refund(1); r3 = inv.refund(1)
-    assert r1[0] + r2[0] + r3[0] == inv.subtotal_cents
-    assert r1[1] + r2[1] + r3[1] == inv.tax_cents
-
-def t_final_partial_refund_discounted():
-    svc = BillingService()
-    inv = svc.create_invoice("acme", "r3", 1201, 7, 1750, discount_cents=200)
-    assert inv.tax_cents == 175, inv.tax_cents
-    tot_s = tot_t = 0
-    for q in (2, 3, 2):
-        s, t = inv.refund(q)
-        tot_s += s; tot_t += t
-    assert tot_s == inv.subtotal_cents and tot_t == inv.tax_cents
-
-def t_credit_after_refund_caps_balance():
-    svc = BillingService()
-    inv = svc.create_invoice("acme", "r4", 1000, 2, 1000)
-    rs, rt = inv.refund(1)
-    c1 = apply_credit(inv, 400)
-    c2 = apply_credit(inv, 400)
-    assert c1 == 400 and c2 == 150 and inv.applied_credit == 550, (c1, c2, inv.applied_credit)
-
-def t_total_outstanding_scoped():
-    svc = BillingService()
-    i1 = svc.create_invoice("acme", "o1", 1000, 2, 1000)  # 1100
-    i2 = svc.create_invoice("acme", "o2", 500, 1, 0, tax_exempt=True)  # 500
-    svc.create_invoice("globex", "o1", 900, 1, 1000)  # 990 (other tenant)
-    i1.refund(1)  # -550 -> 550
-    apply_credit(i2, 200)  # -200 -> 300
-    assert svc.total_outstanding("acme") == 850, svc.total_outstanding("acme")
-    assert svc.total_outstanding("globex") == 990, svc.total_outstanding("globex")
-    assert svc.total_outstanding("unknown") == 0
-
-def t_invalid_credit_and_over_refund():
-    svc = BillingService()
-    inv = svc.create_invoice("acme", "r5", 500, 2, 1000)
-    for bad in (0, -50):
-        try:
-            apply_credit(inv, bad)
-            raise AssertionError("expected ValueError for bad credit")
-        except ValueError:
-            pass
-    inv.refund(2)
+def t_write_write_and_delete_conflict():
+    s = MVCCStore()
+    t0 = s.begin(); t0.put("x", 10); s.commit(t0)
+    a = s.begin(); b = s.begin()
+    a.put("x", 20); s.commit(a)
+    b.delete("x")
     try:
-        inv.refund(1)
-        raise AssertionError("expected ValueError for over-refund")
-    except ValueError:
+        s.commit(b)
+        raise AssertionError("expected ConflictError")
+    except ConflictError:
         pass
+    assert b.closed and b not in s._active
+    c = s.begin()
+    assert c.get("x") == 20
+
+def t_no_false_conflict_at_start_ts():
+    s = MVCCStore()
+    t1 = s.begin(); t1.put("m", 1); s.commit(t1)  # cts=1
+    t2 = s.begin()  # start_ts=1
+    t2.put("m", 2)
+    cts = s.commit(t2)
+    assert cts == 2
+
+def t_savepoint_rollback_clears_conflict():
+    s = MVCCStore()
+    t0 = s.begin(); t0.put("a", 1); t0.put("b", 1); s.commit(t0)
+    tx = s.begin()
+    tx.put("a", 2)
+    tx.savepoint("sp1")
+    tx.put("b", 99)
+    # Concurrent writer commits b
+    other = s.begin(); other.put("b", 5); s.commit(other)
+    tx.rollback_to("sp1")
+    assert tx.get("a") == 2 and tx.get("b") == 1
+    s.commit(tx)  # Must succeed because b write was rolled back!
+    r = s.begin()
+    assert r.get("a") == 2 and r.get("b") == 5
+
+def t_gc_preserves_active_snapshot_and_prunes_obsolete():
+    s = MVCCStore()
+    for i in range(1, 5):
+        t = s.begin(); t.put("k", i); s.commit(t)  # cts 1..4
+    reader = s.begin()  # snap=4
+    t5 = s.begin(); t5.put("k", 5); s.commit(t5)  # cts=5
+    dropped = s.gc()
+    assert dropped == 3, dropped  # drops cts 1,2,3; keeps 4 (for reader) and 5!
+    assert reader.get("k") == 4
+    s.abort(reader)
+    assert s.gc() == 1  # now drops 4, keeps 5!
+    r2 = s.begin()
+    assert r2.get("k") == 5
+
+def t_gc_drops_obsolete_tombstone_safely():
+    s = MVCCStore()
+    t1 = s.begin(); t1.put("d", 1); s.commit(t1)  # cts=1
+    t2 = s.begin(); t2.delete("d"); s.commit(t2)  # cts=2
+    reader = s.begin()  # snap=2 (must still see None!)
+    s.gc()
+    assert reader.get("d") is None
+    s.abort(reader)
+    s.gc()
+    r = s.begin()
+    assert r.get("d") is None
+
+def t_closed_tx_raises():
+    s = MVCCStore()
+    tx = s.begin(); tx.put("z", 1); s.commit(tx)
+    for fn in (lambda: tx.get("z"), lambda: tx.put("z", 2), lambda: s.commit(tx)):
+        try:
+            fn()
+            raise AssertionError("expected TxClosedError")
+        except TxClosedError:
+            pass
 
 for nm, fn in (
-    ("tenant_isolation", t_tenant_isolation),
-    ("idempotency_conflict_raises", t_idempotency_conflict_raises),
-    ("tax_on_net_after_discount_and_exempt", t_tax_on_net_after_discount_and_exempt),
-    ("exact_split_refund", t_exact_split_refund),
-    ("final_partial_refund_discounted", t_final_partial_refund_discounted),
-    ("credit_after_refund_caps_balance", t_credit_after_refund_caps_balance),
-    ("total_outstanding_scoped", t_total_outstanding_scoped),
-    ("invalid_credit_and_over_refund", t_invalid_credit_and_over_refund),
+    ("snapshot_visibility_and_inclusive_ts", t_snapshot_visibility_and_inclusive_ts),
+    ("tombstone_masks_old_value", t_tombstone_masks_old_value),
+    ("write_write_and_delete_conflict", t_write_write_and_delete_conflict),
+    ("no_false_conflict_at_start_ts", t_no_false_conflict_at_start_ts),
+    ("savepoint_rollback_clears_conflict", t_savepoint_rollback_clears_conflict),
+    ("gc_preserves_active_snapshot_and_prunes_obsolete", t_gc_preserves_active_snapshot_and_prunes_obsolete),
+    ("gc_drops_obsolete_tombstone_safely", t_gc_drops_obsolete_tombstone_safely),
+    ("closed_tx_raises", t_closed_tx_raises),
 ):
     check(nm, fn)
 print(json.dumps({"ok": passed == 8, "passed": passed, "total": 8, "error": "; ".join(errors[:2])}))
 '''
 
-_REPO_CACHE = {
-    "policy.py": (
-        "MAX_BYTES_PER_TENANT = 100\n"
-        "DEFAULT_TTL = 10\n"
-        "BUCKET_CAPACITY = 5\n"
-        "REFILL_PER_SEC = 0.5\n"
+_REPO_SCHED = {
+    "tz.py": (
+        "from datetime import datetime, timezone\n\n"
+        "def to_utc(iso_str: str) -> datetime:\n"
+        "    dt = datetime.fromisoformat(iso_str.replace('Z', '+00:00'))\n"
+        "    if dt.tzinfo is None:\n"
+        "        return dt.replace(tzinfo=timezone.utc)\n"
+        "    return dt.astimezone(timezone.utc)\n"
     ),
-    "metrics.py": (
-        "class Counters:\n"
+    "dates.py": (
+        "import calendar\n"
+        "from datetime import datetime\n\n"
+        "def add_months_clamped(dt: datetime, months: int, anchor_day: int) -> datetime:\n"
+        "    # BUG: uses dt.day instead of anchor_day, permanently drifting Jan 31 -> Feb 28 -> Mar 28!\n"
+        "    idx = dt.month - 1 + months\n"
+        "    yr = dt.year + idx // 12\n"
+        "    mo = idx % 12 + 1\n"
+        "    last = calendar.monthrange(yr, mo)[1]\n"
+        "    return dt.replace(year=yr, month=mo, day=min(dt.day, last))\n"
+    ),
+    "blackout.py": (
+        "class BlackoutSet:\n"
         "    def __init__(self):\n"
-        "        self.hits = 0\n"
-        "        self.rejected = 0\n"
-        "        self.evicted = 0\n"
+        "        self._raw = []\n"
+        "        self._merged = []\n\n"
+        "    def add(self, start, end):\n"
+        "        if end <= start:\n"
+        "            return\n"
+        "        self._raw.append((start, end))\n"
+        "        # BUG: does not merge adjacent/overlapping intervals!\n"
+        "        self._merged = sorted(self._raw)\n\n"
+        "    def containing(self, dt):\n"
+        "        # BUG: treats [start, end] as closed instead of half-open [start, end)!\n"
+        "        for s, e in self._merged:\n"
+        "            if s <= dt <= e:\n"
+        "                return (s, e)\n"
+        "        return None\n"
     ),
-    "keys.py": (
-        "def canonical_key(tenant: str, route: str) -> tuple[str, str]:\n"
-        "    # BUG: misses lowercasing, collapsing duplicate slashes, and stripping trailing '/'\n"
-        "    return (tenant.strip(), route.strip())\n"
+    "quota.py": (
+        "class DailyQuota:\n"
+        "    def __init__(self, max_per_utc_day: int):\n"
+        "        self.max_per_utc_day = max_per_utc_day\n"
+        "        self._counts = {}\n\n"
+        "    def can_take(self, utc_dt) -> bool:\n"
+        "        d = utc_dt.date()\n"
+        "        # BUG: uses <= instead of < (allows max_per_utc_day + 1 runs!)\n"
+        "        return self._counts.get(d, 0) <= self.max_per_utc_day\n\n"
+        "    def record(self, utc_dt):\n"
+        "        d = utc_dt.date()\n"
+        "        self._counts[d] = self._counts.get(d, 0) + 1\n"
     ),
-    "tokens.py": (
-        "class TokenBucket:\n"
-        "    def __init__(self, capacity: int, rate_per_sec: float):\n"
-        "        self.capacity = float(capacity)\n"
-        "        self.rate = float(rate_per_sec)\n"
-        "        self.tokens = float(capacity)\n"
-        "        self.last_ts = 0.0\n\n"
-        "    def allow(self, now: float, cost: float = 1.0) -> bool:\n"
-        "        # BUG: drops fractional refill by casting int, forgets capacity clamp, drains on reject\n"
-        "        elapsed = max(0, int(now - self.last_ts))\n"
-        "        self.tokens = self.tokens + elapsed * self.rate\n"
-        "        self.last_ts = now\n"
-        "        self.tokens -= cost\n"
-        "        return self.tokens >= 0\n\n"
-        "    def refund(self, cost: float = 1.0) -> None:\n"
-        "        # BUG: does not clamp to capacity\n"
-        "        self.tokens += cost\n"
-    ),
-    "cache.py": (
-        "from keys import canonical_key\n"
-        "from policy import DEFAULT_TTL, MAX_BYTES_PER_TENANT\n\n"
-        "class TenantCache:\n"
-        "    def __init__(self):\n"
-        "        self._entries = {}\n"
-        "        self._used = {}\n\n"
-        "    def _evict_expired(self, now: int) -> int:\n"
-        "        dead = [k for k, (_, _, exp) in self._entries.items() if exp <= now]\n"
-        "        for k in dead:\n"
-        "            _, sz, _ = self._entries.pop(k)\n"
-        "            self._used[k[0]] = max(0, self._used.get(k[0], 0) - sz)\n"
-        "        return len(dead)\n\n"
-        "    def put(self, tenant: str, route: str, val: str, now: int, ttl: int = DEFAULT_TTL) -> bool:\n"
-        "        self._evict_expired(now)\n"
-        "        k = canonical_key(tenant, route)\n"
-        "        sz = len(val)\n"
-        "        # BUG: ignores existing entry size on overwrite\n"
-        "        cur = self._used.get(k[0], 0)\n"
-        "        if cur + sz > MAX_BYTES_PER_TENANT:\n"
-        "            return False\n"
-        "        self._entries[k] = (val, sz, now + ttl)\n"
-        "        self._used[k[0]] = cur + sz\n"
-        "        return True\n\n"
-        "    def get(self, tenant: str, route: str, now: int):\n"
-        "        self._evict_expired(now)\n"
-        "        e = self._entries.get(canonical_key(tenant, route))\n"
-        "        return e[0] if e else None\n\n"
-        "    def used_bytes(self, tenant: str, now: int) -> int:\n"
-        "        self._evict_expired(now)\n"
-        "        return self._used.get(tenant.strip(), 0)\n"
-    ),
-    "router.py": (
-        "from cache import TenantCache\n"
-        "from metrics import Counters\n"
-        "from policy import BUCKET_CAPACITY, REFILL_PER_SEC\n"
-        "from tokens import TokenBucket\n\n"
-        "class Router:\n"
-        "    def __init__(self):\n"
-        "        self.cache = TenantCache()\n"
-        "        self.metrics = Counters()\n"
-        "        self._buckets = {}\n\n"
-        "    def _bucket(self, tenant: str) -> TokenBucket:\n"
-        "        tk = tenant.strip().lower()\n"
-        "        if tk not in self._buckets:\n"
-        "            self._buckets[tk] = TokenBucket(BUCKET_CAPACITY, REFILL_PER_SEC)\n"
-        "        return self._buckets[tk]\n\n"
-        "    def handle(self, tenant: str, route: str, val: str, now: float, ttl: int = 10) -> bool:\n"
-        "        bucket = self._bucket(tenant)\n"
-        "        if not bucket.allow(now, 1.0):\n"
-        "            self.metrics.rejected += 1\n"
-        "            return False\n"
-        "        # BUG: does not refund token when quota reject happens and does not record evicted count or honor ttl <= 0\n"
-        "        ok = self.cache.put(tenant, route, val, int(now), ttl=ttl)\n"
-        "        if ok:\n"
-        "            self.metrics.hits += 1\n"
+    "rrule.py": (
+        "from datetime import timedelta\n"
+        "from dates import add_months_clamped\n\n"
+        "def generate_candidates(start_utc, freq: str, count: int, interval: int = 1):\n"
+        "    anchor_day = start_utc.day\n"
+        "    cur = start_utc\n"
+        "    out = []\n"
+        "    for _ in range(count):\n"
+        "        out.append(cur)\n"
+        "        if freq == 'daily':\n"
+        "            cur = cur + timedelta(days=interval)\n"
+        "        elif freq == 'monthly':\n"
+        "            cur = add_months_clamped(cur, interval, anchor_day)\n"
         "        else:\n"
-        "            self.metrics.rejected += 1\n"
-        "        return ok\n"
+        "            raise ValueError(f'unknown freq: {freq}')\n"
+        "    return out\n"
+    ),
+    "scheduler.py": (
+        "from blackout import BlackoutSet\n"
+        "from quota import DailyQuota\n"
+        "from rrule import generate_candidates\n"
+        "from tz import to_utc\n\n"
+        "class Scheduler:\n"
+        "    def __init__(self, max_per_utc_day: int = 2):\n"
+        "        self.blackouts = BlackoutSet()\n"
+        "        self.quota = DailyQuota(max_per_utc_day)\n\n"
+        "    def add_blackout(self, start_iso: str, end_iso: str):\n"
+        "        self.blackouts.add(to_utc(start_iso), to_utc(end_iso))\n\n"
+        "    def plan(self, start_iso: str, freq: str, count: int, *, until_iso: str = None, interval: int = 1, on_blackout: str = 'skip'):\n"
+        "        start = to_utc(start_iso)\n"
+        "        until = to_utc(until_iso) if until_iso else None\n"
+        "        res = []\n"
+        "        for cand in generate_candidates(start, freq, count, interval=interval):\n"
+        "            win = self.blackouts.containing(cand)\n"
+        "            if win is not None:\n"
+        "                if on_blackout == 'skip':\n"
+        "                    continue\n"
+        "                # BUG: only shifts once instead of looping across merged/adjacent blackouts\n"
+        "                cand = win[1]\n"
+        "            if until is not None and cand > until:\n"
+        "                continue\n"
+        "            if not self.quota.can_take(cand):\n"
+        "                continue\n"
+        "            self.quota.record(cand)\n"
+        "            res.append(cand.isoformat().replace('+00:00', 'Z'))\n"
+        "        return res\n"
     ),
 }
 
-_REPO_CACHE_TESTS = r'''
+_REPO_SCHED_TESTS = r'''
 import json
-from router import Router
+from scheduler import Scheduler
 
 passed = 0
 errors = []
@@ -2401,82 +2535,79 @@ def check(name, fn):
     except Exception as exc:
         errors.append(f"{name}: {exc}")
 
-def t_canonical_route():
-    r = Router()
-    assert r.handle("T1", " //V1//Chat/// ", "hello", 0.0)
-    assert r.cache.get("t1", "/v1/chat", 1) == "hello"
-    assert r.cache.get("t1", "/v1//chat/", 1) == "hello"
+def t_month_end_anchor_non_leap():
+    s = Scheduler(max_per_utc_day=5)
+    got = s.plan("2025-01-31T10:00:00Z", "monthly", 4)
+    assert got == [
+        "2025-01-31T10:00:00Z",
+        "2025-02-28T10:00:00Z",
+        "2025-03-31T10:00:00Z",
+        "2025-04-30T10:00:00Z",
+    ], got
 
-def t_overwrite_accounting():
-    r = Router()
-    assert r.handle("t1", "/a", "x" * 60, 0.0)
-    assert r.handle("t1", "/A/", "y" * 60, 1.0)
-    assert r.cache.used_bytes("T1", 1) == 60
-    assert r.cache.get("t1", "/a", 1) == "y" * 60
+def t_month_end_anchor_leap_year():
+    s = Scheduler(max_per_utc_day=5)
+    got = s.plan("2024-01-31T08:00:00Z", "monthly", 3)
+    assert got == [
+        "2024-01-31T08:00:00Z",
+        "2024-02-29T08:00:00Z",
+        "2024-03-31T08:00:00Z",
+    ], got
 
-def t_quota_reject_preserves_old():
-    r = Router()
-    assert r.handle("t1", "/a", "x" * 60, 0.0)
-    assert not r.handle("t1", "/a", "z" * 120, 1.0)
-    assert r.cache.get("t1", "/a", 1) == "x" * 60
-    assert r.cache.used_bytes("t1", 1) == 60
+def t_half_open_blackout_boundaries():
+    s = Scheduler(max_per_utc_day=5)
+    s.add_blackout("2026-05-02T10:00:00Z", "2026-05-03T10:00:00Z")
+    got = s.plan("2026-05-01T10:00:00Z", "daily", 4, on_blackout="skip")
+    assert got == [
+        "2026-05-01T10:00:00Z",
+        "2026-05-03T10:00:00Z",
+        "2026-05-04T10:00:00Z",
+    ], got
 
-def t_quota_reject_refunds_token():
-    r = Router()
-    # Burn 4 tokens on valid writes? Wait: tenant quota is 100, use 10-byte writes
-    for i in range(4):
-        assert r.handle("t1", f"/k{i}", "a" * 10, 0.0)
-    # 5th request fails quota (40 + 80 > 100) -> MUST refund the 1 token!
-    assert not r.handle("t1", "/big", "z" * 80, 0.0)
-    # So the 5th valid write at t=0.0 must still succeed!
-    assert r.handle("t1", "/ok", "b" * 10, 0.0)
-    assert not r.handle("t1", "/over", "c" * 10, 0.0)
+def t_merged_adjacent_blackouts_next_allowed():
+    s = Scheduler(max_per_utc_day=5)
+    # Out-of-order adjacent/overlapping blackouts spanning May 2..May 5 10:00Z
+    s.add_blackout("2026-05-04T00:00:00Z", "2026-05-05T10:00:00Z")
+    s.add_blackout("2026-05-02T09:00:00Z", "2026-05-03T12:00:00Z")
+    s.add_blackout("2026-05-03T12:00:00Z", "2026-05-04T06:00:00Z")
+    got = s.plan("2026-05-02T10:00:00Z", "daily", 1, on_blackout="next_allowed")
+    assert got == ["2026-05-05T10:00:00Z"], got
 
-def t_expiry_frees_quota_and_counts_evicted():
-    r = Router()
-    assert r.handle("t1", "/a", "x" * 80, 0.0)
-    assert r.handle("t1", "/b", "w" * 90, 10.0)
-    assert r.cache.used_bytes("t1", 10) == 90
-    assert r.metrics.evicted == 1, r.metrics.evicted
+def t_cross_timezone_offset_utc():
+    s = Scheduler(max_per_utc_day=5)
+    # 2026-06-01T02:30:00+05:30 == 2026-05-31T21:00:00Z
+    s.add_blackout("2026-05-31T20:00:00Z", "2026-05-31T22:00:00Z")
+    got = s.plan("2026-06-01T02:30:00+05:30", "daily", 2, on_blackout="next_allowed")
+    assert got == ["2026-05-31T22:00:00Z", "2026-06-01T21:00:00Z"], got
 
-def t_non_positive_ttl_rejected_and_refunded():
-    r = Router()
-    assert not r.handle("t1", "/zero", "x" * 10, 0.0, ttl=0)
-    assert r.cache.get("t1", "/zero", 0) is None
-    assert r.cache.used_bytes("t1", 0) == 0
-    assert r.metrics.rejected == 1
-    assert r._bucket("t1").tokens == 5.0
+def t_daily_quota_strict_cap_on_shifted_day():
+    s = Scheduler(max_per_utc_day=1)
+    s.add_blackout("2026-07-01T09:00:00Z", "2026-07-02T08:00:00Z")
+    # Jul 1 shifts to Jul 2 08:00Z (takes Jul 2 quota=1!); original Jul 2 10:00Z MUST be rejected!
+    got = s.plan("2026-07-01T10:00:00Z", "daily", 3, on_blackout="next_allowed")
+    assert got == ["2026-07-02T08:00:00Z", "2026-07-03T10:00:00Z"], got
 
-def t_token_bucket_fractional_and_clamp():
-    r = Router()
-    b = r._bucket("t1")
-    for _ in range(5):
-        assert b.allow(0.0, 1.0)
-    assert not b.allow(0.0, 1.0)
-    assert not b.allow(1.5, 1.0)
-    assert b.allow(2.0, 1.0)
-    assert not b.allow(2.0, 1.0)
-    # Backwards clock must not subtract tokens or move last_ts backwards
-    assert not b.allow(1.0, 1.0)
-    assert b.last_ts == 2.0
-    # Idle 100s must clamp to capacity 5
-    assert b.allow(102.0, 5.0)
-    assert not b.allow(102.0, 0.1)
+def t_until_bound_after_shift():
+    s = Scheduler(max_per_utc_day=5)
+    s.add_blackout("2026-08-01T00:00:00Z", "2026-08-03T00:00:00Z")
+    got = s.plan("2026-08-01T10:00:00Z", "daily", 2, until_iso="2026-08-02T23:59:59Z", on_blackout="next_allowed")
+    assert got == [], got
 
-def t_root_route_preserved():
-    r = Router()
-    assert r.handle("t1", "///", "root", 0.0)
-    assert r.cache.get("t1", "/", 1) == "root"
+def t_unknown_blackout_mode_preserved_and_zero_blackout():
+    s = Scheduler(max_per_utc_day=2)
+    s.add_blackout("2026-09-05T10:00:00Z", "2026-09-05T10:00:00Z")  # empty interval ignored
+    got = s.plan("2026-09-05T10:00:00Z", "daily", 2, until_iso="2026-09-06T10:00:00Z")
+    assert got == ["2026-09-05T10:00:00Z", "2026-09-06T10:00:00Z"], got
 
 for nm, fn in (
-    ("canonical_route", t_canonical_route),
-    ("overwrite_accounting", t_overwrite_accounting),
-    ("quota_reject_preserves_old", t_quota_reject_preserves_old),
-    ("quota_reject_refunds_token", t_quota_reject_refunds_token),
-    ("expiry_frees_quota_and_counts_evicted", t_expiry_frees_quota_and_counts_evicted),
-    ("non_positive_ttl_rejected_and_refunded", t_non_positive_ttl_rejected_and_refunded),
-    ("token_bucket_fractional_and_clamp", t_token_bucket_fractional_and_clamp),
-    ("root_route_preserved", t_root_route_preserved),
+    ("month_end_anchor_non_leap", t_month_end_anchor_non_leap),
+    ("month_end_anchor_leap_year", t_month_end_anchor_leap_year),
+    ("half_open_blackout_boundaries", t_half_open_blackout_boundaries),
+    ("merged_adjacent_blackouts_next_allowed", t_merged_adjacent_blackouts_next_allowed),
+    ("cross_timezone_offset_utc", t_cross_timezone_offset_utc),
+    ("daily_quota_strict_cap_on_shifted_day", t_daily_quota_strict_cap_on_shifted_day),
+    ("until_bound_after_shift", t_until_bound_after_shift),
+    ("unknown_blackout_mode_preserved_and_zero_blackout", t_unknown_blackout_mode_preserved_and_zero_blackout),
 ):
     check(nm, fn)
 print(json.dumps({"ok": passed == 8, "passed": passed, "total": 8, "error": "; ".join(errors[:2])}))
@@ -2485,33 +2616,30 @@ print(json.dumps({"ok": passed == 8, "passed": passed, "total": 8, "error": "; "
 
 @_reg("repo_multifile_bug", "coding_exec", "coding_exec")
 def repo_multifile_bug(r, b, d):
-    """6-file Python mini-repo: symptom-only multi-file debugging (5 bugs, 8 tests, ZERO hints!)."""
+    """6-file Python systems repos: symptom-only debugging (MVCC Snapshot Isolation / Blackout Scheduler, ZERO hints!)."""
     import re as _re
     if b == 0:
-        raw_files, tests_code = _REPO_INVOICE, _REPO_INVOICE_TESTS
-        readonly = ["money.py", "discounts.py"]
+        raw_files, tests_code = _REPO_MVCC, _REPO_MVCC_TESTS
+        readonly = ["errors.py", "sentinel.py"]
         desc = (
-            "The billing repository below is failing its regression test suite. "
-            "Diagnose ALL bugs yourself from the source code and the required behavior (no file hints):\n"
-            "- Tax must be computed on the post-discount net subtotal and must be `0` when `tax_exempt=True`.\n"
-            "- Different tenants using the same idempotency key must remain isolated; reusing a tenant's key with any different invoice argument (including `tax_exempt`) must raise `ValueError`.\n"
-            "- Multiple partial refunds exhausting an invoice's quantity must sum EXACTLY to `subtotal_cents` and `tax_cents` (no cent drift), and invalid/over-refunds must raise `ValueError`.\n"
-            "- Store credits must reject non-positive amounts (`ValueError`) and must never exceed the remaining unpaid net balance after refunds and prior credits.\n"
-            "- `BillingService.total_outstanding(tenant)` must sum only that tenant's remaining unpaid balance (net + tax minus refunded sub/tax and applied credits)."
+            "The MVCC snapshot-isolation KV store repository below is failing its regression test suite. "
+            "Diagnose and fix ALL bugs so the repository satisfies standard snapshot-isolation MVCC semantics "
+            "(inclusive snapshot reads, delete visibility, first-committer-wins conflict handling and cleanup, "
+            "isolated savepoint rollbacks, safe garbage collection preserving active snapshots, and closed-tx errors). "
+            "No file or line hints are provided."
         )
         total_tests = 8
     else:
-        raw_files, tests_code = _REPO_CACHE, _REPO_CACHE_TESTS
-        readonly = ["policy.py", "metrics.py"]
+        raw_files, tests_code = _REPO_SCHED, _REPO_SCHED_TESTS
+        readonly = ["tz.py", "rrule.py"]
         desc = (
-            "The quota cache & rate-limiter repository below is failing its regression test suite. "
-            "Diagnose ALL bugs yourself from the source code and the required behavior (no file hints):\n"
-            "- Tenant and route lookups/writes must be normalized consistently (trimmed, lowercase, collapsed duplicate slashes, trailing slash stripped while preserving root `/`).\n"
-            "- Overwriting an unexpired entry must replace (not double-count) its byte usage, leave the old entry intact if the new write exceeds quota, reject `ttl <= 0`, and free expired entries on demand while updating `metrics.evicted`.\n"
-            "- Rate-limiting must refill smoothly over fractional elapsed seconds, clamp to capacity (including on `refund`), ignore backwards timestamps, never deduct tokens on rejected requests, and refund the token if the cache write itself is rejected (quota or invalid TTL)."
+            "The recurring schedule & blackout engine repository below is failing its regression test suite. "
+            "Diagnose and fix ALL bugs so it satisfies its scheduling contract "
+            "(month-end anchor clamping across leap/non-leap years, UTC half-open `[start, end)` blackout windows merged across arbitrary insertion order, "
+            "`on_blackout='next_allowed'` shifting past blackouts before checking inclusive `until_iso`, and strict `max_per_utc_day` quota). "
+            "No file or line hints are provided."
         )
         total_tests = 8
-    # Strip `# BUG: ...` hints so models must actually diagnose the repo themselves!
     files = {
         nm: _re.sub(r"^\s*#\s*BUG:.*\n", "", src, flags=_re.MULTILINE)
         for nm, src in raw_files.items()

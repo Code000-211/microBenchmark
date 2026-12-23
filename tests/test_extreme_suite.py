@@ -139,103 +139,95 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertNotIn("# BUG:", rp1["prompt"])
         self.assertEqual(len(rp0["spec"]["files"]), 6)
         self.assertEqual(len(rp1["spec"]["files"]), 6)
-        self.assertFalse(evaluate_code(rp0, json.dumps({"service.py": rp0["spec"]["files"]["service.py"]}))["ok"])
-        fixed_inv = {
-            "ledger.py": rp0["spec"]["files"]["ledger.py"].replace(
-                "self.tax_cents = compute_tax(self.gross_subtotal_cents, tax_bps)",
-                "self.tax_cents = compute_tax(self.subtotal_cents, tax_bps, exempt=self.tax_exempt)",
-            ).replace(
-                "sub = (self.subtotal_cents * count) // self.qty\n        tax = (self.tax_cents * count) // self.qty\n        self.refunded_qty += count",
-                "new_q = self.refunded_qty + count\n        sub = (self.subtotal_cents * new_q) // self.qty - self.refunded_sub\n        tax = (self.tax_cents * new_q) // self.qty - self.refunded_tax\n        self.refunded_qty = new_q",
-            ),
-            "credits.py": (
-                "def apply_credit(invoice, amount_cents: int) -> int:\n"
-                "    if amount_cents <= 0:\n"
-                "        raise ValueError('credit must be positive')\n"
-                "    remaining = invoice.subtotal_cents + invoice.tax_cents - invoice.refunded_sub - invoice.refunded_tax - invoice.applied_credit\n"
-                "    applied = min(amount_cents, max(0, remaining))\n"
-                "    invoice.applied_credit += applied\n"
-                "    return applied\n"
-            ),
-            "service.py": (
-                "from ledger import Invoice\n\n"
-                "class BillingService:\n"
+        self.assertFalse(evaluate_code(rp0, json.dumps({"store.py": rp0["spec"]["files"]["store.py"]}))["ok"])
+        fixed_mvcc = {
+            "versions.py": (
+                "from sentinel import TOMBSTONE\n\n"
+                "class VersionLog:\n"
                 "    def __init__(self):\n"
-                "        self._by_key = {}\n"
-                "        self._payloads = {}\n\n"
-                "    def create_invoice(self, tenant: str, idem_key: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0, tax_exempt: bool = False) -> Invoice:\n"
-                "        ck = (tenant, idem_key)\n"
-                "        sig = (subtotal_cents, qty, tax_bps, discount_cents, tax_exempt)\n"
-                "        if ck in self._by_key:\n"
-                "            if self._payloads[ck] != sig:\n"
-                "                raise ValueError('idempotency conflict')\n"
-                "            return self._by_key[ck]\n"
-                "        inv = Invoice(tenant, subtotal_cents, qty, tax_bps, discount_cents, tax_exempt=tax_exempt)\n"
-                "        self._by_key[ck] = inv\n"
-                "        self._payloads[ck] = sig\n"
-                "        return inv\n\n"
-                "    def total_outstanding(self, tenant: str) -> int:\n"
-                "        return sum(\n"
-                "            max(0, inv.subtotal_cents + inv.tax_cents - inv.refunded_sub - inv.refunded_tax - inv.applied_credit)\n"
-                "            for inv in self._by_key.values() if inv.tenant == tenant\n"
-                "        )\n"
+                "        self._hist = {}\n\n"
+                "    def append(self, key: str, commit_ts: int, value):\n"
+                "        self._hist.setdefault(key, []).append((commit_ts, value))\n\n"
+                "    def latest_ts(self, key: str) -> int:\n"
+                "        vers = self._hist.get(key)\n"
+                "        return vers[-1][0] if vers else 0\n\n"
+                "    def read_at(self, key: str, snap_ts: int):\n"
+                "        vers = self._hist.get(key, [])\n"
+                "        res = None\n"
+                "        for ts, val in vers:\n"
+                "            if ts <= snap_ts:\n"
+                "                res = None if val is TOMBSTONE else val\n"
+                "        return res\n\n"
+                "    def gc(self, min_active_ts: int) -> int:\n"
+                "        dropped = 0\n"
+                "        for k in list(self._hist.keys()):\n"
+                "            old = self._hist[k]\n"
+                "            keep_idx = None\n"
+                "            for i, (ts, _) in enumerate(old):\n"
+                "                if ts <= min_active_ts:\n"
+                "                    keep_idx = i\n"
+                "            if keep_idx is None:\n"
+                "                continue\n"
+                "            kept = old[keep_idx:]\n"
+                "            dropped += len(old) - len(kept)\n"
+                "            self._hist[k] = kept\n"
+                "        return dropped\n"
+            ),
+            "conflicts.py": (
+                "def has_write_conflict(versions, start_ts: int, write_keys) -> bool:\n"
+                "    return any(versions.latest_ts(k) > start_ts for k in write_keys)\n"
+            ),
+            "tx.py": rp0["spec"]["files"]["tx.py"].replace(
+                "self._writes.pop(key, None)",
+                "self._writes[key] = TOMBSTONE",
+            ).replace(
+                "self._savepoints[name] = self._writes",
+                "self._savepoints[name] = dict(self._writes)",
+            ),
+            "store.py": rp0["spec"]["files"]["store.py"].replace(
+                "if has_write_conflict(self._versions, tx.start_ts, tx._writes.keys()):\n            raise ConflictError('write-write conflict')",
+                "if has_write_conflict(self._versions, tx.start_ts, tx._writes.keys()):\n            tx.closed = True\n            self._active.discard(tx)\n            raise ConflictError('write-write conflict')",
             ),
         }
-        r0 = evaluate_code(rp0, json.dumps(fixed_inv))
+        r0 = evaluate_code(rp0, json.dumps(fixed_mvcc))
         self.assertTrue(r0["ok"], r0)
         self.assertEqual((r0["passed"], r0["total"]), (8, 8))
         # Path traversal & readonly file edits blocked
         self.assertFalse(evaluate_code(rp0, json.dumps({"../evil.py": "x=1"}))["ok"])
-        self.assertFalse(evaluate_code(rp0, json.dumps({"money.py": "x=1"}))["ok"])
+        self.assertFalse(evaluate_code(rp0, json.dumps({"errors.py": "x=1"}))["ok"])
 
-        self.assertFalse(evaluate_code(rp1, json.dumps({"keys.py": rp1["spec"]["files"]["keys.py"]}))["ok"])
-        fixed_cache = {
-            "keys.py": (
-                "def canonical_key(tenant: str, route: str) -> tuple[str, str]:\n"
-                "    t = tenant.strip().lower()\n"
-                "    rt = route.strip().lower()\n"
-                "    while '//' in rt:\n"
-                "        rt = rt.replace('//', '/')\n"
-                "    if len(rt) > 1:\n"
-                "        rt = rt.rstrip('/') or '/'\n"
-                "    return (t, rt or '/')\n"
+        self.assertFalse(evaluate_code(rp1, json.dumps({"dates.py": rp1["spec"]["files"]["dates.py"]}))["ok"])
+        fixed_sched = {
+            "dates.py": rp1["spec"]["files"]["dates.py"].replace("min(dt.day, last)", "min(anchor_day, last)"),
+            "blackout.py": (
+                "class BlackoutSet:\n"
+                "    def __init__(self):\n"
+                "        self._raw = []\n"
+                "        self._merged = []\n\n"
+                "    def add(self, start, end):\n"
+                "        if end <= start:\n"
+                "            return\n"
+                "        self._raw.append((start, end))\n"
+                "        merged = []\n"
+                "        for s, e in sorted(self._raw):\n"
+                "            if not merged or s > merged[-1][1]:\n"
+                "                merged.append([s, e])\n"
+                "            elif e > merged[-1][1]:\n"
+                "                merged[-1][1] = e\n"
+                "        self._merged = [(s, e) for s, e in merged]\n\n"
+                "    def containing(self, dt):\n"
+                "        for s, e in self._merged:\n"
+                "            if s <= dt < e:\n"
+                "                return (s, e)\n"
+                "        return None\n"
             ),
-            "cache.py": rp1["spec"]["files"]["cache.py"].replace(
-                "if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
-                "if ttl <= 0:\n            return False\n        old_sz = self._entries[k][1] if k in self._entries else 0\n        cur -= old_sz\n        if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
-            ).replace(
-                "cur = self._used.get(k[0], 0)\n        if ttl <= 0:",
-                "cur = self._used.get(k[0], 0)\n        if ttl <= 0:",
-            ).replace(
-                "return self._used.get(tenant.strip(), 0)",
-                "return self._used.get(tenant.strip().lower(), 0)",
-            ),
-            "tokens.py": (
-                "class TokenBucket:\n"
-                "    def __init__(self, capacity: int, rate_per_sec: float):\n"
-                "        self.capacity = float(capacity)\n"
-                "        self.rate = float(rate_per_sec)\n"
-                "        self.tokens = float(capacity)\n"
-                "        self.last_ts = 0.0\n\n"
-                "    def allow(self, now: float, cost: float = 1.0) -> bool:\n"
-                "        if float(now) < self.last_ts:\n"
-                "            return False\n"
-                "        elapsed = float(now) - self.last_ts\n"
-                "        self.tokens = min(self.capacity, self.tokens + elapsed * self.rate)\n"
-                "        self.last_ts = float(now)\n"
-                "        if self.tokens + 1e-12 < cost:\n"
-                "            return False\n"
-                "        self.tokens = max(0.0, self.tokens - cost)\n"
-                "        return True\n\n"
-                "    def refund(self, cost: float = 1.0) -> None:\n"
-                "        self.tokens = min(self.capacity, self.tokens + cost)\n"
-            ),
-            "router.py": rp1["spec"]["files"]["router.py"].replace(
-                "ok = self.cache.put(tenant, route, val, int(now), ttl=ttl)\n        if ok:\n            self.metrics.hits += 1\n        else:\n            self.metrics.rejected += 1",
-                "ev = self.cache._evict_expired(int(now))\n        self.metrics.evicted += ev\n        ok = self.cache.put(tenant, route, val, int(now), ttl=ttl)\n        if ok:\n            self.metrics.hits += 1\n        else:\n            bucket.refund(1.0)\n            self.metrics.rejected += 1",
+            "quota.py": rp1["spec"]["files"]["quota.py"].replace("<= self.max_per_utc_day", "< self.max_per_utc_day"),
+            "scheduler.py": rp1["spec"]["files"]["scheduler.py"].replace(
+                "win = self.blackouts.containing(cand)\n            if win is not None:\n                if on_blackout == 'skip':\n                    continue\n                cand = win[1]",
+                "while True:\n                win = self.blackouts.containing(cand)\n                if win is None:\n                    break\n                if on_blackout == 'skip':\n                    cand = None\n                    break\n                cand = win[1]\n            if cand is None:\n                continue",
             ),
         }
-        r1 = evaluate_code(rp1, json.dumps(fixed_cache))
+        r1 = evaluate_code(rp1, json.dumps(fixed_sched))
         self.assertTrue(r1["ok"], r1)
         self.assertEqual((r1["passed"], r1["total"]), (8, 8))
 
