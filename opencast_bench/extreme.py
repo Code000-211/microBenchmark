@@ -271,332 +271,503 @@ def _count_poset_perms(letters, preds, not_adj, min_dist, exact_forbidden, exact
     return total[0]
 
 
-# 5-op Ji Driver Segment Tree Beats: add + chmin + chmax + sum + hmax!
-def _brute_beats_full(arr, ops):
-    a = list(arr)
-    h = list(arr)
-    out = []
-    for op in ops:
-        k = op[0]
-        if k == "add":
-            _, l, r, x = op
-            for i in range(l, r + 1):
-                a[i] += x
-                if a[i] > h[i]:
-                    h[i] = a[i]
-        elif k == "chmin":
-            _, l, r, x = op
-            for i in range(l, r + 1):
-                if a[i] > x:
-                    a[i] = x
-        elif k == "chmax":
-            _, l, r, x = op
-            for i in range(l, r + 1):
-                if a[i] < x:
-                    a[i] = x
-                if a[i] > h[i]:
-                    h[i] = a[i]
-        elif k == "sum":
-            _, l, r = op
-            out.append(sum(a[l:r + 1]))
+# =====================================================================
+# Exact IEEE-754 Binary16 (float16) Software Emulator Helpers
+# =====================================================================
+
+def _decode_f16(bits):
+    bits &= 0xFFFF
+    sign = (bits >> 15) & 1
+    exp = (bits >> 10) & 0x1F
+    frac = bits & 0x3FF
+    if exp == 0x1F:
+        return ("nan", sign, Fraction(0)) if frac else ("inf", sign, Fraction(0))
+    if exp == 0:
+        if frac == 0:
+            return ("zero", sign, Fraction(0))
+        return ("num", sign, Fraction(frac, 1 << 24))
+    return ("num", sign, Fraction(1024 + frac, 1 << (25 - exp)) if exp <= 25 else Fraction((1024 + frac) << (exp - 25)))
+
+
+def _round_frac_to_f16(sign, mag, rm):
+    num, den = mag.numerator, mag.denominator
+    e = num.bit_length() - den.bit_length()
+    if e >= 0:
+        if num < (den << e):
+            e -= 1
+        elif num >= (den << (e + 1)):
+            e += 1
+    else:
+        if (num << (-e)) < den:
+            e -= 1
+        elif (num << (-e)) >= (den << 1):
+            e += 1
+
+    def round_up(q, r, d):
+        if r == 0:
+            return False
+        if rm == "RTZ":
+            return False
+        if rm == "RTP":
+            return sign == 0
+        if rm == "RTN":
+            return sign == 1
+        twice_r = r << 1
+        if twice_r > d:
+            return True
+        if twice_r < d:
+            return False
+        return (q & 1) == 1
+
+    if e >= -14:
+        shift = 10 - e
+        if shift >= 0:
+            d = den
+            q, r = divmod(num << shift, d)
         else:
-            _, l, r = op
-            out.append(max(h[l:r + 1]))
-    return out
+            d = den << (-shift)
+            q, r = divmod(num, d)
+        if round_up(q, r, d):
+            q += 1
+            if q == 2048:
+                q = 1024
+                e += 1
+        if e > 15:
+            if rm == "RTZ" or (rm == "RTP" and sign == 1) or (rm == "RTN" and sign == 0):
+                return (sign << 15) | 0x7BFF
+            return (sign << 15) | 0x7C00
+        return (sign << 15) | ((e + 15) << 10) | (q - 1024)
+    q, r = divmod(num << 24, den)
+    if round_up(q, r, den):
+        q += 1
+    return (sign << 15) | q
 
 
-def _ref_beats_full(arr, ops):
-    """Exact 5-op symmetric Ji Driver Segment Tree Beats (add, chmin, chmax, sum, hmax)."""
-    n = len(arr)
-    INF = 10**30
-    size = 1
-    while size < n:
-        size <<= 1
-    m = size << 1
-    sm = [0] * m
-    mx1 = [-INF] * m
-    mx2 = [-INF] * m
-    cmx = [0] * m
-    mn1 = [INF] * m
-    mn2 = [INF] * m
-    cmn = [0] * m
-    hmx = [-INF] * m
-    amx = [0] * m
-    hamx = [0] * m
-    amn = [0] * m
-    hamn = [0] * m
-    aot = [0] * m
-    haot = [0] * m
-
-    def pull(k):
-        l, r = k << 1, (k << 1) | 1
-        sm[k] = sm[l] + sm[r]
-        hmx[k] = hmx[l] if hmx[l] > hmx[r] else hmx[r]
-        if mx1[l] == mx1[r]:
-            mx1[k] = mx1[l]
-            cmx[k] = cmx[l] + cmx[r]
-            mx2[k] = mx2[l] if mx2[l] > mx2[r] else mx2[r]
-        elif mx1[l] > mx1[r]:
-            mx1[k] = mx1[l]
-            cmx[k] = cmx[l]
-            mx2[k] = mx2[l] if mx2[l] > mx1[r] else mx1[r]
-        else:
-            mx1[k] = mx1[r]
-            cmx[k] = cmx[r]
-            mx2[k] = mx1[l] if mx1[l] > mx2[r] else mx2[r]
-        if mn1[l] == mn1[r]:
-            mn1[k] = mn1[l]
-            cmn[k] = cmn[l] + cmn[r]
-            mn2[k] = mn2[l] if mn2[l] < mn2[r] else mn2[r]
-        elif mn1[l] < mn1[r]:
-            mn1[k] = mn1[l]
-            cmn[k] = cmn[l]
-            mn2[k] = mn2[l] if mn2[l] < mn1[r] else mn1[r]
-        else:
-            mn1[k] = mn1[r]
-            cmn[k] = cmn[r]
-            mn2[k] = mn1[l] if mn1[l] < mn2[r] else mn2[r]
-
-    def apply(k, ln, dmx, hmx_d, dmn, hmn_d, dot, hot_d):
-        if mx1[k] + hmx_d > hmx[k]:
-            hmx[k] = mx1[k] + hmx_d
-        if amx[k] + hmx_d > hamx[k]:
-            hamx[k] = amx[k] + hmx_d
-        if amn[k] + hmn_d > hamn[k]:
-            hamn[k] = amn[k] + hmn_d
-        if aot[k] + hot_d > haot[k]:
-            haot[k] = aot[k] + hot_d
-        if mn1[k] == mx1[k]:
-            sm[k] += dmx * ln
-            mx1[k] += dmx
-            mn1[k] += dmx
-            amx[k] += dmx
-            amn[k] = amx[k]
-            hamn[k] = hamx[k]
-            aot[k] = amx[k]
-            haot[k] = hamx[k]
-        elif mn1[k] == mx2[k]:
-            sm[k] += dmx * cmx[k] + dmn * cmn[k]
-            mx1[k] += dmx
-            mn1[k] += dmn
-            mx2[k] = mn1[k]
-            mn2[k] = mx1[k]
-            amx[k] += dmx
-            amn[k] += dmn
-            aot[k] += dot
-        else:
-            mid_cnt = ln - cmx[k] - cmn[k]
-            sm[k] += dmx * cmx[k] + dmn * cmn[k] + dot * mid_cnt
-            mx1[k] += dmx
-            mn1[k] += dmn
-            mx2[k] += dot
-            mn2[k] += dot
-            amx[k] += dmx
-            amn[k] += dmn
-            aot[k] += dot
-
-    def push(k, ln):
-        if not (amx[k] or hamx[k] or amn[k] or hamn[k] or aot[k] or haot[k]):
-            return
-        l, r = k << 1, (k << 1) | 1
-        hl = ln >> 1
-        hr = ln - hl
-        tmx = mx1[l] if mx1[l] > mx1[r] else mx1[r]
-        tmn = mn1[l] if mn1[l] < mn1[r] else mn1[r]
-        for ch, cln in ((l, hl), (r, hr)):
-            cm_mx = (mx1[ch] == tmx)
-            cm_mn = (mn1[ch] == tmn)
-            if mn1[ch] == mx1[ch]:
-                if cm_mx:
-                    apply(ch, cln, amx[k], hamx[k], amx[k], hamx[k], amx[k], hamx[k])
-                elif cm_mn:
-                    apply(ch, cln, amn[k], hamn[k], amn[k], hamn[k], amn[k], hamn[k])
-                else:
-                    apply(ch, cln, aot[k], haot[k], aot[k], haot[k], aot[k], haot[k])
-            else:
-                apply(
-                    ch, cln,
-                    amx[k] if cm_mx else aot[k],
-                    hamx[k] if cm_mx else haot[k],
-                    amn[k] if cm_mn else aot[k],
-                    hamn[k] if cm_mn else haot[k],
-                    aot[k], haot[k],
-                )
-        amx[k] = hamx[k] = amn[k] = hamn[k] = aot[k] = haot[k] = 0
-
-    for i, v in enumerate(arr):
-        idx = size + i
-        sm[idx] = mx1[idx] = mn1[idx] = hmx[idx] = v
-        cmx[idx] = cmn[idx] = 1
-    for i in range(size - 1, 0, -1):
-        pull(i)
-
-    def r_add(k, nl, nr, ql, qr, x):
-        if qr < nl or nr < ql:
-            return
-        if ql <= nl and nr <= qr:
-            hx = x if x > 0 else 0
-            apply(k, nr - nl + 1, x, hx, x, hx, x, hx)
-            return
-        push(k, nr - nl + 1)
-        mid = (nl + nr) >> 1
-        r_add(k << 1, nl, mid, ql, qr, x)
-        r_add((k << 1) | 1, mid + 1, nr, ql, qr, x)
-        pull(k)
-
-    def r_chmin(k, nl, nr, ql, qr, x):
-        if qr < nl or nr < ql or x >= mx1[k]:
-            return
-        if ql <= nl and nr <= qr and x > mx2[k]:
-            d = x - mx1[k]
-            apply(k, nr - nl + 1, d, 0, 0, 0, 0, 0)
-            return
-        push(k, nr - nl + 1)
-        mid = (nl + nr) >> 1
-        r_chmin(k << 1, nl, mid, ql, qr, x)
-        r_chmin((k << 1) | 1, mid + 1, nr, ql, qr, x)
-        pull(k)
-
-    def r_chmax(k, nl, nr, ql, qr, x):
-        if qr < nl or nr < ql or x <= mn1[k]:
-            return
-        if ql <= nl and nr <= qr and x < mn2[k]:
-            d = x - mn1[k]
-            if mn1[k] == mx1[k]:
-                apply(k, nr - nl + 1, d, d, d, d, d, d)
-            else:
-                apply(k, nr - nl + 1, 0, 0, d, d, 0, 0)
-            return
-        push(k, nr - nl + 1)
-        mid = (nl + nr) >> 1
-        r_chmax(k << 1, nl, mid, ql, qr, x)
-        r_chmax((k << 1) | 1, mid + 1, nr, ql, qr, x)
-        pull(k)
-
-    def r_sum(k, nl, nr, ql, qr):
-        if qr < nl or nr < ql:
-            return 0
-        if ql <= nl and nr <= qr:
-            return sm[k]
-        push(k, nr - nl + 1)
-        mid = (nl + nr) >> 1
-        return r_sum(k << 1, nl, mid, ql, qr) + r_sum((k << 1) | 1, mid + 1, nr, ql, qr)
-
-    def r_hmax(k, nl, nr, ql, qr):
-        if qr < nl or nr < ql:
-            return -INF
-        if ql <= nl and nr <= qr:
-            return hmx[k]
-        push(k, nr - nl + 1)
-        mid = (nl + nr) >> 1
-        a = r_hmax(k << 1, nl, mid, ql, qr)
-        b = r_hmax((k << 1) | 1, mid + 1, nr, ql, qr)
-        return a if a > b else b
-
-    out = []
-    for op in ops:
-        k = op[0]
-        if k == "add":
-            r_add(1, 0, size - 1, op[1], op[2], op[3])
-        elif k == "chmin":
-            r_chmin(1, 0, size - 1, op[1], op[2], op[3])
-        elif k == "chmax":
-            r_chmax(1, 0, size - 1, op[1], op[2], op[3])
-        elif k == "sum":
-            out.append(r_sum(1, 0, size - 1, op[1], op[2]))
-        else:
-            out.append(r_hmax(1, 0, size - 1, op[1], op[2]))
-    return out
+def _ref_fma16(a, b, c, rm="RNE"):
+    ta, sa, va = _decode_f16(a)
+    tb, sb, vb = _decode_f16(b)
+    tc, sc, vc = _decode_f16(c)
+    if "nan" in (ta, tb, tc):
+        return 0x7E00
+    sp = sa ^ sb
+    if (ta == "inf" and tb == "zero") or (ta == "zero" and tb == "inf"):
+        return 0x7E00
+    if ta == "inf" or tb == "inf":
+        if tc == "inf" and sc != sp:
+            return 0x7E00
+        return (sp << 15) | 0x7C00
+    if tc == "inf":
+        return (sc << 15) | 0x7C00
+    prod_zero = (ta == "zero" or tb == "zero")
+    c_zero = (tc == "zero")
+    if prod_zero and c_zero:
+        if sp == sc:
+            return sp << 15
+        return 0x8000 if rm == "RTN" else 0x0000
+    p_signed = Fraction(0) if prod_zero else (-va * vb if sp else va * vb)
+    c_signed = Fraction(0) if c_zero else (-vc if sc else vc)
+    tot = p_signed + c_signed
+    if tot == 0:
+        return 0x8000 if rm == "RTN" else 0x0000
+    return _round_frac_to_f16(1 if tot < 0 else 0, abs(tot), rm)
 
 
-# Lower-bound min-cost flow / circulation (may include negative costs & infeasible cases)
-def _ref_mcmf_spfa(n, edges, s, t, max_k=None):
-    adj = [[] for _ in range(n)]
-    for u, v, cap, cost in edges:
-        if cap <= 0:
+def _ref_div16(a, b, rm="RNE"):
+    ta, sa, va = _decode_f16(a)
+    tb, sb, vb = _decode_f16(b)
+    if "nan" in (ta, tb):
+        return 0x7E00
+    rsign = sa ^ sb
+    if (ta == "inf" and tb == "inf") or (ta == "zero" and tb == "zero"):
+        return 0x7E00
+    if ta == "inf" or tb == "zero":
+        return (rsign << 15) | 0x7C00
+    if ta == "zero" or tb == "inf":
+        return rsign << 15
+    return _round_frac_to_f16(rsign, va / vb, rm)
+
+
+@_reg("segtree_beats_full", "python_backend", "coding_exec")
+def segtree_beats_full(r, b, d):
+    """Exact software IEEE-754 binary16 FMA (b=0) and division (b=1) under all 4 rounding modes."""
+    rng = random.Random(4100 + b)
+    forb_mods = ["struct", "decimal", "math", "ctypes", "numpy"]
+    forb_calls = ["float"]
+    if b == 0:
+        cases = [
+            # Signed zeros, NaN, Inf*0, Inf-Inf
+            (0x0000, 0x8000, 0x0000, "RNE"),
+            (0x0000, 0x8000, 0x0000, "RTN"),
+            (0x8000, 0x3C00, 0x8000, "RTP"),
+            (0x3C00, 0x4000, 0xC000, "RNE"),
+            (0x3C00, 0x4000, 0xC000, "RTN"),
+            (0x7C00, 0x0000, 0x3C00, "RNE"),
+            (0x7C00, 0x3C00, 0xFC00, "RNE"),
+            (0x7C01, 0x0000, 0x3C00, "RNE"),
+            # Overflow per rounding mode
+            (0x7BFF, 0x4000, 0x0000, "RNE"),
+            (0x7BFF, 0x4000, 0x0000, "RTN"),
+            (0xFBFF, 0x4000, 0x0000, "RTP"),
+            (0xFBFF, 0x4000, 0x0000, "RNE"),
+            (0x7BFF, 0x3C00, 0x0001, "RTZ"),
+            # Subnormal-to-normal carry & massive exponent gap single rounding!
+            (0x03FF, 0x3C00, 0x0001, "RNE"),
+            (0x7800, 0x3C00, 0x0001, "RTP"),
+            (0x7800, 0x3C00, 0x0001, "RNE"),
+            (0xF800, 0x3C00, 0x0001, "RTP"),
+            (0xF800, 0x3C00, 0x0001, "RTN"),
+            # Exact halfway ties (odd vs even LSB!)
+            (0x3C00, 0x3C00, 0x1000, "RNE"),   # 1 + 2^-11 (tie to even -> 0x3C00)
+            (0x3C01, 0x3C00, 0x1000, "RNE"),   # (1 + 2^-10) + 2^-11 (tie to even -> 0x3C02)
+            # Cancellation across large product + random fuzz
+            (0x7BFF, 0x7BFF, 0xFBFF, "RTZ"),
+            (0x0001, 0x0001, 0x0001, "RTP"),
+            (0x0001, 0x0001, 0x8001, "RTN"),
+            (0xAAC1, 0x499C, 0xF216, "RNE"),
+        ]
+        for _ in range(18):
+            cases.append((rng.randrange(0x10000), rng.randrange(0x10000), rng.randrange(0x10000), rng.choice(["RNE", "RTZ", "RTP", "RTN"])))
+        tests = [{"args": list(c), "expected": _ref_fma16(*c)} for c in cases]
+        prompt = (
+            "Write Python function `fma16(a, b, c, rm)` implementing exact **IEEE-754 binary16 (float16) single-rounding Fused Multiply-Add** "
+            "`round_rm(a * b + c)` over raw 16-bit unsigned integer bit patterns (`0..65535`) and rounding mode `rm` in `{'RNE', 'RTZ', 'RTP', 'RTN'}`.\n"
+            "- Return a 16-bit unsigned `int` (`0..65535`).\n"
+            "- Return canonical quiet NaN `0x7E00` for any NaN input, `Inf * 0`, or `Inf + (-Inf)`.\n"
+            "- Follow IEEE-754 rules strictly for subnormals, single rounding with exact sticky bit across arbitrary exponent gaps, "
+            "overflow (`±Inf` vs `±0x7BFF`), underflow, tinyness-after-rounding, ties-to-even (`RNE`), and signed zeros.\n"
+            "- Do NOT import `struct`, `decimal`, `math`, `ctypes`, `numpy`, `sys`, or `os`, and do NOT call `float(...)`. Return only Python code."
+        )
+        func = "fma16"
+    else:
+        cases = [
+            (0x0000, 0x0000, "RNE"),
+            (0x8000, 0x0000, "RNE"),
+            (0x7C00, 0xFC00, "RNE"),
+            (0x3C00, 0x0000, "RNE"),
+            (0x3C00, 0x8000, "RNE"),
+            (0xBC00, 0x8000, "RNE"),
+            (0x0000, 0x8000, "RNE"),
+            (0x0001, 0x7BFF, "RTP"),
+            (0x0001, 0x7BFF, "RTZ"),
+            (0x8001, 0x7BFF, "RTN"),
+            (0x8001, 0x7BFF, "RNE"),
+            (0x7BFF, 0x0001, "RNE"),
+            (0x7BFF, 0x0001, "RTN"),
+            (0xFBFF, 0x0001, "RTP"),
+            (0x03FF, 0x3800, "RNE"),
+            (0x0400, 0x0401, "RNE"),
+            (0x0400, 0x0401, "RTP"),
+            (0x0400, 0x0401, "RTZ"),
+            (0x7C01, 0x3C00, "RNE"),
+            (0x3C00, 0x7E00, "RNE"),
+        ]
+        for _ in range(20):
+            cases.append((rng.randrange(0x10000), rng.randrange(0x10000), rng.choice(["RNE", "RTZ", "RTP", "RTN"])))
+        tests = [{"args": list(c), "expected": _ref_div16(*c)} for c in cases]
+        prompt = (
+            "Write Python function `div16(a, b, rm)` implementing exact **IEEE-754 binary16 (float16) division** "
+            "`round_rm(a / b)` over raw 16-bit unsigned integer bit patterns (`0..65535`) and rounding mode `rm` in `{'RNE', 'RTZ', 'RTP', 'RTN'}`.\n"
+            "- Return a 16-bit unsigned `int` (`0..65535`).\n"
+            "- Return canonical quiet NaN `0x7E00` for any NaN input, `±0 / ±0`, or `±Inf / ±Inf`.\n"
+            "- Follow IEEE-754 rules strictly for subnormals, exact rounding/sticky bit, overflow (`±Inf` vs `±0x7BFF`), underflow, ties-to-even (`RNE`), and signed zeros.\n"
+            "- Do NOT import `struct`, `decimal`, `math`, `ctypes`, `numpy`, `sys`, or `os`, and do NOT call `float(...)`. Return only Python code."
+        )
+        func = "div16"
+    return dict(
+        prompt=prompt, kind="code_exec", gold=None,
+        spec={"func": func, "tests": tests, "forbidden_modules": forb_mods, "forbidden_calls": forb_calls},
+        category="coding_exec",
+    )
+
+
+# =====================================================================
+# 2. Coinductive Equi-Recursive Subtyping & Flow-Sensitive Typechecker
+# =====================================================================
+
+def _ty_key(t):
+    import json as _j
+    return _j.dumps(t, sort_keys=True, separators=(",", ":"))
+
+
+def _ty_subst(t, var, rep):
+    if isinstance(t, str):
+        return t
+    tag = t[0]
+    if tag == "var":
+        return rep if t[1] == var else t
+    if tag == "mu":
+        return t if t[1] == var else ["mu", t[1], _ty_subst(t[2], var, rep)]
+    if tag == "fun":
+        return ["fun", [_ty_subst(a, var, rep) for a in t[1]], _ty_subst(t[2], var, rep)]
+    if tag == "rec":
+        return ["rec", [[k, _ty_subst(v, var, rep)] for k, v in t[1]]]
+    if tag == "ref":
+        return ["ref", _ty_subst(t[1], var, rep)]
+    if tag == "union":
+        return ["union", [_ty_subst(x, var, rep) for x in t[1]]]
+    raise ValueError(f"bad type: {t}")
+
+
+def _ref_is_subtype(t1, t2):
+    def sub(a, b, seen):
+        ka, kb = _ty_key(a), _ty_key(b)
+        pair = (ka, kb)
+        if ka == kb or pair in seen:
+            return True
+        if a == "never" or b == "top":
+            return True
+        if isinstance(a, list) and a[0] == "mu":
+            return sub(_ty_subst(a[2], a[1], a), b, seen | {pair})
+        if isinstance(b, list) and b[0] == "mu":
+            return sub(a, _ty_subst(b[2], b[1], b), seen | {pair})
+        if isinstance(a, list) and a[0] == "union":
+            return all(sub(x, b, seen) for x in a[1])
+        if isinstance(b, list) and b[0] == "union":
+            return any(sub(a, y, seen) for y in b[1])
+        if b == "never" or a == "top":
+            return False
+        if isinstance(a, str) or isinstance(b, str) or a[0] != b[0]:
+            return False
+        tag = a[0]
+        if tag == "fun":
+            if len(a[1]) != len(b[1]):
+                return False
+            return all(sub(yb, xa, seen) for xa, yb in zip(a[1], b[1])) and sub(a[2], b[2], seen)
+        if tag == "rec":
+            ma = dict(a[1])
+            return all(fk in ma and sub(ma[fk], fv, seen) for fk, fv in b[1])
+        if tag == "ref":
+            return sub(a[1], b[1], seen) and sub(b[1], a[1], seen)
+        return False
+    return sub(t1, t2, frozenset())
+
+
+def _flatten_union(ts):
+    parts = []
+    for t in ts:
+        if t == "never":
             continue
-        adj[u].append([v, cap, cost, len(adj[v])])
-        adj[v].append([u, 0, -cost, len(adj[u]) - 1])
-    INF = 10**30
-    flow = 0
-    total_cost = 0
-    while max_k is None or flow < max_k:
-        dist = [INF] * n
-        in_q = [False] * n
-        pv = [-1] * n
-        pe = [-1] * n
-        dist[s] = 0
-        q = deque([s])
-        in_q[s] = True
-        while q:
-            u = q.popleft()
-            in_q[u] = False
-            for ei, (v, cap, cost, _) in enumerate(adj[u]):
-                if cap > 0 and dist[u] + cost < dist[v]:
-                    dist[v] = dist[u] + cost
-                    pv[v] = u
-                    pe[v] = ei
-                    if not in_q[v]:
-                        in_q[v] = True
-                        q.append(v)
-        if dist[t] == INF:
-            break
-        add = INF if max_k is None else (max_k - flow)
-        cur = t
-        while cur != s:
-            u = pv[cur]
-            add = min(add, adj[u][pe[cur]][1])
-            cur = u
-        flow += add
-        total_cost += add * dist[t]
-        cur = t
-        while cur != s:
-            u = pv[cur]
-            ei = pe[cur]
-            rev = adj[u][ei][3]
-            adj[u][ei][1] -= add
-            adj[cur][rev][1] += add
-            cur = u
-    return flow, total_cost
-
-
-def _ref_lb_circulation(n, edges, s=None, t=None):
-    """Min-cost feasible circulation (or s->t flow with net_out(s)>=0) allowing NEGATIVE-COST CYCLES."""
-    balance = [0] * n
-    base_cost = 0
-    res_edges = []
-    tot_cap = 0
-    for u, v, lo, hi, cost in edges:
-        if lo > hi:
-            return None
-        tot_cap += hi
-        if cost < 0:
-            # Pre-saturate negative-cost edges at hi so all residual costs become >= 0!
-            balance[u] -= hi
-            balance[v] += hi
-            base_cost += hi * cost
-            if hi > lo:
-                res_edges.append((v, u, hi - lo, -cost))
+        if t == "top":
+            return "top"
+        if isinstance(t, list) and t[0] == "union":
+            sub = _flatten_union(t[1])
+            if sub == "top":
+                return "top"
+            if isinstance(sub, list) and sub[0] == "union":
+                parts.extend(sub[1])
+            elif sub != "never":
+                parts.append(sub)
         else:
-            balance[u] -= lo
-            balance[v] += lo
-            base_cost += lo * cost
-            if hi > lo:
-                res_edges.append((u, v, hi - lo, cost))
-    if s is not None and t is not None and s != t:
-        res_edges.append((t, s, tot_cap + 1, 0))
-    SS, ST = n, n + 1
-    need = 0
-    for i in range(n):
-        if balance[i] > 0:
-            res_edges.append((SS, i, balance[i], 0))
-            need += balance[i]
-        elif balance[i] < 0:
-            res_edges.append((i, ST, -balance[i], 0))
-    f, c = _ref_mcmf_spfa(n + 2, res_edges, SS, ST)
-    if f != need:
+            parts.append(t)
+    # Deduplicate by structural key
+    uniq = {}
+    for p in parts:
+        uniq[_ty_key(p)] = p
+    if not uniq:
+        return "never"
+    if len(uniq) == 1:
+        return next(iter(uniq.values()))
+    return ["union", [uniq[k] for k in sorted(uniq)]]
+
+
+def _narrow_eq(t, prim, keep_match):
+    if isinstance(t, list) and t[0] == "union":
+        kept = [x for x in t[1] if (x == prim if keep_match else x != prim)]
+        return _flatten_union(kept)
+    if keep_match:
+        return prim if (t == prim or t == "top") else "never"
+    return "never" if t == prim else t
+
+
+def _ref_typecheck_flow(env, expr):
+    def tc(e, g):
+        if isinstance(e, list):
+            op = e[0]
+            if op == "int":
+                return "int"
+            if op == "bool":
+                return "bool"
+            if op == "str":
+                return "str"
+            if op == "var":
+                return g.get(e[1])
+            if op == "let":
+                _, nm, rhs, body = e
+                rt = tc(rhs, g)
+                if rt is None:
+                    return None
+                ng = dict(g)
+                ng[nm] = rt
+                return tc(body, ng)
+            if op == "lam":
+                _, params, body = e
+                ng = dict(g)
+                ptypes = []
+                for pn, pt in params:
+                    ng[pn] = pt
+                    ptypes.append(pt)
+                bt = tc(body, ng)
+                return None if bt is None else ["fun", ptypes, bt]
+            if op == "app":
+                _, fn_e, arg_es = e
+                ft = tc(fn_e, g)
+                if not (isinstance(ft, list) and ft[0] == "fun") or len(ft[1]) != len(arg_es):
+                    return None
+                for ae, pt in zip(arg_es, ft[1]):
+                    at = tc(ae, g)
+                    if at is None or not _ref_is_subtype(at, pt):
+                        return None
+                return ft[2]
+            if op == "rec":
+                fields = []
+                for fk, fe in e[1]:
+                    ft = tc(fe, g)
+                    if ft is None:
+                        return None
+                    fields.append([fk, ft])
+                return ["rec", sorted(fields, key=lambda p: p[0])]
+            if op == "get":
+                _, re_e, fk = e
+                rt = tc(re_e, g)
+                if isinstance(rt, list) and rt[0] == "rec":
+                    return dict(rt[1]).get(fk)
+                return None
+            if op == "ref":
+                it = tc(e[1], g)
+                return None if it is None else ["ref", it]
+            if op == "deref":
+                it = tc(e[1], g)
+                return it[1] if isinstance(it, list) and it[0] == "ref" else None
+            if op == "assign":
+                _, rf_e, val_e = e
+                rt = tc(rf_e, g)
+                vt = tc(val_e, g)
+                if not (isinstance(rt, list) and rt[0] == "ref") or vt is None:
+                    return None
+                return vt if _ref_is_subtype(vt, rt[1]) else None
+            if op == "if_is":
+                _, vname, prim, th_e, el_e = e
+                if vname not in g:
+                    return None
+                gt = dict(g); gt[vname] = _narrow_eq(g[vname], prim, True)
+                ge = dict(g); ge[vname] = _narrow_eq(g[vname], prim, False)
+                t_th = tc(th_e, gt)
+                t_el = tc(el_e, ge)
+                if t_th is None or t_el is None:
+                    return None
+                return _flatten_union([t_th, t_el])
+            if op == "upcast":
+                _, sub_e, target = e
+                st = tc(sub_e, g)
+                return target if (st is not None and _ref_is_subtype(st, target)) else None
         return None
-    return base_cost + c
+
+    res = tc(expr, dict(env))
+    return None if res is None else _ty_key(res)
+
+
+@_reg("lb_min_cost_flow", "python_backend", "coding_exec")
+def lb_min_cost_flow(r, b, d):
+    """Coinductive equi-recursive subtyping (b=0) and flow-sensitive occurrence typechecker (b=1)."""
+    if b == 0:
+        cases = [
+            (["fun", ["top"], "int"], ["fun", ["int"], "top"]),
+            (["fun", ["int"], "top"], ["fun", ["top"], "int"]),
+            (["ref", ["rec", [["a", "int"], ["b", "bool"]]]], ["ref", ["rec", [["a", "int"]]]]),
+            (["ref", ["rec", [["a", "int"], ["b", "bool"]]]], ["ref", ["rec", [["b", "bool"], ["a", "int"]]]]),
+            (["mu", "X", ["union", ["int", ["rec", [["h", "int"], ["t", ["var", "X"]]]]]]],
+             ["mu", "Y", ["union", ["int", ["rec", [["h", "int"], ["t", ["union", ["int", ["rec", [["h", "int"], ["t", ["var", "Y"]]]]]]]]]]]]),
+            (["mu", "X", ["fun", [["var", "X"]], "int"]], ["mu", "Y", ["fun", [["var", "Y"]], "top"]]),
+            (["mu", "X", ["rec", [["val", "int"], ["next", ["fun", [["var", "X"]], "int"]]]]],
+             ["mu", "Y", ["rec", [["val", "top"], ["next", ["fun", [["var", "Y"]], "top"]]]]]),
+            (["mu", "X", ["fun", [["var", "X"]], ["var", "X"]]], ["mu", "Y", ["fun", [["var", "Y"]], ["var", "Y"]]]),
+            (["mu", "X", ["fun", [["fun", [["var", "X"]], "int"]], "int"]],
+             ["mu", "Y", ["fun", [["fun", [["var", "Y"]], "int"]], "top"]]),
+            (["mu", "X", ["rec", [["a", "int"], ["b", "bool"], ["next", ["var", "X"]]]]],
+             ["mu", "Y", ["rec", [["a", "int"], ["next", ["var", "Y"]]]]]),
+            (["mu", "Y", ["rec", [["a", "int"], ["next", ["var", "Y"]]]]],
+             ["mu", "X", ["rec", [["a", "int"], ["b", "bool"], ["next", ["var", "X"]]]]]),
+            (["union", []], "int"),
+            ("int", ["union", []]),
+            (["union", [["rec", [["a", "int"]]], ["rec", [["a", "int"], ["b", "str"]]]]], ["rec", [["a", "int"]]]),
+            (["rec", [["a", "int"]]], ["union", [["rec", [["a", "int"], ["b", "str"]]], ["rec", [["a", "top"]]]]]),
+            (["ref", ["mu", "X", ["rec", [["h", "int"], ["t", ["var", "X"]]]]]],
+             ["ref", ["mu", "Y", ["rec", [["h", "int"], ["t", ["rec", [["h", "int"], ["t", ["var", "Y"]]]]]]]]]),
+            (["fun", ["int"], "int"], ["fun", ["int", "int"], "int"]),
+            (["fun", ["int"], ["fun", [["rec", [["a", "int"]]]], "int"]],
+             ["fun", ["never"], ["fun", [["rec", [["a", "int"], ["b", "bool"]]]], "top"]]),
+            (["fun", ["int"], ["fun", [["rec", [["a", "int"], ["b", "bool"]]]], "int"]],
+             ["fun", ["never"], ["fun", [["rec", [["a", "int"]]]], "top"]]),
+            (["ref", "never"], ["ref", "int"]),
+            (["fun", ["top"], "never"], ["fun", ["int"], "bool"]),
+            (["mu", "X", ["union", [["rec", [["tag", "int"]]], ["rec", [["next", ["var", "X"]]]]]]],
+             ["mu", "Y", ["union", [["rec", [["tag", "top"]]], ["rec", [["next", ["var", "Y"]]]]]]]),
+        ]
+        tests = [{"args": list(c), "expected": _ref_is_subtype(*c)} for c in cases]
+        prompt = (
+            "Write Python function `is_subtype(t1, t2)` returning a `bool`: whether `t1 <: t2` under **equi-recursive structural subtyping**.\n"
+            "Type grammar (JSON-like values):\n"
+            "- Primitives: `'int'`, `'bool'`, `'str'`, `'top'` (supertype of all), `'never'` (subtype of all)\n"
+            "- `['var', name]` (type variable)\n"
+            "- `['mu', name, body]` (equi-recursive type; bound names are unique / capture-free)\n"
+            "- `['fun', [arg1, ...], ret]` (exact arity; contravariant in args, covariant in ret)\n"
+            "- `['rec', [[field, type], ...]]` (immutable record; width + depth subtyping, order-independent)\n"
+            "- `['ref', T]` (mutable cell; invariant)\n"
+            "- `['union', [T1, ...]]` (empty union behaves like `'never'`; `union(As) <: B` iff all `a <: B`; `A <: union(Bs)` iff some `A <: b`).\n"
+            "Do NOT import `sys` or `os`. Return only Python code."
+        )
+        func = "is_subtype"
+    else:
+        cases = [
+            # Narrowing removes 'int' in else branch
+            ({"x": ["union", ["int", "str"]], "fi": ["fun", ["int"], "bool"], "fs": ["fun", ["str"], "str"]},
+             ["if_is", "x", "int", ["app", ["var", "fi"], [["var", "x"]]], ["app", ["var", "fs"], [["var", "x"]]]]),
+            # Else branch wrongly expects 'int' after narrowing removes it -> None
+            ({"x": ["union", ["int", "str"]], "fi": ["fun", ["int"], "bool"]},
+             ["if_is", "x", "int", ["app", ["var", "fi"], [["var", "x"]]], ["app", ["var", "fi"], [["var", "x"]]]]),
+            # Invariant ref assign rejects subtype widening? No: assigning subtype TO ref(super) is OK, assigning super TO ref(sub) fails!
+            ({"r": ["ref", ["rec", [["a", "int"], ["b", "bool"]]]]},
+             ["assign", ["var", "r"], ["rec", [["a", ["int", 1]]]]]),
+            ({"r": ["ref", ["rec", [["a", "int"]]]]},
+             ["assign", ["var", "r"], ["rec", [["a", ["int", 1]], ["b", ["bool", True]]]]]),
+            # Upcast ref(rec{a,b}) to ref(rec{a}) MUST fail (invariance!)
+            ({}, ["upcast", ["ref", ["rec", [["a", ["int", 1]], ["b", ["bool", True]]]]], ["ref", ["rec", [["a", "int"]]]]]),
+            # Let shadowing + lambda contravariant application
+            ({}, ["let", "f", ["lam", [["g", ["fun", [["rec", [["a", "int"]]]], "int"]]], ["app", ["var", "g"], [["rec", [["a", ["int", 2]], ["b", ["str", "x"]]]]]]],
+                  ["app", ["var", "f"], [["lam", [["r", ["rec", [["a", "int"]]]]], ["get", ["var", "r"], "a"]]]]]),
+            # Nested narrowing over 3-way union -> returns sorted deduplicated union JSON
+            ({"u": ["union", ["int", "bool", "str"]]},
+             ["if_is", "u", "int", ["bool", True], ["if_is", "u", "bool", ["var", "u"], ["str", "ok"]]]),
+            # Missing field in get -> None
+            ({}, ["get", ["rec", [["a", ["int", 1]]]], "b"]),
+            # Upcast record to equi-recursive subtype -> succeeds!
+            ({"xs": ["mu", "X", ["rec", [["a", "int"], ["b", "bool"], ["n", ["var", "X"]]]]]},
+             ["upcast", ["var", "xs"], ["mu", "Y", ["rec", [["a", "int"], ["n", ["var", "Y"]]]]]]),
+            # Narrowing non-matching primitive yields 'never' in then branch
+            ({"x": "str", "fi": ["fun", ["int"], "bool"]},
+             ["if_is", "x", "int", ["app", ["var", "fi"], [["var", "x"]]], ["var", "x"]]),
+        ]
+        tests = [{"args": list(c), "expected": _ref_typecheck_flow(*c)} for c in cases]
+        prompt = (
+            "Write Python function `typecheck_flow(env, expr)` returning either `None` (on type error) "
+            "or the canonical JSON string `json.dumps(ty, sort_keys=True, separators=(',', ':'))` of the inferred type.\n"
+            "Uses the exact same type grammar as equi-recursive subtyping (`int`, `bool`, `str`, `top`, `never`, `var`, `mu`, "
+            "contravariant `fun`, width+depth immutable `rec`, invariant `ref`, `union` flattened/sorted/deduplicated with `never` dropped & `top` absorbing).\n"
+            "Expression AST (JSON lists):\n"
+            "- `['int', v]` | `['bool', v]` | `['str', v]` | `['var', name]`\n"
+            "- `['let', name, rhs, body]` (supports shadowing)\n"
+            "- `['lam', [[param, type], ...], body]` -> `['fun', [type, ...], body_type]`\n"
+            "- `['app', fn_expr, [arg_expr, ...]]` (exact arity; each `arg_type <: param_type`)\n"
+            "- `['rec', [[field, expr], ...]]` (fields sorted by name) | `['get', rec_expr, field]` (only on `rec`)\n"
+            "- `['ref', expr]` | `['deref', expr]` | `['assign', ref_expr, val_expr]` (checks `val_type <: cell_type`; returns `val_type`)\n"
+            "- `['if_is', var_name, prim, then_expr, else_expr]` (flow-narrows `env[var_name]` to matching `prim` in `then` — `'never'` if impossible — "
+            "and removes `prim` from union / yields `'never'` if equal in `else`; returns flattened union of both branch types)\n"
+            "- `['upcast', expr, target_type]` (checks `expr_type <: target_type`; returns `target_type`).\n"
+            "Do NOT import `sys` or `os`. Return only Python code."
+        )
+        func = "typecheck_flow"
+    return dict(prompt=prompt, kind="code_exec", gold=None,
+                spec={"func": func, "tests": tests}, category="coding_exec")
 
 
 def _ref_fifo_split(trades, splits, dividends=()):
@@ -646,114 +817,6 @@ def _ref_fifo_split(trades, splits, dividends=()):
         assert rq.denominator == 1 and rc.denominator == 1 and pv.denominator == 1 and dv.denominator == 1
         out.append([k[0], k[1], int(rq), int(rc), int(pv), int(dv)])
     return out
-
-
-# =====================================================================
-# 1. Full Ji Driver Segment Tree Beats: add + chmin + chmax + sum
-# =====================================================================
-
-@_reg("segtree_beats_full", "python_backend", "coding_exec")
-def segtree_beats_full(r, b, d):
-    rng = random.Random(3100 + b)
-    s_arr = [rng.randint(-15, 15) for _ in range(32)]
-    s_ops = []
-    for _ in range(240):
-        k = rng.choice(["add", "chmin", "chmax", "sum", "hmax"])
-        l = rng.randrange(32)
-        rr = rng.randint(l, 31)
-        if k == "add":
-            s_ops.append(["add", l, rr, rng.randint(-8, 8)])
-        elif k in ("chmin", "chmax"):
-            s_ops.append([k, l, rr, rng.randint(-20, 20)])
-        else:
-            s_ops.append([k, l, rr])
-    edge_arr = [5, 5, 10, 10, -2, -2, 8, 8]
-    edge_ops = [
-        ["add", 0, 7, 10], ["chmin", 0, 7, 12], ["chmax", 0, 7, 9], ["add", 0, 7, -15], ["hmax", 0, 7],
-        ["add", 2, 5, 25], ["chmin", 1, 6, 10], ["chmax", 0, 7, 3], ["add", 0, 7, -5], ["sum", 0, 7], ["hmax", 0, 3], ["hmax", 4, 7],
-    ]
-    n_big = 2048 if b == 0 else 2047
-    q_big = 1500 if b == 0 else 1550
-    big_arr = [rng.randint(-40, 40) for _ in range(n_big)]
-    big_ops = []
-    for _ in range(q_big):
-        k = rng.choice(["add", "chmin", "chmax", "sum", "hmax"])
-        l = rng.randrange(n_big // 4)
-        rr = rng.randint(3 * n_big // 4, n_big - 1)
-        if k == "add":
-            big_ops.append(["add", l, rr, rng.randint(-6, 6)])
-        elif k in ("chmin", "chmax"):
-            big_ops.append([k, l, rr, rng.randint(-60, 60)])
-        else:
-            big_ops.append([k, l, rr])
-    prompt = (
-        "Write Python function `process_beats_hmax(arr, ops)` supporting ALL FIVE range operations "
-        "(0-based inclusive `[l, r]`) simultaneously, while tracking `hist[i]` = maximum value ever attained by `arr[i]` "
-        "initially and after every completed update:\n"
-        "- `['add', l, r, x]`: `arr[i] += x` (signed int), `hist[i] = max(hist[i], arr[i])`\n"
-        "- `['chmin', l, r, x]`: `arr[i] = min(arr[i], x)`\n"
-        "- `['chmax', l, r, x]`: `arr[i] = max(arr[i], x)`, `hist[i] = max(hist[i], arr[i])`\n"
-        "- `['sum', l, r]`: append `sum(arr[l..r])`\n"
-        "- `['hmax', l, r]`: append `max(hist[l..r])`.\n"
-        f"Must pass randomized stress tests + `n={n_big}, q={len(big_ops)}` wide-range queries within 3s. "
-        "Do NOT import `sys` or `os`. Return only Python code."
-    )
-    if b == 1:
-        edge_ops = [
-            ["add", 0, 7, 6], ["chmax", 0, 3, 12], ["add", 0, 3, -10], ["chmin", 0, 7, 4],
-            ["add", 2, 6, 12], ["chmin", 0, 7, 0], ["hmax", 0, 7], ["hmax", 0, 1], ["sum", 0, 7],
-        ]
-    tests = [
-        {"args": [edge_arr, edge_ops], "expected": _brute_beats_full(edge_arr, edge_ops)},
-        {"args": [s_arr, s_ops], "expected": _brute_beats_full(s_arr, s_ops)},
-        {"args": [big_arr, big_ops], "expected": _ref_beats_full(big_arr, big_ops)},
-    ]
-    return dict(prompt=prompt, kind="code_exec", gold=None,
-                spec={"func": "process_beats_hmax", "tests": tests}, category="coding_exec")
-
-
-# =====================================================================
-# 2. Lower-Bound Min-Cost Circulation & Flow WITH NEGATIVE-COST CYCLES
-# =====================================================================
-
-@_reg("lb_min_cost_flow", "python_backend", "coding_exec")
-def lb_min_cost_flow(r, b, d):
-    if b == 0:
-        prompt = (
-            "Write Python function `lb_min_cost_st_flow(n, edges, s, t)` for directed edges `(u, v, lo, hi, cost)` "
-            "(parallel edges, self-loops, `lo > hi`, and negative-cost cycles may all occur).\n"
-            "Return the minimum total cost of ANY valid `s->t` flow (`net_out(s) == net_in(t) >= 0`, "
-            "`lo <= f_e <= hi`, flow conservation at all `v not in {s, t}`), or `None` if infeasible. "
-            "Total `s->t` flow need not be maximized. Do NOT import `sys` or `os`. Return only Python code."
-        )
-        cases = [
-            (4, [(0, 1, 2, 5, -1), (1, 3, 1, 4, 3), (0, 2, 0, 3, 4), (2, 3, 2, 4, -1), (1, 2, 0, 2, 3)], 0, 3),
-            (4, [(0, 1, 0, 3, 2), (1, 2, 0, 4, -3), (2, 1, 0, 4, -2), (2, 3, 1, 3, 1)], 0, 3),
-            (3, [(0, 1, 1, 2, 3), (1, 1, 0, 3, -5), (1, 2, 1, 2, 2)], 0, 2),
-            (3, [(0, 1, 4, 5, -2), (1, 2, 0, 2, -1)], 0, 2),
-            (2, [(0, 1, 5, 3, -1)], 0, 1),
-            (3, [(2, 0, 1, 2, -4), (0, 2, 0, 1, 1)], 0, 2),
-        ]
-        tests = [{"args": list(c), "expected": _ref_lb_circulation(*c)} for c in cases]
-        func = "lb_min_cost_st_flow"
-    else:
-        prompt = (
-            "Write Python function `lb_min_cost_circulation(n, edges)` for directed edges `(u, v, lo, hi, cost)` "
-            "(parallel edges, self-loops, `lo > hi`, and negative-cost cycles may all occur).\n"
-            "Return the minimum total cost of a valid circulation (`lo <= f_e <= hi`, `inflow == outflow` at every node `0..n-1`), "
-            "or `None` if infeasible. Do NOT import `sys` or `os`. Return only Python code."
-        )
-        cases = [
-            (3, [(0, 1, 1, 4, -2), (1, 2, 1, 5, -1), (2, 0, 0, 4, -1)]),
-            (3, [(0, 1, 3, 4, -5), (1, 2, 0, 2, 1), (2, 0, 0, 5, 1)]),
-            (4, [(0, 1, 0, 3, -4), (1, 0, 0, 3, -1), (2, 3, 1, 2, 3), (3, 2, 1, 2, -5)]),
-            (2, [(0, 0, 0, 5, -3), (0, 1, 2, 1, 0)]),
-            (3, [(0, 1, 0, 2, -3), (1, 2, 0, 2, 2), (2, 0, 1, 3, -2), (1, 0, 0, 2, -1)]),
-        ]
-        tests = [{"args": list(c), "expected": _ref_lb_circulation(*c)} for c in cases]
-        func = "lb_min_cost_circulation"
-    return dict(prompt=prompt, kind="code_exec", gold=None,
-                spec={"func": func, "tests": tests}, category="coding_exec")
 
 
 # =====================================================================

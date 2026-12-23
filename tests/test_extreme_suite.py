@@ -54,17 +54,27 @@ class TestExtremeSuite(unittest.TestCase):
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "segtree_beats_full"]
-        for c in (c0, c1):
-            t0 = time.monotonic()
-            for tc in c["spec"]["tests"]:
-                self.assertEqual(extreme._ref_beats_full(*tc["args"]), tc["expected"])
-            self.assertLess(time.monotonic() - t0, 1.5)
+        self.assertEqual(c0["spec"]["func"], "fma16")
+        self.assertEqual(c1["spec"]["func"], "div16")
+        for tc in c0["spec"]["tests"]:
+            self.assertEqual(extreme._ref_fma16(*tc["args"]), tc["expected"])
+        for tc in c1["spec"]["tests"]:
+            self.assertEqual(extreme._ref_div16(*tc["args"]), tc["expected"])
+        # Verify AST blocks float/struct/decimal/math cheating
+        self.assertFalse(evaluate_code(c0, "import struct\ndef fma16(a,b,c,rm): return 0")["ok"])
+        self.assertFalse(evaluate_code(c1, "def div16(a,b,rm): return int(float(a))")["ok"])
 
     def test_lb_min_cost_flow_reference(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "lb_min_cost_flow"]
-        for c in (c0, c1):
-            for tc in c["spec"]["tests"]:
-                self.assertEqual(extreme._ref_lb_circulation(*tc["args"]), tc["expected"])
+        self.assertEqual(c0["spec"]["func"], "is_subtype")
+        self.assertEqual(c1["spec"]["func"], "typecheck_flow")
+        for tc in c0["spec"]["tests"]:
+            self.assertEqual(extreme._ref_is_subtype(*tc["args"]), tc["expected"])
+        for tc in c1["spec"]["tests"]:
+            self.assertEqual(extreme._ref_typecheck_flow(*tc["args"]), tc["expected"])
+        # Check key non-obvious invariants: contravariant recursive fun & invariant ref
+        self.assertFalse(extreme._ref_is_subtype(["mu", "X", ["fun", [["var", "X"]], "int"]], ["mu", "Y", ["fun", [["var", "Y"]], "top"]]))
+        self.assertTrue(extreme._ref_is_subtype(["mu", "X", ["fun", [["fun", [["var", "X"]], "int"]], "int"]], ["mu", "Y", ["fun", [["fun", [["var", "Y"]], "int"]], "top"]]))
 
     def test_math_and_reasoning_invariants(self):
         cases = list(generate("extreme", seed=2026, pairs=1))

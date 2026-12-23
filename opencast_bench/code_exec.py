@@ -64,7 +64,7 @@ def extract_code_block(text: str, languages=("python", "py", "sql", "regex", "")
     return stripped, True
 
 
-def check_python_ast(code: str) -> str | None:
+def check_python_ast(code: str, extra_blocked_modules=(), extra_blocked_calls=()) -> str | None:
     """Reject dangerous imports, dunder attribute escapes, and exec/eval builtins."""
     if not code or len(code.encode("utf-8")) > MAX_CODE_BYTES:
         return "empty or oversized code"
@@ -72,18 +72,20 @@ def check_python_ast(code: str) -> str | None:
         tree = ast.parse(code)
     except SyntaxError as exc:
         return f"SyntaxError: {exc.msg}"
+    b_mods = BLOCKED_MODULES | frozenset(extra_blocked_modules or ())
+    b_calls = BLOCKED_CALLS | frozenset(extra_blocked_calls or ())
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 root = alias.name.split(".", 1)[0]
-                if root in BLOCKED_MODULES:
+                if root in b_mods:
                     return f"blocked import: {root}"
         elif isinstance(node, ast.ImportFrom):
             root = (node.module or "").split(".", 1)[0]
-            if root in BLOCKED_MODULES:
+            if root in b_mods:
                 return f"blocked import: {root}"
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id in BLOCKED_CALLS:
+            if node.func.id in b_calls:
                 return f"blocked builtin: {node.func.id}"
         elif isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr.endswith("__"):
             return f"blocked dunder attribute: {node.attr}"
@@ -304,7 +306,11 @@ def evaluate_code(case: dict, text: str) -> dict:
                 "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
     code, strict = extract_code_block(text)
     if kind == "code_exec":
-        err = check_python_ast(code)
+        err = check_python_ast(
+            code,
+            extra_blocked_modules=spec.get("forbidden_modules", ()),
+            extra_blocked_calls=spec.get("forbidden_calls", ()),
+        )
         if err:
             return {"ok": False, "format_ok": strict, "content_ok": False, "passed": 0, "total": len(spec["tests"]), "error": err}
         res = _run_python_worker(code, spec["func"], spec["tests"])
