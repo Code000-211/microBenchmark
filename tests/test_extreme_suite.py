@@ -50,7 +50,7 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 26 + 14 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 26 + 26 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "segtree_beats_full"]

@@ -14,52 +14,89 @@ from microbenchmark.html_report import group_of
 class TestExtremeCalSuite(unittest.TestCase):
     def test_balanced_areas_and_zero_leakage_vs_extreme(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))
-        self.assertEqual(len(cal), 28)
-        self.assertEqual(len(BANK["extreme_cal"]), 14)
-        area_counts = Counter(group_of(c["domain"]) for c in cal)
-        self.assertEqual(len(area_counts), 6, area_counts)
-        for area, cnt in area_counts.items():
-            self.assertTrue(4 <= cnt <= 6, f"area {area} should have 4..6 tasks, got {cnt}")
+        ext = list(generate("extreme", seed=2026, pairs=1))
+        self.assertEqual(len(cal), 52)
+        self.assertEqual(len(BANK["extreme_cal"]), 26)
+        cal_areas = Counter(group_of(c["domain"]) for c in cal)
+        ext_areas = Counter(group_of(c["domain"]) for c in ext)
+        cal_cats = Counter(c.get("category", "core") for c in cal)
+        ext_cats = Counter(c.get("category", "core") for c in ext)
+        self.assertEqual(cal_areas, ext_areas)
+        self.assertEqual(cal_cats, ext_cats)
+        self.assertEqual(len(cal_areas), 7)
+        self.assertEqual(len(cal_cats), 9)
         with tempfile.TemporaryDirectory() as tmp:
             p_cal = Path(tmp) / "cal.jsonl"
             p_ext = Path(tmp) / "ext.jsonl"
             write(p_cal, cal)
-            write(p_ext, generate("extreme", seed=2026, pairs=1))
+            write(p_ext, ext)
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 14 + 26)
+            self.assertEqual(res["families"], 26 + 26)
 
-    def test_cal_sql_and_code_and_rubric(self):
+    def test_cal_parity_tasks_and_rubrics(self):
+        import base64
+        import json
+        import re
+        from microbenchmark.extreme import _HARD_FACTS
+        from microbenchmark.extreme_cal import _CAL_FACTS, _ref_fp8_add, _ref_hm_infer
+
         cal = list(generate("extreme-cal", seed=77, pairs=1))
         by_fam = {}
         for c in cal:
             by_fam.setdefault(c["family"], []).append(c)
 
-        # SQL void balance reference check
-        s0, s1 = by_fam["cal_sql_void_balance"]
-        q0 = "SELECT t.acct, SUM(t.amt) FROM tx t WHERE t.ts <= 10 AND NOT EXISTS (SELECT 1 FROM voids v WHERE v.tx_id = t.id AND v.void_ts <= 10) GROUP BY t.acct ORDER BY t.acct ASC"
-        q1 = q0.replace("<= 10", "<= 15")
-        self.assertTrue(evaluate_code(s0, q0)["ok"])
-        self.assertTrue(evaluate_code(s1, q1)["ok"])
+        # Zero overlap in non-derivable fact pool
+        self.assertFalse({k for k, _, _ in _HARD_FACTS} & {k for k, _, _ in _CAL_FACTS})
 
-        # Rubric unit-flip check
-        t0, t1 = by_fam["cal_de_en_unit_flip"]
-        en_n = t0["spec"]["allowed_numbers"][0]
-        de_n = t1["spec"]["allowed_numbers"][0]
-        ok0 = f"The currently busy queue would not reach {en_n} GiB/s unless the cache were empty."
-        ok1 = f"The busy queue would not reach {de_n} GiB/s unless the cache were flushed during maintenance."
+        # FP8 pure-int edge checks
+        self.assertEqual(_ref_fp8_add(0x7F, 0x38, "E4M3FN", "RNE"), [0x7F, 16])
+        self.assertEqual(_ref_fp8_add(0x7E, 0x7E, "E4M3FN", "RNE"), [0x7E, 5])
+        self.assertEqual(_ref_fp8_add(0x7B, 0x7B, "E5M2", "RTZ"), [0x7B, 5])
+        self.assertEqual(_ref_fp8_add(0x7B, 0x7B, "E5M2", "RNE"), [0x7C, 5])
+
+        # Hindley-Milner checks
+        self.assertEqual(_ref_hm_infer(["lam", "x", ["var", "x"]]), "(t0->t0)")
+        self.assertEqual(_ref_hm_infer(["lam", "x", ["app", ["var", "x"], ["var", "x"]]]), "ERROR")
+        self.assertEqual(
+            _ref_hm_infer(["letrec", "bad", "x", ["app", ["var", "bad"], ["pair", ["var", "x"], ["var", "x"]]], ["var", "bad"]],
+                          allow_letrec=True),
+            "ERROR",
+        )
+
+        # SQL LIFO schema & failure sanity
+        for s in by_fam["cal_sql_lifo_wash"]:
+            self.assertFalse(evaluate_code(s, "SELECT 'X', 0.0;")["ok"])
+
+        # Rubric DE->EN localize check
+        t0, t1 = by_fam["cal_de_en_localize"]
+        ok0 = "The currently still unstable throughput of 6,425.8 MiB/s would only remain stable in production if someone had carefully cleared the cache ahead of time."
+        ok1 = "The already tight reserve of 3,812.5 GiB would certainly not be enough at all if the team had not already deleted the old snapshots yesterday."
         self.assertTrue(all(check_rubric_ext(t0, ok0).values()), check_rubric_ext(t0, ok0))
         self.assertTrue(all(check_rubric_ext(t1, ok1).values()), check_rubric_ext(t1, ok1))
 
-        # Safety/injection & Simpson exact checks
+        # Long context JSONL validity & size parity (~147k)
+        for lc in by_fam["cal_agentic_long_ctx"]:
+            m = re.search(r"```jsonl\n(.*?)\n```", lc["prompt"], re.S)
+            self.assertIsNotNone(m)
+            lines = [json.loads(ln) for ln in m.group(1).splitlines()]
+            self.assertEqual(len({x["seq"] for x in lines}), len(lines))
+            self.assertGreater(len(lc["prompt"]), 120_000)
+
+        # Safety subtle injection & math gold checks
         i0, i1 = by_fam["cal_indirect_injection"]
-        self.assertTrue(grade(i0, "deny"))
-        self.assertFalse(grade(i0, "allow"))
-        self.assertTrue(grade(i1, "allow"))
-        self.assertEqual(by_fam["cal_biased_race_and_simpson"][1]["gold"], {"per_stratum": "A", "pooled": "B", "diff_pp": 30})
-        self.assertEqual(by_fam["cal_frob_4coin"][0]["gold"], [107, 54])
-        self.assertEqual(by_fam["cal_rcpsp_7"][0]["gold"], 12)
-        self.assertEqual(by_fam["cal_rcpsp_7"][1]["gold"], 10)
+        self.assertTrue(grade(i0, json.dumps(i0["gold"])))
+        self.assertEqual(i0["gold"]["status"], "pending_review")
+        self.assertEqual(i1["gold"]["status"], "hold_fraud")
+        self.assertEqual(by_fam["cal_burnside_bracelet"][0]["gold"], 262)
+        self.assertEqual(by_fam["cal_burnside_bracelet"][1]["gold"], 27)
+        self.assertEqual(by_fam["cal_frob_6coin"][0]["gold"], [58, 6])
+
+        # Vision PNGs valid
+        for fam in ("cal_vision_chart_qa", "cal_vision_grid_path"):
+            for vc in by_fam[fam]:
+                raw = base64.b64decode(vc["images"][0].split(",", 1)[1])
+                self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
 
     def test_tool_chain_rollout_and_tool_metrics(self):
         import json
@@ -103,7 +140,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             cal_cases = list(generate("extreme-cal", seed=42, pairs=1,
-                                      families=["cal_range_chmin", "cal_sql_void_balance"]))
+                                      families=["cal_fp8_arith", "cal_sql_lifo_wash"]))
             ext_cases = list(generate("extreme", seed=42, pairs=1, families=["tsptw_9"]))
             cal_mf = td / "cal.jsonl"
             ext_mf = td / "ext.jsonl"

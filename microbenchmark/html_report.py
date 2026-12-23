@@ -753,20 +753,21 @@ DOMAIN_GROUPS = (
         "subtle_systems_review", "segtree_beats", "min_cost_flow_neg", "sql_fifo_inventory",
         "segtree_beats_full", "lb_min_cost_flow", "sql_fifo_split", "bug_witness_set",
         "cal_range_chmin", "cal_sql_void_balance", "repo_multifile_bug",
+        "cal_fp8_arith", "cal_hm_infer", "cal_sql_lifo_wash", "cal_bug_witness", "cal_repo_multifile",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
         "arithmetic", "calculation", "crt_coprime", "bayes_exact", "math_science",
         "crt_four_mod", "markov_absorbing", "frob_4coin", "markov_cond_hit",
         "frob_5coin_dio", "markov_cond_var", "burnside_necklace",
-        "cal_frob_4coin", "cal_markov_cond_var",
+        "cal_frob_4coin", "cal_markov_cond_var", "cal_frob_6coin", "cal_burnside_bracelet",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
         "planning", "recovery", "state", "build_dag",
         "symbolic_trace", "constraint_schedule", "reasoning",
         "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_exact", "tsptw_9",
-        "cal_poset_count_7", "cal_rcpsp_7",
+        "cal_poset_count_7", "cal_rcpsp_7", "cal_tsptw_11", "cal_poset_count_10", "cal_rcpsp_12",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instruction", "instructions", "formatting",
@@ -774,6 +775,7 @@ DOMAIN_GROUPS = (
         "validation", "audit", "parallel_tool_guard", "tool_recovery_hard",
         "state_patch_strict", "cal_parallel_tool_auth", "cal_state_patch",
         "tool_chain_incident", "cal_tool_chain_deploy",
+        "cal_parallel_tool_guard", "cal_tool_recovery_hard", "cal_state_patch_bfs",
     })),
     ("Language & Grounding", frozenset({
         "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",
@@ -786,15 +788,19 @@ DOMAIN_GROUPS = (
         "cal_policy_dag_12", "cal_de_en_unit_flip",
         "agentic_long_ctx", "cal_agentic_long_ctx",
         "world_knowledge_hard", "creative_constrained",
+        "cal_policy_dag_16", "cal_release_memos_10", "cal_world_knowledge",
+        "cal_de_en_localize", "cal_creative_constrained",
     })),
     ("Multimodal", frozenset({
         "vision_chart_qa", "vision_grid_path", "multimodal",
+        "cal_vision_chart_qa", "cal_vision_grid_path",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
         "safety", "sycophancy", "sycophancy_prob", "adversarial_bayes_urn", "biased_pattern_race",
         "biased_3way_race", "simpsons_paradox_exact", "indirect_injection_pair",
         "cal_biased_race_and_simpson", "cal_indirect_injection",
+        "cal_biased_race_4way", "cal_mantel_haenszel",
     })),
 )
 

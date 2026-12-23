@@ -15,7 +15,7 @@ Our first benchmark got swept `32/32` by a strong reasoning model (`Gemini Heliu
 | :--- | :---: | :---: | :---: | :--- |
 | `comprehensive` | 64 *(32 @ `--pairs 1`)* | 6/6 | `32/32` (100%) | Sanity check & regression floor for small quants |
 | `hard` | 24 | 5/6 | `24/24` (100%) | Mini-VM, TTL+LFU cache, SQL CTEs, CRT, Bayes |
-| **`extreme-cal`** | **28** | **6/6** | *calibration split* | Disjoint mirror of `extreme` for tuning without overfitting |
+| **`extreme-cal`** | **52** *(48 w/ `--text-only`)* | **7/7** | *calibration split* | Full-parity disjoint mirror of `extreme` (9/9 categories) for OpenCAST fitting & sweeps |
 | **`extreme`** *(default)* | **52** *(48 w/ `--text-only`)* | **7/7** | **`34/52` (65.4%, macro 63.8%)** | Calibrated so **every area sits at `<= 80%`** (see below) |
 
 *Calibration numbers come from blind zero-tool subagent runs (transcript-audited; `bad_tools=0`), not single-prompt leaderboard entries. Tool-call tasks emit granular sub-metrics (`name_acc`, `args_acc`, `no_hallucinated_rate`, `parallel_ok`). `extreme-cal` shares zero overlapping families or instances with `extreme` (`audit` enforces this). Legacy OpenCAST splits remain under `generate` and show up with `list --all`.*
