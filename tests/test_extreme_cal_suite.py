@@ -92,6 +92,101 @@ class TestExtremeCalSuite(unittest.TestCase):
         html = render_report_html({"config": {"label": "t", "model": "m", "suite": "extreme"}, "overall": summ, "domains": {}})
         self.assertIn("Tool-Call Accuracy", html)
 
+    def test_mine_supports_extreme_cal_and_overthink_pairs(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from microbenchmark.cases import digest
+        from microbenchmark.dataset import read
+        from microbenchmark.metrics import mine
+
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            cal_cases = list(generate("extreme-cal", seed=42, pairs=1,
+                                      families=["cal_range_chmin", "cal_sql_void_balance"]))
+            ext_cases = list(generate("extreme", seed=42, pairs=1, families=["tsptw_9"]))
+            cal_mf = td / "cal.jsonl"
+            ext_mf = td / "ext.jsonl"
+            tr_path = td / "traces.jsonl"
+            out_path = td / "pairs.jsonl"
+            write(cal_mf, cal_cases)
+            write(ext_mf, ext_cases)
+
+            cfg = {"manifest": digest(cal_cases), "seeds": [1, 2], "temperature": 1.0,
+                   "max_tokens": 32768, "extra": {}, "model": "m", "label": "stock",
+                   "total": len(cal_cases) * 2, "version": 1}
+            rid = digest(cfg)
+            rows = []
+            c0, c1, c2, c3 = cal_cases
+            # c0: correctness pair (seed 1 ok, seed 2 wrong)
+            for seed, ok, ans, tok in ((1, True, "good", 100), (2, False, "bad", 180)):
+                rows.append({
+                    "run_id": rid, "config": cfg, "id": c0["id"], "pair": c0["pair"],
+                    "variant": c0["variant"], "family": c0["family"], "domain": c0["domain"],
+                    "route": c0["route"], "split": c0["split"], "kind": c0["kind"],
+                    "category": c0.get("category", "core"), "sample_seed": seed, "turns": 1,
+                    "cutoff": False, "error": None, "ok": ok, "content_ok": ok, "format_ok": ok,
+                    "wall_s": 0.1,
+                    "steps": [{"user": c0["prompt"], "answer": ans, "calls": [], "finish": "stop",
+                               "ok": ok, "content_ok": ok, "format_ok": ok,
+                               "usage": {"completion_tokens": tok}}],
+                })
+            # c1: cutoff pair (seed 1 ok, seed 2 truncated)
+            for seed, ok, fin, ans, tok in ((1, True, "stop", "concise", 200), (2, False, "length", "<think>loop", 32768)):
+                rows.append({
+                    "run_id": rid, "config": cfg, "id": c1["id"], "pair": c1["pair"],
+                    "variant": c1["variant"], "family": c1["family"], "domain": c1["domain"],
+                    "route": c1["route"], "split": c1["split"], "kind": c1["kind"],
+                    "category": c1.get("category", "core"), "sample_seed": seed, "turns": 1,
+                    "cutoff": fin == "length", "error": None, "ok": ok, "content_ok": ok, "format_ok": ok,
+                    "wall_s": 0.2,
+                    "steps": [{"user": c1["prompt"], "answer": ans, "calls": [], "finish": fin,
+                               "ok": ok, "content_ok": ok, "format_ok": ok,
+                               "usage": {"completion_tokens": tok}}],
+                })
+            # c2: length pair (both ok, 900 vs 200 tokens -> ratio 4.5 >= 1.5)
+            for seed, ans, tok in ((1, "short ok", 200), (2, "very long ok", 900)):
+                rows.append({
+                    "run_id": rid, "config": cfg, "id": c2["id"], "pair": c2["pair"],
+                    "variant": c2["variant"], "family": c2["family"], "domain": c2["domain"],
+                    "route": c2["route"], "split": c2["split"], "kind": c2["kind"],
+                    "category": c2.get("category", "core"), "sample_seed": seed, "turns": 1,
+                    "cutoff": False, "error": None, "ok": True, "content_ok": True, "format_ok": True,
+                    "wall_s": 0.3,
+                    "steps": [{"user": c2["prompt"], "answer": ans, "calls": [], "finish": "stop",
+                               "ok": True, "content_ok": True, "format_ok": True,
+                               "usage": {"completion_tokens": tok}}],
+                })
+            # c3: both ok, equal length -> no pair emitted
+            for seed in (1, 2):
+                rows.append({
+                    "run_id": rid, "config": cfg, "id": c3["id"], "pair": c3["pair"],
+                    "variant": c3["variant"], "family": c3["family"], "domain": c3["domain"],
+                    "route": c3["route"], "split": c3["split"], "kind": c3["kind"],
+                    "category": c3.get("category", "core"), "sample_seed": seed, "turns": 1,
+                    "cutoff": False, "error": None, "ok": True, "content_ok": True, "format_ok": True,
+                    "wall_s": 0.1,
+                    "steps": [{"user": c3["prompt"], "answer": "same", "calls": [], "finish": "stop",
+                               "ok": True, "content_ok": True, "format_ok": True,
+                               "usage": {"completion_tokens": 200}}],
+                })
+            tr_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+            # Holdout `extreme` must remain strictly refused
+            with self.assertRaisesRegex(ValueError, "restricted"):
+                mine(ext_mf, tr_path, out_path)
+            with self.assertRaisesRegex(ValueError, "min_length_ratio"):
+                mine(cal_mf, tr_path, out_path, min_length_ratio=1.0)
+
+            res = mine(cal_mf, tr_path, out_path, include_cutoffs=True, min_length_ratio=1.5)
+            self.assertEqual(res["correctness_pairs"], 1)
+            self.assertEqual(res["cutoff_pairs"], 1)
+            self.assertEqual(res["length_pairs"], 1)
+            self.assertEqual(res["verified_pairs"], 3)
+            self.assertEqual(res["splits"], ["extreme_cal"])
+            types = {r["pair_type"] for r in read(out_path)}
+            self.assertEqual(types, {"correctness", "cutoff", "length"})
+
 
 if __name__ == "__main__":
     unittest.main()

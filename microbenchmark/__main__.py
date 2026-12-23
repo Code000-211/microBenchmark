@@ -104,6 +104,10 @@ def main():
         p.add_argument("manifest")
         if action == "mine":
             p.add_argument("traces")
+            p.add_argument("--include-cutoffs", action="store_true",
+                           help="also emit chosen(ok) vs rejected(length cutoff) anti-overthinking pairs")
+            p.add_argument("--min-length-ratio", type=float, default=None,
+                           help="emit length pairs when longest ok >= ratio * shortest ok (e.g. 1.5)")
         p.add_argument("output")
     args = vars(parser.parse_args())
     action = args.pop("action")

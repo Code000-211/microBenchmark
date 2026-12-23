@@ -1,7 +1,7 @@
 """Paired reports and verified on-policy examples."""
 import random
 from collections import defaultdict
-from math import comb
+from math import comb, isfinite
 from statistics import mean
 
 from .cases import digest, dump
@@ -378,16 +378,34 @@ def format_compare_table(comparison):
     return "\n".join(lines)
 
 
-def mine(manifest, traces, output):
-    """Match correct and incorrect answers to the exact same visible prefix across seeds."""
+ALLOWED_MINE_SPLITS = ("train", "extreme_cal")
+
+
+def mine(manifest, traces, output, *, include_cutoffs=False, min_length_ratio=None):
+    """Match good and bad answers to the exact same visible prefix across seeds.
+
+    Restricted to `train` and `extreme_cal` manifests so holdout suites (`extreme`,
+    `holdout`, `eval`) can never leak into control-vector extraction.
+    """
     cases = load_manifest(manifest)
-    if any(c["split"] != "train" for c in cases):
-        raise ValueError("mining is restricted to training manifests")
+    bad_splits = sorted({c["split"] for c in cases if c["split"] not in ALLOWED_MINE_SPLITS})
+    if bad_splits:
+        raise ValueError(
+            f"mining is restricted to {', '.join(ALLOWED_MINE_SPLITS)} manifests (got {', '.join(bad_splits)})"
+        )
+    if min_length_ratio is not None and (not isfinite(min_length_ratio) or min_length_ratio <= 1.0):
+        raise ValueError("min_length_ratio must be a finite number > 1.0")
     runs, config = checked(traces)
     if config["manifest"] != digest(cases):
         raise ValueError("wrong training manifest")
     by_id = {c["id"]: c for c in cases}
     buckets = {}
+
+    def step_tokens(step):
+        usage = step.get("usage") or {}
+        tok = usage.get("completion_tokens")
+        return int(tok) if isinstance(tok, (int, float)) and tok >= 0 else None
+
     for key in sorted(runs):
         row = runs[key]
         case = by_id[row["id"]]
@@ -396,20 +414,89 @@ def mine(manifest, traces, output):
         prefix = []
         for i, step in enumerate(row["steps"]):
             prefix.append({"role": "user", "content": step["user"]})
-            if step["finish"] != "length" and (step["answer"] or step["calls"]):
+            finish = step.get("finish")
+            has_body = bool(step.get("answer") or step.get("calls"))
+            tok = step_tokens(step)
+            if has_body and (finish != "length" or include_cutoffs):
                 h = (row["id"], i, digest(prefix))
-                data = buckets.setdefault(h, dict(id=row["id"], domain=row["domain"], turn=i+1,
-                                          messages=list(prefix), tools=case.get("tools"), label=config["label"]))
-                field = "chosen" if step["ok"] else "rejected"
-                data.setdefault(field, dict(content=step["answer"], tool_calls=step["calls"],
-                                            seed=row["sample_seed"]))
-            assistant_msg = {"role": "assistant", "content": step["answer"]}
+                data = buckets.setdefault(
+                    h,
+                    dict(
+                        id=row["id"],
+                        domain=row["domain"],
+                        category=row.get("category", "core"),
+                        split=case["split"],
+                        turn=i + 1,
+                        messages=list(prefix),
+                        tools=case.get("tools"),
+                        label=config["label"],
+                        _goods=[],
+                        _bads=[],
+                        _cutoffs=[],
+                    ),
+                )
+                cand = dict(
+                    content=step.get("answer", ""),
+                    tool_calls=step.get("calls") or [],
+                    seed=row["sample_seed"],
+                    finish=finish,
+                    completion_tokens=tok,
+                    content_ok=step.get("content_ok"),
+                    format_ok=step.get("format_ok"),
+                )
+                if finish == "length":
+                    data["_cutoffs"].append(cand)
+                elif step["ok"]:
+                    data["_goods"].append(cand)
+                else:
+                    data["_bads"].append(cand)
+            assistant_msg = {"role": "assistant", "content": step.get("answer", "")}
             if step.get("calls"):
                 assistant_msg["tool_calls"] = step["calls"]
             prefix.append(assistant_msg)
-    pairs = [x for x in buckets.values() if "chosen" in x and "rejected" in x]
+
+    def pick_shortest(cands):
+        return min(cands, key=lambda c: (c["completion_tokens"] is None, c["completion_tokens"] or 0, c["seed"]))
+
+    def pick_longest(cands):
+        return max(cands, key=lambda c: (c["completion_tokens"] is not None, c["completion_tokens"] or 0, -c["seed"]))
+
+    pairs = []
+    counts = dict(correctness=0, cutoff=0, length=0)
+    for data in buckets.values():
+        goods = data.pop("_goods")
+        bads = data.pop("_bads")
+        cutoffs = data.pop("_cutoffs")
+        if not goods:
+            continue
+        chosen = pick_shortest(goods)
+        if bads:
+            rej = pick_shortest(bads)
+            pairs.append({**data, "pair_type": "correctness", "chosen": chosen, "rejected": rej})
+            counts["correctness"] += 1
+        elif include_cutoffs and cutoffs:
+            rej = pick_longest(cutoffs)
+            pairs.append({**data, "pair_type": "cutoff", "chosen": chosen, "rejected": rej})
+            counts["cutoff"] += 1
+        elif min_length_ratio is not None and len(goods) >= 2:
+            longest = pick_longest(goods)
+            s_tok, l_tok = chosen["completion_tokens"], longest["completion_tokens"]
+            if (
+                longest["seed"] != chosen["seed"]
+                and s_tok is not None and l_tok is not None and s_tok > 0
+                and l_tok >= min_length_ratio * s_tok
+            ):
+                pairs.append({**data, "pair_type": "length", "chosen": chosen, "rejected": longest})
+                counts["length"] += 1
     write(output, pairs)
-    return dict(verified_pairs=len(pairs), unique_prefixes=len(buckets))
+    return dict(
+        verified_pairs=len(pairs),
+        correctness_pairs=counts["correctness"],
+        cutoff_pairs=counts["cutoff"],
+        length_pairs=counts["length"],
+        unique_prefixes=len(buckets),
+        splits=sorted({c["split"] for c in cases}),
+    )
 
 
 def export_sft(manifest, output):
