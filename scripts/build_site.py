@@ -23,7 +23,7 @@ def main():
 
     # Page 1: Latest featured run report (docs/report.html)
     if entries:
-        top = max(entries, key=lambda e: (e["overall"]["overall_score"], -e["overall"]["mean_completion_tokens"]))
+        top = max(entries, key=lambda e: (e["overall"]["n"], e["overall"]["overall_score"], -e["overall"]["mean_completion_tokens"]))
         rep_data = {
             "config": {
                 "label": f"{top['label']} ({top['suite']}, cap={top['max_tokens']})",

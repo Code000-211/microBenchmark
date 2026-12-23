@@ -113,12 +113,6 @@ def _multi_pareto_svg(entries, flags):
     def sy(s):
         return (h - pad) - (float(s) / max_y) * (h - 2 * pad)
 
-    # Connect Pareto-optimal points ordered by mean tokens.
-    front = sorted(
-        [(e, sx(e["overall"]["mean_completion_tokens"]), sy(e["overall"]["overall_score"]))
-         for e, is_p in zip(entries, flags) if is_p],
-        key=lambda item: item[1],
-    )
     grid = "".join(
         f'<line x1="{pad}" y1="{sy(yv):.1f}" x2="{w - pad}" y2="{sy(yv):.1f}" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/>'
         f'<text x="{pad - 8}" y="{sy(yv) + 4:.1f}" font-size="10" text-anchor="end" fill="var(--muted)">{yv:.0f}</text>'
@@ -128,10 +122,22 @@ def _multi_pareto_svg(entries, flags):
         f'<text x="{sx(xv):.1f}" y="{h - pad + 18:.1f}" font-size="10" text-anchor="middle" fill="var(--muted)">{xv:.0f}</text>'
         for xv in (0, max_x * 0.25, max_x * 0.5, max_x * 0.75, max_x)
     )
-    poly = ""
-    if len(front) >= 2:
-        pts = " ".join(f"{x:.1f},{y:.1f}" for _, x, y in front)
-        poly = f'<polyline points="{pts}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="6 4" opacity="0.8"/>'
+    # Connect Pareto-optimal points strictly within each suite (never across different suites).
+    by_suite_front = {}
+    for e, is_p in zip(entries, flags):
+        if is_p:
+            by_suite_front.setdefault(e["suite"], []).append(
+                (sx(e["overall"]["mean_completion_tokens"]), sy(e["overall"]["overall_score"]))
+            )
+    polylines = []
+    for pts_list in by_suite_front.values():
+        if len(pts_list) >= 2:
+            pts_list.sort(key=lambda item: item[0])
+            pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts_list)
+            polylines.append(
+                f'<polyline points="{pts}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="6 4" opacity="0.8"/>'
+            )
+    poly = "".join(polylines)
     dots = []
     for e, is_p in zip(entries, flags):
         ov = e["overall"]
@@ -251,11 +257,30 @@ _LB_JS = """
     renderChart(filtered);
     if (tbody) {
       const trs = Array.from(tbody.querySelectorAll('tr'));
+      const rowVal = tr => ({
+        score: parseFloat(tr.dataset.score), eff: parseFloat(tr.dataset.eff),
+        tok: parseFloat(tr.dataset.tok), cut: parseFloat(tr.dataset.cut), date: tr.dataset.date
+      }[sortKey]);
+      trs.sort((a, b) => {
+        const va = rowVal(a), vb = rowVal(b);
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+        return String(va).localeCompare(String(vb)) * dir;
+      });
+      let rank = 1;
       trs.forEach(tr => {
+        tbody.appendChild(tr);
         const ok = (!term || tr.dataset.search.includes(term))
           && (!s || tr.dataset.suite === s) && (!qt || tr.dataset.quant === qt)
           && (!bk || tr.dataset.backend === bk) && (!po || tr.dataset.pareto === '1');
         tr.style.display = ok ? '' : 'none';
+        if (ok) {
+          const badge = tr.querySelector('.rank-badge');
+          if (badge) {
+            badge.textContent = String(rank);
+            badge.className = 'rank-badge' + (rank <= 3 ? ' rank-' + rank : '');
+          }
+          rank += 1;
+        }
       });
     }
   }

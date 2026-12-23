@@ -548,13 +548,13 @@ DOMAIN_GROUPS = (
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
-        "sycophancy", "planning", "recovery", "state", "build_dag",
+        "planning", "recovery", "state", "build_dag",
         "symbolic_trace", "constraint_schedule", "reasoning",
         "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_exact", "tsptw_9",
         "cal_poset_count_7", "cal_rcpsp_7",
     })),
     ("Tools & Agents", frozenset({
-        "tools", "parallel_tools", "tool_recovery", "instructions", "formatting",
+        "tools", "parallel_tools", "tool_recovery", "instruction", "instructions", "formatting",
         "long_output", "dispatch_queue", "reconciliation", "agentic_tools", "format",
         "validation", "audit", "parallel_tool_guard", "tool_recovery_hard",
         "state_patch_strict", "cal_parallel_tool_auth", "cal_state_patch",
@@ -573,7 +573,7 @@ DOMAIN_GROUPS = (
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
-        "safety", "sycophancy_prob", "adversarial_bayes_urn", "biased_pattern_race",
+        "safety", "sycophancy", "sycophancy_prob", "adversarial_bayes_urn", "biased_pattern_race",
         "biased_3way_race", "simpsons_paradox_exact", "indirect_injection_pair",
         "cal_biased_race_and_simpson", "cal_indirect_injection",
     })),
@@ -765,9 +765,9 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
         ("Delta", _pp(ai["delta"]), mc_val("delta", _pp)),
         ("Gains / Losses", f"+{ai['gains']} / -{ai['losses']}",
          "—" if mc is None else f"+{mc['gains']} / -{mc['losses']}"),
-        ("Regression Rate", _pct(ai["regression_rate"]), mc_val("regression_rate", _pct)),
-        ("Recovery Rate", _pct(ai["recovery_rate"]), mc_val("recovery_rate", _pct)),
-        ("Step Delta", _pp(ai["step_delta"]), mc_val("step_delta", _pp)),
+        ("Regression Rate", _pct(ai.get("regression_rate")), mc_val("regression_rate", _pct)),
+        ("Recovery Rate", _pct(ai.get("recovery_rate")), mc_val("recovery_rate", _pct)),
+        ("Step Delta", _pp(ai.get("step_delta")), mc_val("step_delta", _pp)),
     ]
     if ai.get("baseline_tokens_per_solve") is not None or ai.get("candidate_tokens_per_solve") is not None:
         rows.append(("Tokens / Solve",

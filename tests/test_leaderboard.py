@@ -76,6 +76,65 @@ class TestLeaderboard(unittest.TestCase):
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
 
+    def test_round2_audit_regressions(self):
+        from opencast_bench.html_report import DOMAIN_GROUPS, group_of, render_compare_html
+        from opencast_bench.leaderboard import _multi_pareto_svg
+        import subprocess
+        import sys
+
+        # 1. Per-suite Pareto polylines: 1 entry per suite must NOT connect across suites
+        cross = [
+            _sample("A", "BF16", "suite-a", 90.0, 200.0),
+            _sample("B", "BF16", "suite-b", 60.0, 800.0),
+        ]
+        self.assertNotIn("<polyline", _multi_pareto_svg(cross, compute_pareto_flags(cross)))
+        same = [
+            _sample("A", "BF16", "suite-a", 90.0, 800.0),
+            _sample("B", "Q4", "suite-a", 75.0, 200.0),
+        ]
+        self.assertIn("<polyline", _multi_pareto_svg(same, compute_pareto_flags(same)))
+
+        # 2. Leaderboard JS reorders tbody rows & updates rank badges on sort
+        html = render_leaderboard_html(same)
+        self.assertIn("tbody.appendChild(tr)", html)
+        self.assertIn("badge.textContent = String(rank)", html)
+
+        # 3. DOMAIN_GROUPS has zero duplicates and maps sycophancy -> Safety, instruction -> Tools & Agents
+        seen = {}
+        for lbl, members in DOMAIN_GROUPS:
+            for m in members:
+                self.assertNotIn(m, seen, f"{m} duplicated in {seen.get(m)} and {lbl}")
+                seen[m] = lbl
+        self.assertEqual(group_of("sycophancy"), "Safety")
+        self.assertEqual(group_of("instruction"), "Tools & Agents")
+
+        # 4. render_compare_html handles minimal compare dicts without KeyError
+        hc = render_compare_html({
+            "baseline": "base",
+            "candidate": "cand",
+            "all_items": {
+                "n": 2, "baseline": 0.5, "candidate": 1.0, "delta": 0.5,
+                "gains": 1, "losses": 0, "cutoff_delta": 0,
+                "baseline_overall_score": 50.0, "candidate_overall_score": 100.0, "overall_score_delta": 50.0,
+                "baseline_token_efficiency": 25.0, "candidate_token_efficiency": 50.0, "token_efficiency_delta": 25.0,
+            },
+            "matched_completed": None,
+            "domains": {},
+            "baseline_metrics": {"n": 2, "accuracy": 0.5, "overall_score": 50.0, "mean_completion_tokens": 1000.0, "token_efficiency_score": 25.0},
+            "candidate_metrics": {"n": 2, "accuracy": 1.0, "overall_score": 100.0, "mean_completion_tokens": 1000.0, "token_efficiency_score": 50.0},
+        })
+        self.assertIn("base", hc)
+
+        # 5. CLI rejects --judge-url without --judge-model
+        proc = subprocess.run(
+            [sys.executable, "-m", "opencast_bench", "run", "m.jsonl", "o.jsonl",
+             "--label", "t", "--judge-url", "http://127.0.0.1:9999/v1"],
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("--judge-url and --judge-model", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -133,6 +133,8 @@ def main():
                     parser.error("minutes must be positive and finite")
                 if not 0 <= args["temperature"] <= 2:
                     parser.error("temperature must be between 0 and 2")
+                if bool(args["judge_url"]) != bool(args["judge_model"]):
+                    parser.error("--judge-url and --judge-model must be provided together")
             result = {"audit": audit, "run": run, "report": report, "matrix": matrix, "compare": compare, "select": select,
                       "mine": mine, "sft": export_sft}[action](**args)
         print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
