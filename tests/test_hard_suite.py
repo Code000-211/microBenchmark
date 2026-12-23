@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from opencast_bench.cases import BANK, grade
-from opencast_bench.code_exec import evaluate_code
-from opencast_bench.dataset import audit, generate, load_manifest, write
+from microbenchmark.cases import BANK, grade
+from microbenchmark.code_exec import evaluate_code
+from microbenchmark.dataset import audit, generate, load_manifest, write
 
 
 class TestHardSuite(unittest.TestCase):

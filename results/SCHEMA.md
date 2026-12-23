@@ -1,6 +1,6 @@
 # Submission Schema (`schema_version: 1`)
 
-Each file in `results/*.json` describes one benchmark run. All fields below are validated automatically in CI by `opencast_bench.leaderboard.validate_submission()`.
+Each file in `results/*.json` describes one benchmark run. All fields below are validated automatically in CI by `microbenchmark.leaderboard.validate_submission()`.
 
 ```json
 {

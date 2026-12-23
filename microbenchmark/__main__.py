@@ -1,4 +1,4 @@
-"""Run with python -m opencast.bench."""
+"""Run with python -m microbenchmark."""
 import argparse
 import json
 import math

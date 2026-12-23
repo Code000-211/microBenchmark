@@ -1,4 +1,4 @@
-"""CPU-only contract and integration tests for python -m opencast_bench."""
+"""CPU-only contract and integration tests for python -m microbenchmark."""
 import json
 import tempfile
 import threading
@@ -7,12 +7,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from opencast_bench.cases import BANK, check_prose, digest, dump, grade
-from opencast_bench.dataset import audit, fingerprint, generate, load_manifest, read, write
-from opencast_bench.horizon import Episode
-from opencast_bench.metrics import compare, export_sft, matrix, mine, report, select
-from opencast_bench.repair import RepairEpisode
-from opencast_bench.runner import batch_metrics, final_text, http_client, rollout, run, turn_seed
+from microbenchmark.cases import BANK, check_prose, digest, dump, grade
+from microbenchmark.dataset import audit, fingerprint, generate, load_manifest, read, write
+from microbenchmark.horizon import Episode
+from microbenchmark.metrics import compare, export_sft, matrix, mine, report, select
+from microbenchmark.repair import RepairEpisode
+from microbenchmark.runner import batch_metrics, final_text, http_client, rollout, run, turn_seed
 
 
 def fake(text, reason="stop"):
@@ -225,7 +225,7 @@ class Suite(unittest.TestCase):
             def complete(messages, tools, seed, cap):
                 q = messages[0]["content"]
                 return fake("null" if q == cases[int(label == "new")]["prompt"] else answers[q])
-            with patch("opencast_bench.runner.http_client", return_value=complete):
+            with patch("microbenchmark.runner.http_client", return_value=complete):
                 run(self.data, path, label, "", "target", [1, 2])
         result = compare(self.a, self.b)["overall"]
         self.assertEqual((result["gains"], result["losses"], result["clusters"]), (2, 2, 22))
@@ -288,7 +288,7 @@ class Suite(unittest.TestCase):
                 return fake(dump(cases[idx]["gold"]))
             raise AssertionError("job 3 should not have been submitted after abort")
 
-        with patch("opencast_bench.runner.http_client", return_value=complete):
+        with patch("microbenchmark.runner.http_client", return_value=complete):
             res = run(self.data, self.a, "abort-test", "http://127.0.0.1:1/v1", "target", [42], workers=2)
         self.assertFalse(res["complete"])
         self.assertEqual(res["failed"], 2)
@@ -444,7 +444,7 @@ class Suite(unittest.TestCase):
         for path, label in ((self.a, "base"), (self.b, "new")):
             def complete(messages, tools, seed, cap):
                 return fake(answers[messages[0]["content"]])
-            with patch("opencast_bench.runner.http_client", return_value=complete):
+            with patch("microbenchmark.runner.http_client", return_value=complete):
                 run(self.data, path, label, "http://127.0.0.1:1/v1", "target", [1])
         out = compare(self.a, self.b)["overall"]
         self.assertEqual(out["clusters"], 21)
@@ -454,10 +454,10 @@ class Suite(unittest.TestCase):
         import io
         import sys
         from contextlib import redirect_stderr
-        from opencast_bench.__main__ import main
+        from microbenchmark.__main__ import main
 
         buf = io.StringIO()
-        with patch.object(sys, "argv", ["opencast_bench", "audit", str(self.root / "missing.jsonl")]), \
+        with patch.object(sys, "argv", ["microbenchmark", "audit", str(self.root / "missing.jsonl")]), \
              redirect_stderr(buf):
             code = main()
         self.assertEqual(code, 1)

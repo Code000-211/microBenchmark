@@ -2,13 +2,13 @@
 from pathlib import Path
 import unittest
 
-from opencast_bench.leaderboard import (
+from microbenchmark.leaderboard import (
     compute_pareto_flags,
     load_results,
     render_leaderboard_html,
     validate_submission,
 )
-from opencast_bench.metrics import token_efficiency
+from microbenchmark.metrics import token_efficiency
 
 
 def _sample(model="Test-Model", quant="IQ4R", suite="comprehensive", score=70.0, tok=500.0):
@@ -88,8 +88,8 @@ class TestLeaderboard(unittest.TestCase):
             self.assertTrue(e["quantization"])
 
     def test_round2_audit_regressions(self):
-        from opencast_bench.html_report import DOMAIN_GROUPS, group_of, render_compare_html
-        from opencast_bench.leaderboard import _multi_pareto_svg
+        from microbenchmark.html_report import DOMAIN_GROUPS, group_of, render_compare_html
+        from microbenchmark.leaderboard import _multi_pareto_svg
         import subprocess
         import sys
 
@@ -159,7 +159,7 @@ class TestLeaderboard(unittest.TestCase):
 
         # 5. CLI rejects --judge-url without --judge-model
         proc = subprocess.run(
-            [sys.executable, "-m", "opencast_bench", "run", "m.jsonl", "o.jsonl",
+            [sys.executable, "-m", "microbenchmark", "run", "m.jsonl", "o.jsonl",
              "--label", "t", "--judge-url", "http://127.0.0.1:9999/v1"],
             cwd=Path(__file__).resolve().parent.parent,
             capture_output=True, text=True,
@@ -170,13 +170,13 @@ class TestLeaderboard(unittest.TestCase):
         # 6. `generate <output>` defaults to `extreme` (42 tasks, 21 domains)
         import json as _json
         import tempfile as _tf
-        from opencast_bench.dataset import DEFAULT_SUITE, generate
+        from microbenchmark.dataset import DEFAULT_SUITE, generate
         self.assertEqual(DEFAULT_SUITE, "extreme")
         self.assertEqual(len(list(generate())), 52)
         with _tf.TemporaryDirectory() as tmp:
             out_mf = str(Path(tmp) / "default.jsonl")
             gp = subprocess.run(
-                [sys.executable, "-m", "opencast_bench", "generate", out_mf],
+                [sys.executable, "-m", "microbenchmark", "generate", out_mf],
                 cwd=Path(__file__).resolve().parent.parent,
                 capture_output=True, text=True,
             )
@@ -189,7 +189,7 @@ class TestLeaderboard(unittest.TestCase):
         import hashlib
         import json
         import tempfile
-        from opencast_bench.leaderboard import analyze_radiance_config
+        from microbenchmark.leaderboard import analyze_radiance_config
 
         lossless_yaml = "model: demo\ndtype: bf16\nkv-cache-dtype: bf16\nstate-cache-dtype: f32\ntp-wire: exact\n"
         lossy_yaml = "model: demo\nkv_cache_dtype: fp8_e4m3\nfp8_gemm: true\n"
@@ -294,7 +294,7 @@ class TestLeaderboard(unittest.TestCase):
         import hashlib
         import json
         import tempfile
-        from opencast_bench.leaderboard import analyze_engine_config
+        from microbenchmark.leaderboard import analyze_engine_config
 
         # Real-style Saber TOML manifest with saber_ar_wht and NO exact override -> lossy
         saber_lossy_toml = (
@@ -388,7 +388,7 @@ class TestLeaderboard(unittest.TestCase):
         import hashlib
         import json
         import tempfile
-        from opencast_bench.leaderboard import analyze_engine_config
+        from microbenchmark.leaderboard import analyze_engine_config
 
         xen_lossy_env = (
             "# Preset-style Xenithium .env\n"
@@ -495,7 +495,7 @@ class TestLeaderboard(unittest.TestCase):
                 validate_submission(bad, base_dir=root)
 
             # Individual HTML report also shows run details, engine tag, flags, notes, and XSS-escaped config
-            from opencast_bench.html_report import render_report_html
+            from microbenchmark.html_report import render_report_html
             rep_html = render_report_html(
                 {
                     "config": {"label": "preset-tp2", "model": entries[0]["model"],
@@ -531,9 +531,9 @@ class TestLeaderboard(unittest.TestCase):
         import subprocess
         import sys
         import tempfile
-        from opencast_bench.html_report import render_report_html
-        from opencast_bench.leaderboard import build_submission, submission_filename
-        from opencast_bench.metrics import digest
+        from microbenchmark.html_report import render_report_html
+        from microbenchmark.leaderboard import build_submission, submission_filename
+        from microbenchmark.metrics import digest
 
         rep = {
             "config": {"label": "stock run", "model": "Muse-30B", "max_tokens": 32768},
@@ -621,7 +621,7 @@ class TestLeaderboard(unittest.TestCase):
             }
             run_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
             proc = subprocess.run(
-                [sys.executable, "-m", "opencast_bench", "report", str(run_path),
+                [sys.executable, "-m", "microbenchmark", "report", str(run_path),
                  "--submission-out", str(sub_out), "--html-out", str(html_out),
                  "--config", str(cfg_path), "--suite", "extreme",
                  "--hardware", "2x R9700", "--submitter", "tester", "--date", "2026-12-23"],

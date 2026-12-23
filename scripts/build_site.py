@@ -6,8 +6,8 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from opencast_bench.html_report import render_report_html
-from opencast_bench.leaderboard import load_results, render_leaderboard_html
+from microbenchmark.html_report import render_report_html
+from microbenchmark.leaderboard import load_results, render_leaderboard_html
 
 
 def main():

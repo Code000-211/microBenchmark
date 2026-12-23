@@ -53,21 +53,21 @@ What actually breaks strong reasoning models isn't boilerplate length — it's *
 ## Quick start
 
 ```bash
-python -m opencast_bench list
+python -m microbenchmark list
 
 # Generate the default 'extreme' suite (52 tasks; add --text-only for 48 text-only tasks)
-python -m opencast_bench generate tasks.jsonl
+python -m microbenchmark generate tasks.jsonl
 
 # Run against any OpenAI-compatible endpoint (5 seeds by default; --seeds 42 for 1x; --no-cap to omit max_tokens)
-python -m opencast_bench run tasks.jsonl stock.jsonl --label stock --allow-exec --workers 16
-python -m opencast_bench run tasks.jsonl cand.jsonl  --label cand  --allow-exec --workers 16
+python -m microbenchmark run tasks.jsonl stock.jsonl --label stock --allow-exec --workers 16
+python -m microbenchmark run tasks.jsonl cand.jsonl  --label cand  --allow-exec --workers 16
 
 # Single-run HTML + JSON report (optionally embed backend config)
-python -m opencast_bench report stock.jsonl --json-out report.json --html-out report.html --config server.yaml
+python -m microbenchmark report stock.jsonl --json-out report.json --html-out report.html --config server.yaml
 
 # A/B compare (2-column CLI table, JSON, and standalone HTML)
-python -m opencast_bench compare stock.jsonl cand.jsonl --table
-python -m opencast_bench compare stock.jsonl cand.jsonl --json-out cmp.json --html-out cmp.html
+python -m microbenchmark compare stock.jsonl cand.jsonl --table
+python -m microbenchmark compare stock.jsonl cand.jsonl --json-out cmp.json --html-out cmp.html
 
 # Rebuild docs/ from results/*.json
 python scripts/build_site.py

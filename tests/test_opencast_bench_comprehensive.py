@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from opencast_bench.cases import BANK, diagnose, dump, grade
-from opencast_bench.code_exec import evaluate_code
-from opencast_bench.dataset import audit, generate, load_manifest, write
-from opencast_bench.metrics import compare, report
-from opencast_bench.runner import rollout
+from microbenchmark.cases import BANK, diagnose, dump, grade
+from microbenchmark.code_exec import evaluate_code
+from microbenchmark.dataset import audit, generate, load_manifest, write
+from microbenchmark.metrics import compare, report
+from microbenchmark.runner import rollout
 
 
 class TestComprehensiveSuite(unittest.TestCase):
@@ -197,7 +197,7 @@ class TestComprehensiveSuite(unittest.TestCase):
             b_path = Path(tmp) / "b.jsonl"
             cfg = {"manifest": "m", "seeds": [42], "temperature": 0.0, "max_tokens": None,
                    "extra": {}, "model": "t", "label": "a", "total": len(cases), "version": 1}
-            from opencast_bench.cases import digest
+            from microbenchmark.cases import digest
             cfg_b = dict(cfg, label="b")
             with a_path.open("a", encoding="utf-8") as fa, b_path.open("a", encoding="utf-8") as fb:
                 for idx, c in enumerate(cases):
@@ -226,8 +226,8 @@ class TestComprehensiveSuite(unittest.TestCase):
             self.assertEqual(cmp_res["matched_completed"]["n"], len(cases))
 
     def test_matched_completed_isolates_truncation_confounding(self):
-        from opencast_bench.cases import digest
-        from opencast_bench.metrics import format_compare_table
+        from microbenchmark.cases import digest
+        from microbenchmark.metrics import format_compare_table
         cases = list(generate("safety", families=["sycophancy", "calibration_abstain"], pairs=1))
         self.assertEqual(len(cases), 4)
         cfg_a = {"manifest": "m", "seeds": [42], "temperature": 0.0, "max_tokens": None,
@@ -275,7 +275,7 @@ class TestComprehensiveSuite(unittest.TestCase):
             self.assertIn("safety", table)
 
             # HTML + embedded JSON outputs for both compare and report (incl. XSS escaping).
-            from opencast_bench.html_report import render_compare_html, render_report_html
+            from microbenchmark.html_report import render_compare_html, render_report_html
             evil_cmp = dict(cmp_res, candidate="<script>alert(1)</script>")
             chtml = render_compare_html(evil_cmp)
             self.assertIn("<!DOCTYPE html>", chtml)
@@ -296,7 +296,7 @@ class TestComprehensiveSuite(unittest.TestCase):
             self.assertIn("Pareto", chtml)
 
     def test_overall_token_efficiency_and_pareto(self):
-        from opencast_bench.metrics import pareto_relation, token_efficiency
+        from microbenchmark.metrics import pareto_relation, token_efficiency
         # Zero-accuracy output can never game Token-Efficiency.
         self.assertEqual(token_efficiency(0.0, 1), 0.0)
         # Same score, fewer tokens -> strictly higher efficiency.
@@ -316,7 +316,7 @@ class TestComprehensiveSuite(unittest.TestCase):
         import sys
         import threading
         from http.server import BaseHTTPRequestHandler, HTTPServer
-        from opencast_bench.runner import http_client, rollout, run
+        from microbenchmark.runner import http_client, rollout, run
 
         seen = []
 
@@ -367,7 +367,7 @@ class TestComprehensiveSuite(unittest.TestCase):
 
         # CLI rejects combining --no-cap and --max-tokens
         proc = subprocess.run(
-            [sys.executable, "-m", "opencast_bench", "run", "m.jsonl", "o.jsonl",
+            [sys.executable, "-m", "microbenchmark", "run", "m.jsonl", "o.jsonl",
              "--label", "t", "--max-tokens", "100", "--no-cap"],
             cwd=Path(__file__).resolve().parent.parent,
             capture_output=True, text=True,
@@ -377,7 +377,7 @@ class TestComprehensiveSuite(unittest.TestCase):
 
     def test_default_five_runs(self):
         import inspect
-        from opencast_bench.runner import DEFAULT_SEEDS, run
+        from microbenchmark.runner import DEFAULT_SEEDS, run
         self.assertEqual(len(DEFAULT_SEEDS), 5)
         self.assertEqual(len(set(DEFAULT_SEEDS)), 5)
         self.assertIsNone(inspect.signature(run).parameters["seeds"].default)
@@ -385,7 +385,7 @@ class TestComprehensiveSuite(unittest.TestCase):
         import subprocess
         import sys
         proc = subprocess.run(
-            [sys.executable, "-m", "opencast_bench", "run", "--help"],
+            [sys.executable, "-m", "microbenchmark", "run", "--help"],
             cwd=Path(__file__).resolve().parent.parent,
             capture_output=True, text=True,
         )

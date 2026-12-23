@@ -4,11 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from opencast_bench.cases import BANK, grade
-from opencast_bench.code_exec import evaluate_code
-from opencast_bench.comprehensive import check_rubric_ext
-from opencast_bench.dataset import audit, generate, load_manifest, write
-from opencast_bench.html_report import group_of
+from microbenchmark.cases import BANK, grade
+from microbenchmark.code_exec import evaluate_code
+from microbenchmark.comprehensive import check_rubric_ext
+from microbenchmark.dataset import audit, generate, load_manifest, write
+from microbenchmark.html_report import group_of
 
 
 class TestExtremeCalSuite(unittest.TestCase):
@@ -63,9 +63,9 @@ class TestExtremeCalSuite(unittest.TestCase):
 
     def test_tool_chain_rollout_and_tool_metrics(self):
         import json
-        from opencast_bench.runner import rollout
-        from opencast_bench.metrics import scores
-        from opencast_bench.html_report import render_report_html
+        from microbenchmark.runner import rollout
+        from microbenchmark.metrics import scores
+        from microbenchmark.html_report import render_report_html
         case = next(c for c in generate("extreme", families=["tool_chain_incident"], seed=2026, pairs=1))
         steps = case["gold"]["steps"]
         turn = {"i": 0}

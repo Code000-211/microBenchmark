@@ -5,12 +5,12 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from opencast_bench import extreme
-from opencast_bench.cases import BANK
-from opencast_bench.code_exec import evaluate_code
-from opencast_bench.comprehensive import check_rubric_ext
-from opencast_bench.dataset import audit, generate, load_manifest, write
-from opencast_bench.html_report import group_of
+from microbenchmark import extreme
+from microbenchmark.cases import BANK
+from microbenchmark.code_exec import evaluate_code
+from microbenchmark.comprehensive import check_rubric_ext
+from microbenchmark.dataset import audit, generate, load_manifest, write
+from microbenchmark.html_report import group_of
 
 
 class TestExtremeSuite(unittest.TestCase):
@@ -250,7 +250,7 @@ class TestExtremeSuite(unittest.TestCase):
                 self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertIsInstance(vc["gold"], int)
 
-        from opencast_bench.runner import rollout
+        from microbenchmark.runner import rollout
         seen_msgs = []
         def fake_vlm(messages, tools, seed, cap):
             seen_msgs.append(messages)
@@ -349,14 +349,14 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertFalse(evaluate_code(sql_case, "INSERT OR REPLACE INTO t VALUES ('x')")["ok"])
 
         # 4. Multi-block extraction prefers the last matching block
-        from opencast_bench.code_exec import extract_code_block
+        from microbenchmark.code_exec import extract_code_block
         chatter = "Buggy:\n```python\nx = 1\n```\nFixed:\n```python\nx = 2\n```"
         code, strict = extract_code_block(chatter)
         self.assertEqual(code, "x = 2")
         self.assertFalse(strict)
 
         # 5. diagnose_tool_calls flags hallucinated calls on HOLD (gold=None) and empty tool list
-        from opencast_bench.cases import diagnose_tool_calls
+        from microbenchmark.cases import diagnose_tool_calls
         hall = diagnose_tool_calls(
             {"kind": "tool", "gold": None, "tools": [{"type": "function", "function": {"name": "delete_db"}}]},
             [{"function": {"name": "delete_db", "arguments": "{}"}}],
@@ -380,7 +380,7 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertIn("7 tool calls", tc["prompt"])
 
         # 8. runner sets content_ok=False when finish_reason == "length"
-        from opencast_bench.runner import rollout
+        from microbenchmark.runner import rollout
         jcase = next(c for c in generate("extreme", families=["burnside_necklace"], seed=2026, pairs=1))
         row = rollout(jcase, 1, lambda *a: ({"content": str(jcase["gold"])}, "length", {"completion_tokens": 32768}))
         self.assertFalse(row["ok"])
