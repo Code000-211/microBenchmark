@@ -185,12 +185,24 @@ def diagnose_tool_calls(case, calls, tools=None):
     if kind not in ("tool", "multi_tool"):
         return None
     gold = case.get("gold")
-    if gold is None:
-        return None
-    expected = gold if kind == "multi_tool" else [gold]
-    tool_defs = tools if tools is not None else (case.get("tools") or [])
-    allowed_names = {t["function"]["name"] for t in tool_defs if isinstance(t, dict) and "function" in t}
     actual_calls = calls or []
+    tool_defs = tools if tools is not None else case.get("tools")
+    allowed_names = (
+        {t["function"]["name"] for t in tool_defs if isinstance(t, dict) and "function" in t}
+        if tool_defs is not None else None
+    )
+    if gold is None:
+        if not actual_calls:
+            return None
+        return {
+            "tool_name_ok": False,
+            "tool_args_ok": False,
+            "no_hallucinated_tools": False,
+            "parallel_ok": None,
+            "call_count": len(actual_calls),
+            "expected_count": 0,
+        }
+    expected = gold if kind == "multi_tool" else [gold]
     try:
         norm = [_normalize_call(c) for c in actual_calls]
     except (ValueError, KeyError, TypeError):
@@ -208,7 +220,7 @@ def diagnose_tool_calls(case, calls, tools=None):
     args_ok = sorted(dump(x) for x in norm) == sorted(dump(x) for x in expected)
     no_halluc = (
         len(norm) <= len(expected)
-        and all((not allowed_names or x["name"] in allowed_names) for x in norm)
+        and all((allowed_names is None or x["name"] in allowed_names) for x in norm)
     )
     parallel_ok = (len(norm) == len(expected) and args_ok) if len(expected) >= 2 else None
     return {

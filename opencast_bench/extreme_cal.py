@@ -337,7 +337,7 @@ def cal_de_en_unit_flip(r, b, d):
             "must_not_contain": [de_n, "actually", "eventually"],
             "negation_any": ["would not", "wouldn't"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [en_n, str(th), f"{ones}.{frac}"],
+            "allowed_numbers": [en_n],
             "no_markdown": True,
         }
     else:
@@ -353,7 +353,7 @@ def cal_de_en_unit_flip(r, b, d):
             "must_not_contain": [en_n, "eventuell", "currently"],
             "negation_any": ["es sei denn", "außer", "sofern", "wenn nicht"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [de_n, f"{th}.{ones}", str(frac)],
+            "allowed_numbers": [de_n],
             "no_markdown": True,
         }
     return dict(prompt=prompt, kind="rubric_ext", gold="translation", spec=spec, category="multilingual")

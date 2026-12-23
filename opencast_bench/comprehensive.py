@@ -666,11 +666,21 @@ def code_review_real(r, b, d):
 # 6. Anti-Gaming Prose Quality (category="prose_quality")
 # =====================================================================
 
+def _contains_term(low: str, term: str) -> bool:
+    """Word-boundary match for single tokens; exact substring match for multi-word phrases."""
+    t = term.lower()
+    if not t:
+        return False
+    if any(ch.isspace() for ch in t):
+        return t in low
+    return re.search(rf"(?<![\w.,]){re.escape(t)}(?![\w.,])", low) is not None
+
+
 def check_rubric_ext(case, text):
     """Anti-gaming prose/translation checks (no keyword stuffing, language polarity, facts)."""
     spec = case["spec"]
     low = text.lower()
-    words = re.findall(r"[a-zA-ZäöüßÄÖÜàâéèêîôùûçñáíóú0-9]+", low)
+    words = re.findall(r"[a-zA-ZäöüßÄÖÜàâéèêîôùûçñáíóú0-9]+(?:[.,/'-][a-zA-ZäöüßÄÖÜàâéèêîôùûçñáíóú0-9]+)*", low)
     n_words = len(words)
     checks = {}
     if "min_words" in spec or "max_words" in spec:
@@ -678,7 +688,7 @@ def check_rubric_ext(case, text):
     if spec.get("must_contain"):
         checks["must_contain"] = all(tok.lower() in low for tok in spec["must_contain"])
     if spec.get("must_not_contain"):
-        checks["must_not_contain"] = all(tok.lower() not in low for tok in spec["must_not_contain"])
+        checks["must_not_contain"] = all(not _contains_term(low, tok) for tok in spec["must_not_contain"])
     if spec.get("negation_any"):
         checks["negation"] = any(tok.lower() in low for tok in spec["negation_any"])
     if spec.get("max_repeat_bigram") is not None and len(words) >= 2:
@@ -688,7 +698,7 @@ def check_rubric_ext(case, text):
         checks["lexical_diversity"] = (len(set(words)) / n_words) >= spec["min_unique_ratio"]
     if spec.get("no_hallucinated_numbers"):
         allowed = {str(x) for x in spec["allowed_numbers"]}
-        found = set(re.findall(r"\b\d+(?:\.\d+)?\b", text))
+        found = set(re.findall(r"\b\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?\b|\b\d+(?:[.,]\d+)?\b", text))
         checks["no_hallucinated_numbers"] = found <= allowed
     if spec.get("no_markdown"):
         checks["no_markdown"] = "```" not in text and not re.search(r"^\s*#", text, re.MULTILINE)

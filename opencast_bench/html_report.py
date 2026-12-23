@@ -531,7 +531,7 @@ def _svg_diverging_bars(items, *, title="Delta Comparison"):
 DOMAIN_GROUPS = (
     ("Coding", frozenset({
         "python", "python_exec", "debugging", "debugging_exec", "cpp", "performance",
-        "typescript", "sql", "sql_exec", "api", "regex_spec", "review", "code_review_real",
+        "typescript", "sql", "sql_exec", "api", "regex_spec", "regex_exec", "review", "code_review_real",
         "module_repair", "frontend", "debug", "shell", "program_trace", "schema", "data",
         "coding_exec", "vm_interp", "pinned_ttl_cache", "sql_gaps_islands", "sql_recursive_bom",
         "subtle_bug_hunt", "spreadsheet_dag", "fuel_bitmask_dijkstra", "sql_reversal_ledger",

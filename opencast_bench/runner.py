@@ -194,6 +194,7 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None)
                 diag = diagnose(task, text, calls)
                 if reason == "length":
                     diag["ok"] = False
+                    diag["content_ok"] = False
             ok = bool(diag["ok"])
             step = dict(user=prompt, answer=text, calls=calls, finish=reason, ok=ok,
                         format_ok=bool(diag["format_ok"]), content_ok=bool(diag["content_ok"]),

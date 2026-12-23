@@ -30,22 +30,37 @@ BLOCKED_CALLS = frozenset({
 })
 
 BLOCKED_SQL_RE = re.compile(
-    r"\b(ATTACH|DETACH|PRAGMA|LOAD_EXTENSION|VACUUM|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE)\b",
-    re.IGNORECASE,
+    r"\b(ATTACH|DETACH|PRAGMA|LOAD_EXTENSION|VACUUM|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b"
+    r"|^\s*REPLACE\b|\bOR\s+REPLACE\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
+def _strip_sql_literals_and_comments(query: str) -> str:
+    """Strip single-quoted string literals and SQL comments before safety keyword checks."""
+    out = re.sub(r"'(?:''|[^'])*'", "''", query)
+    out = re.sub(r"--[^\n]*", "", out)
+    out = re.sub(r"/\*.*?\*/", "", out, flags=re.DOTALL)
+    return out
+
+
 def extract_code_block(text: str, languages=("python", "py", "sql", "regex", "")) -> tuple[str, bool]:
-    """Return (code, was_strict). Strips a single fenced code block if present."""
+    """Return (code, was_strict). Strips a single fenced code block if present.
+
+    When multiple fenced blocks appear in chatter, prefer the last matching block
+    (models often quote the buggy snippet first and put the final fix last).
+    """
     stripped = text.strip()
     m = re.match(r"^```([a-zA-Z0-9_+-]*)\s*\n(.*?)\n```\s*$", stripped, re.DOTALL)
     if m:
         lang = m.group(1).lower()
         if lang in languages or not languages:
             return m.group(2).strip(), False
-    m_inner = re.search(r"```([a-zA-Z0-9_+-]*)\s*\n(.*?)\n```", stripped, re.DOTALL)
-    if m_inner:
-        return m_inner.group(2).strip(), False
+    matches = list(re.finditer(r"```([a-zA-Z0-9_+-]*)\s*\n(.*?)\n```", stripped, re.DOTALL))
+    if matches:
+        preferred = [x for x in matches if not languages or x.group(1).lower() in languages]
+        chosen = preferred[-1] if preferred else matches[-1]
+        return chosen.group(2).strip(), False
     return stripped, True
 
 
@@ -136,7 +151,8 @@ def _eval_sql(spec: dict, query: str) -> dict:
     q = query.strip().rstrip(";").strip()
     if not q or not re.match(r"^(SELECT|WITH)\b", q, re.IGNORECASE):
         return {"ok": False, "passed": 0, "total": len(spec["datasets"]), "error": "must be a SELECT/WITH query"}
-    if ";" in q or BLOCKED_SQL_RE.search(q):
+    q_safe = _strip_sql_literals_and_comments(q)
+    if ";" in q_safe or BLOCKED_SQL_RE.search(q_safe):
         return {"ok": False, "passed": 0, "total": len(spec["datasets"]), "error": "disallowed SQL statement"}
     passed = 0
     errors = []

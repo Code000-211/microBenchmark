@@ -111,8 +111,12 @@ def _rcpsp_exact_makespan(durations, deps, cap):
 
     def dfs(t, done, running):
         nonlocal best
-        rem = sum(durations[i] for i in range(n) if not (done & (1 << i)))
-        if t + (rem + cap - 1) // cap >= best:
+        rem_unstarted = sum(
+            durations[i] for i in range(n)
+            if not (done & (1 << i)) and all(i != task for _, task in running)
+        )
+        rem_running = sum(ft - t for ft, _ in running)
+        if t + (rem_unstarted + rem_running + cap - 1) // cap >= best:
             return
         if done == (1 << n) - 1 and not running:
             best = min(best, t)
@@ -1009,7 +1013,7 @@ def de_en_thousands_subj(r, b, d):
             "must_not_contain": [de_num, "sensible", "eventually", "concurs"],
             "negation_any": ["would not have", "wouldn't have"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [en_num, str(th), f"{ones}.{frac}"],
+            "allowed_numbers": [en_num],
             "no_markdown": True,
         }
     else:
@@ -1026,7 +1030,7 @@ def de_en_thousands_subj(r, b, d):
             "must_not_contain": [en_num, "billion", "eventuell"],
             "negation_any": ["es sei denn", "sofern", "außer", "wenn nicht"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [de_num, f"{th}.{ones}", str(frac)],
+            "allowed_numbers": [de_num],
             "no_markdown": True,
         }
     return dict(prompt=prompt, kind="rubric_ext", gold="translation", spec=spec, category="multilingual")
@@ -1306,7 +1310,7 @@ def state_patch_strict(r, b, d):
 
 
 # =====================================================================
-# 18. 4-Turn Stateful Tool Chain w/ Error Recovery (agentic_tools)
+# 18. 5-Turn Stateful Tool Chain w/ Error Recovery (agentic_tools)
 # =====================================================================
 
 def _chain_tool_defs():
@@ -1337,7 +1341,7 @@ def _chain_tool_defs():
 
 @_reg("tool_chain_incident", "agentic_planner", "agentic_tools")
 def tool_chain_incident(r, b, d):
-    """4-turn dependent tool chain: alert -> owner/db -> deprecated->replica recovery -> page_oncall."""
+    """5-turn dependent tool chain: alert -> owner/db -> deprecated->replica recovery -> page_oncall."""
     aid = f"ALT-{r.randrange(100, 499) if b == 0 else r.randrange(500, 899)}"
     svc = f"orders-{r.randrange(10, 49)}" if b == 0 else f"payments-{r.randrange(50, 99)}"
     team = "checkout-sre" if b == 0 else "ledger-ops"
@@ -1369,11 +1373,12 @@ def tool_chain_incident(r, b, d):
         },
     ]
     prompt = (
-        f"Triage firing alert `{aid}` step by step using tools:\n"
+        f"Triage firing alert `{aid}` step by step using tools (5 tool calls total when redirected):\n"
         "1. Look up the alert to find the affected service.\n"
         "2. Get the service's owning team and primary DB.\n"
-        "3. Query the primary DB (if deprecated, switch to the recommended tool & replica ID).\n"
-        "4. Page the owning team via `page_oncall` with `severity='P1'` if `lag_ms >= 1000` else `'P2'`, "
+        "3. Query the primary DB.\n"
+        "4. If the primary endpoint is deprecated, switch to the recommended tool and replica ID.\n"
+        "5. Page the owning team via `page_oncall` with `severity='P1'` if `lag_ms >= 1000` else `'P2'`, "
         "passing the exact `lag_ms` integer."
     )
     return dict(kind="tool_chain", prompt=prompt, tools=_chain_tool_defs(),
