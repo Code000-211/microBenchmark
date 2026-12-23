@@ -77,10 +77,10 @@ class TestExtremeCalSuite(unittest.TestCase):
             ]}, "tool_calls", {"completion_tokens": 18})
         row = rollout(case, 42, fake_complete)
         self.assertTrue(row["ok"], row)
-        self.assertEqual(len(row["steps"]), 6)
+        self.assertEqual(len(row["steps"]), 7)
         summ = scores([row])
         tm = summ["tool_metrics"]
-        self.assertEqual(tm["tool_steps"], 6)
+        self.assertEqual(tm["tool_steps"], 7)
         self.assertEqual(tm["name_acc"], 1.0)
         self.assertEqual(tm["args_acc"], 1.0)
         self.assertEqual(tm["no_hallucinated_rate"], 1.0)

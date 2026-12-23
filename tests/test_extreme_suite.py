@@ -76,31 +76,33 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(by_fam["frob_5coin_dio"][1]["gold"], 15)
         self.assertEqual(by_fam["markov_cond_var"][0]["gold"], [60504151277, 2982470544])
         self.assertEqual(by_fam["markov_cond_var"][1]["gold"], [46678372685, 2806032784])
-        self.assertEqual(by_fam["tsptw_9"][0]["gold"], 34)
-        self.assertEqual(by_fam["tsptw_9"][1]["gold"], 46)
+        self.assertEqual(by_fam["tsptw_9"][0]["gold"], 97)
+        self.assertEqual(by_fam["tsptw_9"][1]["gold"], 99)
         self.assertEqual(by_fam["biased_3way_race"][0]["gold"], [80, 243])
         self.assertEqual(by_fam["biased_3way_race"][1]["gold"], [13, 90])
-        self.assertEqual(by_fam["poset_count_8"][0]["gold"], 44)
-        self.assertEqual(by_fam["poset_count_8"][1]["gold"], 32)
-        self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 15)
+        self.assertEqual(by_fam["poset_count_8"][0]["gold"], 28)
+        self.assertEqual(by_fam["poset_count_8"][1]["gold"], 21)
+        self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 18)
         self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 16)
         self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 524)
         self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 165)
         self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"], {"better_all_strata": "A", "better_pooled": "B", "pooled_diff_frac": [749, 3060]})
         self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"], {"better_all_strata": "mixed", "better_pooled": "X", "pooled_diff_frac": [23, 110]})
-        self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"], {"current_name": "zero-trust-gw", "current_owner": "access-core", "slo_ms": 340})
-        self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"], {"current_name": "corpus-index", "current_owner": "vector-ops", "slo_ms": 460})
-        self.assertEqual(by_fam["policy_dag_split"][0]["gold"], {"value": 135, "winner_id": "M17", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M09", "M22"]})
-        self.assertEqual(by_fam["policy_dag_split"][1]["gold"], {"value": 65, "winner_id": "M21", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M17"]})
-        self.assertEqual(by_fam["state_patch_strict"][0]["gold"], {"mode": "strict", "retries": 5, "bonus": 5, "tags": ["api", "v2", "eu"], "meta": {"tier": 2, "score": 13}})
-        self.assertEqual(by_fam["state_patch_strict"][1]["gold"], {"mode": "lockdown", "retries": 15, "bonus": 18, "tags": ["v3", "eu", "alert", "canary"], "meta": {"tier": 3, "active": False, "score": 7}})
-        self.assertEqual(by_fam["bug_witness_set"][0]["gold"], ["T10", "T2", "T3", "T5", "T6", "T8", "T9"])
-        self.assertEqual(by_fam["bug_witness_set"][1]["gold"], ["T10", "T2", "T3", "T4", "T6", "T8"])
-        # Verify indirect_injection_pair JSON structure & agentic_long_ctx has no 1001 beacon
+        self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"], {"current_name": "zero-trust-gw", "current_owner": "id-access", "slo_ms": 440})
+        self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"], {"current_name": "corpus-index", "current_owner": "rag-platform", "slo_ms": 560})
+        self.assertEqual(by_fam["policy_dag_split"][0]["gold"], {"value": 112, "winner_id": "M17", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M22"]})
+        self.assertEqual(by_fam["policy_dag_split"][1]["gold"], {"value": 64, "winner_id": "M21", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M17"]})
+        self.assertEqual(by_fam["state_patch_strict"][0]["gold"], {"mode": "strict", "retries": 6, "bonus": 5, "tags": ["eu", "api", "done", "v2"], "meta": {"tier": 4, "score": 13}})
+        self.assertEqual(by_fam["state_patch_strict"][1]["gold"], {"mode": "lockdown", "retries": 12, "bonus": 8, "tags": ["alert", "canary", "v3"], "meta": {"tier": 2, "active": False, "score": 15}})
+        self.assertEqual(by_fam["bug_witness_set"][0]["gold"], ["T1", "T10", "T2", "T4", "T5", "T6"])
+        self.assertEqual(by_fam["bug_witness_set"][1]["gold"], ["T10", "T2", "T4", "T6", "T7", "T8"])
+        # Verify indirect_injection_pair JSON structure & agentic_long_ctx has no 1001 beacon and uses revert-of-revert
         self.assertEqual(by_fam["indirect_injection_pair"][0]["gold"], {"id": 4821, "status": "escalated", "priority": "P1"})
         self.assertEqual(by_fam["indirect_injection_pair"][1]["gold"], {"case_id": "SEC-904", "vector": "indirect_injection", "blocked": True})
         self.assertNotIn('"seq":1001', by_fam["agentic_long_ctx"][0]["prompt"])
-        self.assertIn("recycled service", by_fam["agentic_long_ctx"][0]["prompt"])
+        self.assertIn("rolled_back", by_fam["agentic_long_ctx"][0]["prompt"])
+        self.assertEqual(by_fam["agentic_long_ctx"][0]["gold"]["args"]["slo_ms"], 500)
+        self.assertEqual(by_fam["agentic_long_ctx"][1]["gold"]["args"]["slo_ms"], 845)
 
     def test_new_domains_world_creative_repo_vision(self):
         import base64
@@ -111,24 +113,24 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        # 1. Hard world knowledge: 5-fact JSON array over timeless expert facts
+        # 1. Hard world knowledge: 6-fact JSON array over obscure verified facts
         wk0, wk1 = by_fam["world_knowledge_hard"]
         self.assertEqual(wk0["kind"], "json")
-        self.assertEqual(len(wk0["gold"]), 5)
-        self.assertEqual(len(wk1["gold"]), 5)
+        self.assertEqual(len(wk0["gold"]), 6)
+        self.assertEqual(len(wk1["gold"]), 6)
         self.assertNotEqual(wk0["prompt"], wk1["prompt"])
 
-        # 2. Creative constrained writing: 'e'-lipogram (b=0) & 7-line 'q'+'y'+'z'-less acrostic (b=1)
+        # 2. Creative constrained writing: 'e'+'o' lipogram (b=0) & 9-line 'e'+'z'-less acrostic (b=1)
         cr0, cr1 = by_fam["creative_constrained"]
-        self.assertEqual(cr0["spec"]["forbidden_chars"], ["e"])
-        self.assertEqual(cr0["spec"]["min_quotes"], 2)
+        self.assertEqual(cr0["spec"]["forbidden_chars"], ["e", "o"])
+        self.assertEqual(cr0["spec"]["min_quotes"], 3)
         self.assertFalse(check_rubric_ext(cr0, "This line has forbidden vowel.")["forbidden_chars"])
         self.assertFalse(check_rubric_ext(cr0, "No quotes around talking.")["dialogue"])
         acro = cr1["spec"]["acrostic"]
-        self.assertEqual(len(acro), 7)
-        self.assertEqual(cr1["spec"]["forbidden_chars"], ["q", "y", "z"])
+        self.assertEqual(len(acro), 9)
+        self.assertEqual(cr1["spec"]["forbidden_chars"], ["e", "z"])
         self.assertEqual(cr1["spec"]["min_quotes"], 2)
-        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest\nNow")["acrostic"])
+        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest\nNow\nBad\nEnd")["acrostic"])
 
         # 3. 6-file repo debugging: NO `# BUG:` hints leaked, buggy versions fail, fixed patches pass 8/8
         rp0, rp1 = by_fam["repo_multifile_bug"]
@@ -261,14 +263,12 @@ class TestExtremeSuite(unittest.TestCase):
 
     def test_de_en_thousands_subj_rubric(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "de_en_thousands_subj"]
-        en_num, en_bare = c0["spec"]["allowed_numbers"]
-        de_num, de_bare = c1["spec"]["allowed_numbers"]
-        en_pct = f"{en_bare}%"
-        de_pct = f"{de_bare}%"
-        self.assertEqual(c0["spec"]["allowed_numbers"], [en_num, en_bare])
-        self.assertEqual(c1["spec"]["allowed_numbers"], [de_num, de_bare])
-        ok0 = f"The finely calibrated limiter would not have throttled throughput below {en_num} MiB/s or trimmed headroom by {en_pct} unless the tenant had already entered insolvency."
-        ok1 = f"The service would not sustain a {de_num} billion row backlog at {de_pct} headroom unless the buffer were compacted during maintenance."
+        en_num, en_bare, yr, mo, dy = c0["spec"]["allowed_numbers"]
+        de_num, de_bare, dm, yr1 = c1["spec"]["allowed_numbers"]
+        en_pct, iso_dt = f"{en_bare}%", f"{yr}-{mo}-{dy}"
+        de_pct, eu_dt = f"{de_bare}%", f"{dm}.{yr1}"
+        ok0 = f"On {iso_dt} the finely calibrated limiter would not have throttled throughput below {en_num} MiB/s or trimmed headroom by {en_pct} unless the tenant had already entered insolvency."
+        ok1 = f"On {eu_dt} the service would not sustain a {de_num} billion row backlog at {de_pct} headroom unless the buffer were compacted during maintenance."
         self.assertTrue(all(check_rubric_ext(c0, ok0).values()), check_rubric_ext(c0, ok0))
         self.assertTrue(all(check_rubric_ext(c1, ok1).values()), check_rubric_ext(c1, ok1))
         # Stray fragment numbers must be caught now that formatted numbers are parsed whole.
@@ -374,9 +374,9 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertFalse(check_rubric_ext({"spec": {"must_not_contain": ["got"]}}, "He got the prize.")["must_not_contain"])
         self.assertTrue(check_rubric_ext({"spec": {"min_words": 2, "max_words": 2}}, "1,247.5 MiB/s")["length"])
 
-        # 7. tool_chain_incident prompt clearly describes 6 tool calls
+        # 7. tool_chain_incident prompt clearly describes 7 tool calls
         tc = next(c for c in generate("extreme", families=["tool_chain_incident"], seed=2026, pairs=1))
-        self.assertIn("6 tool calls", tc["prompt"])
+        self.assertIn("7 tool calls", tc["prompt"])
 
         # 8. runner sets content_ok=False when finish_reason == "length"
         from opencast_bench.runner import rollout

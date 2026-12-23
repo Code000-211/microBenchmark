@@ -235,18 +235,19 @@ def render_stacked_bar_chart_png(labels, series_names, segments, *, title="LATEN
     return cv.to_data_url()
 
 
-def render_color_grid_png(grid, *, cell_px=48) -> str:
-    """Render a grid PNG: '#' wall (dark), 'S' start (green), 'G' goal (red), '.' open (white)."""
+def render_color_grid_png(grid, *, cell_px=48, title="GREEN S TO RED G") -> str:
+    """Render a grid PNG: '#' wall (dark), 'S' start (green), 'G' goal (red), 'W' slow/mud (amber), '.' open (white)."""
     rows = len(grid)
     cols = len(grid[0])
     pad = 24
     w = cols * cell_px + 2 * pad
     h = rows * cell_px + 2 * pad + 28
     cv = _Canvas(w, h, bg=(248, 247, 243))
-    cv.text(w // 2, 10, "GREEN S TO RED G", color=(40, 40, 36), scale=2, align="center")
+    cv.text(w // 2, 10, title, color=(40, 40, 36), scale=2, align="center")
     colors = {
         "#": (30, 41, 59),     # wall
-        ".": (255, 255, 255),  # free
+        ".": (255, 255, 255),  # free (cost 1)
+        "W": (245, 158, 11),   # weighted mud/slow (cost 3)
         "S": (22, 163, 74),    # start
         "G": (220, 38, 38),    # goal
     }
@@ -260,6 +261,8 @@ def render_color_grid_png(grid, *, cell_px=48) -> str:
             cv.rect(x0, y0, x0 + 2, y0 + cell_px, (203, 213, 225))
             if ch in ("S", "G"):
                 cv.text(x0 + cell_px // 2, y0 + cell_px // 2 - 7, ch, color=(255, 255, 255), scale=2, align="center")
+            elif ch == "W":
+                cv.text(x0 + cell_px // 2, y0 + cell_px // 2 - 7, "3", color=(120, 53, 15), scale=2 if cell_px >= 28 else 1, align="center")
     cv.rect(pad, oy + rows * cell_px - 2, pad + cols * cell_px, oy + rows * cell_px, (100, 116, 139))
     cv.rect(pad + cols * cell_px - 2, oy, pad + cols * cell_px, oy + rows * cell_px, (100, 116, 139))
     return cv.to_data_url()
