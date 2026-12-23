@@ -235,7 +235,7 @@ class TestLeaderboard(unittest.TestCase):
             self.assertEqual(entries[0]["_config_info"]["status"], "lossless")
             html = render_leaderboard_html(entries)
             self.assertIn("LOSSLESS", html)
-            self.assertIn("Engine Configs (YAML / TOML)", html)
+            self.assertIn("Engine Configs (YAML / TOML / ENV)", html)
             self.assertIn("lb-config", html)
             self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
             self.assertNotIn("<script>alert(1)</script>", html)
@@ -333,6 +333,116 @@ class TestLeaderboard(unittest.TestCase):
             (res_dir / "mm.json").write_text(json.dumps(sub_mm), encoding="utf-8")
             entries = load_results(res_dir)
             self.assertTrue(any("quant mismatch" in n for n in entries[0]["_config_info"]["notes"]))
+
+    def test_xenithium_env_and_auto_detect(self):
+        import hashlib
+        import json
+        import tempfile
+        from opencast_bench.leaderboard import analyze_engine_config
+
+        xen_lossy_env = (
+            "# Preset-style Xenithium .env\n"
+            "export XEN_MODEL=\"~/models/Qwen4-35B-A3B-Abliterated-W4A16-AutoRound\" # comment\n"
+            "XEN_SERVED_NAME=qwen4-35b-a3b\n"
+            "XEN_KV=int8-v4\n"
+            "XEN_WIRE=bf16\n"
+            "XEN_GDN_W4=int8\n"
+            "XEN_PREFILL_MOE=w4a8\n"
+            "XEN_PREFILL_DENSE=w8a8-row\n"
+            "XEN_QSA_PREFILL=xmx\n"
+            "XEN_DRAFTER_INT4=1\n"
+            "XEN_PREFILL_SELECT=256\n"
+            "XEN_YARN_TIERS=on\n"
+        )
+        x_info = analyze_engine_config(xen_lossy_env, filename="qwen4.env")
+        self.assertEqual(x_info["engine"], "xenithium")
+        self.assertEqual(x_info["status"], "lossy")
+        self.assertEqual(x_info["inferred_model"], "Qwen4-35B-A3B-Abliterated")
+        self.assertEqual(x_info["inferred_quantization"], "W4A16")
+        joined = " | ".join(x_info["flags"])
+        for needle in (
+            "xen_kv: int8-v4",
+            "xen_prefill_moe: w4a8",
+            "xen_prefill_dense: w8a8-row",
+            "xen_qsa_prefill: xmx",
+            "xen_prefill_select: 256",
+        ):
+            self.assertIn(needle, joined)
+        # XEN_DRAFTER_INT4 is output-identical speculative drafter, NOT lossy
+        self.assertFalse(any("drafter_int4" in f for f in x_info["flags"]))
+        self.assertTrue(any("drafter_int4" in n for n in x_info["notes"]))
+        # XEN_GDN_W4=int8 is baseline default on qwen38, noted not flagged
+        self.assertFalse(any("gdn_w4" in f for f in x_info["flags"]))
+        self.assertTrue(any("gdn_w4" in n for n in x_info["notes"]))
+        # XEN_GDN_W4=int4 and XEN_LM_HEAD=int4 and XEN_WIRE=int8 ARE flagged
+        xen_more = analyze_engine_config(
+            "XEN_GDN_W4=int4\nXEN_LM_HEAD=int4\nXEN_WIRE=int8\nXEN_DECODE_W4=a8\n"
+            "XEN_PREFILL_W4=a8\nXEN_DECODE_ATTN=int8-fast\nXEN_TRAINED_QSA_DELTA_DIR=~/bank\n"
+        )
+        self.assertEqual(xen_more["engine"], "xenithium")
+        self.assertEqual(xen_more["status"], "lossy")
+        m_joined = " | ".join(xen_more["flags"])
+        for needle in ("xen_gdn_w4: int4", "xen_lm_head: int4", "xen_wire: int8",
+                       "xen_decode_w4: a8", "xen_prefill_w4: a8",
+                       "xen_decode_attn: int8-fast", "xen_trained_qsa_delta_dir"):
+            self.assertIn(needle, m_joined)
+
+        # Lossless Xenithium .env (explicit full-precision / exact modes)
+        xen_exact_env = (
+            "XEN_MODEL=~/models/Qwen4-35B-A3B-BF16\n"
+            "XEN_SERVED_NAME=xenithium\n"
+            "XEN_KV=bf16\n"
+            "XEN_WIRE=fp32\n"
+            "XEN_PREFILL_WIRE=fp32\n"
+            "XEN_PREFILL_DENSE=w8a16\n"
+            "XEN_PREFILL_MOE=w4a16\n"
+            "XEN_DECODE_MOE=w4a16\n"
+            "XEN_DECODE_W4=exact\n"
+            "XEN_PREFILL_W4=exact\n"
+            "XEN_DECODE_ATTN=exact\n"
+            "XEN_PREFILL_ATTN=exact\n"
+            "XEN_QSA_PREFILL=simd\n"
+            "XEN_LM_HEAD=int4-rescore\n"
+            "XEN_ATTN_SELECT=0\n"
+            "XEN_PREFILL_SELECT=0\n"
+        )
+        xe_info = analyze_engine_config(xen_exact_env, filename="exact.env")
+        self.assertEqual(xe_info["engine"], "xenithium")
+        self.assertEqual(xe_info["status"], "lossless")
+        self.assertEqual(xe_info["flags"], [])
+        self.assertEqual(xe_info["inferred_model"], "Qwen4-35B-A3B")
+        self.assertEqual(xe_info["inferred_quantization"], "BF16")
+        self.assertTrue(any("xen_lm_head: int4-rescore" in n for n in xe_info["notes"]))
+
+        # File-based .env loading with omitted model & quantization -> auto-filled & [xenithium] tag in HTML
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir = root / "results"
+            cfg_dir = res_dir / "configs"
+            cfg_dir.mkdir(parents=True)
+            (cfg_dir / "qwen4.env").write_text(xen_lossy_env, encoding="utf-8")
+            rec = _sample()
+            del rec["model"]
+            del rec["quantization"]
+            rec["backend"] = "xenithium"
+            rec["config_path"] = "results/configs/qwen4.env"
+            rec["config_sha256"] = hashlib.sha256(xen_lossy_env.encode("utf-8")).hexdigest()
+            rec["lossless"] = False
+            (res_dir / "xen.json").write_text(json.dumps(rec), encoding="utf-8")
+            entries = load_results(res_dir)
+            self.assertEqual(entries[0]["model"], "Qwen4-35B-A3B-Abliterated")
+            self.assertEqual(entries[0]["quantization"], "W4A16")
+            self.assertEqual(entries[0]["_config_info"]["engine"], "xenithium")
+            self.assertEqual(entries[0]["_config_info"]["status"], "lossy")
+            html = render_leaderboard_html(entries)
+            self.assertIn("[xenithium]", html)
+            self.assertIn("Auto-detected: model=Qwen4-35B-A3B-Abliterated, quant=W4A16", html)
+            self.assertIn("Engine Configs (YAML / TOML / ENV)", html)
+
+            # Claiming lossless=true with lossy .env fails validation
+            bad = dict(rec, lossless=True)
+            with self.assertRaisesRegex(ValueError, "xenithium config has lossy flags"):
+                validate_submission(bad, base_dir=root)
 
 
 if __name__ == "__main__":

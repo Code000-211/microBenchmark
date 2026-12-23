@@ -70,6 +70,12 @@ _SABER_NOTE_KEYS = frozenset({
     "saber_qw4_bf16_du", "saber_qw4_bf16_tile", "saber_qw4_hc_du",
     "saber_pf_sdma_ar", "saber_one_proc", "target_gfx", "power_cap_w", "tier_id",
 })
+_XEN_NOTE_KEYS = frozenset({
+    "xen_drafter_int4", "xen_draft_head", "xen_kv_split", "xen_kv_v4_centre",
+    "xen_moe_cpu", "xen_yarn_tiers", "xen_prefill_gemm", "xen_prefill_a8_keep",
+    "xen_trained_qsa_pool_fp16", "xen_qsa_xmx_score", "xen_lora_adapter",
+    "xen_steering", "xen_pf_profile", "xen_dec_profile", "xen_qsa_pf_tiles",
+})
 _LOSSY_TOKEN_RE = re.compile(
     r"^(?:wht\d*|ti8|fp8|e4m3|e5m2|fp4|int8|int4|uint8|uint4|i8|i6r?|i4r?|nf4|mxfp\d*|nvfp4|iq\d|q[2-8]|awq|gptq|exl2|turbo|kivi|sparse)",
     re.IGNORECASE,
@@ -86,6 +92,8 @@ _QUANT_PATTERNS = (
     (re.compile(r"\biq4r\b", re.IGNORECASE), "IQ4R"),
     (re.compile(r"\biq8r\b", re.IGNORECASE), "IQ8R"),
     (re.compile(r"\bexl3\b", re.IGNORECASE), "EXL3"),
+    (re.compile(r"\bw4a16\b", re.IGNORECASE), "W4A16"),
+    (re.compile(r"\bw8a16\b", re.IGNORECASE), "W8A16"),
     (re.compile(r"\bw4a8\b", re.IGNORECASE), "W4A8"),
     (re.compile(r"\bw8a8\b", re.IGNORECASE), "W8A8"),
     (re.compile(r"\bnvfp4[-_ ]?mxfp4\b", re.IGNORECASE), "NVFP4→MXFP4"),
@@ -108,8 +116,8 @@ _QUANT_PATTERNS = (
 )
 
 _MODEL_SUFFIX_STRIP_RE = re.compile(
-    r"[-_](?:macaq|nari\d*|saber|iqr[-_]?v4|iq\d+r?(?:[-_]?v\d+)?|exl[23](?:[-_]?\d+(?:\.\d+)?bpw|[-_]?v\d+)?|"
-    r"nvfp4|mxfp[48]|w4a8|w8a8|dflash\d*|df\d+|dspark|fp8|fp4|bf16|fp16|fp32|i8|int[48]|"
+    r"[-_](?:macaq|nari\d*|saber|autoround|iqr[-_]?v4|iq\d+r?(?:[-_]?v\d+)?|exl[23](?:[-_]?\d+(?:\.\d+)?bpw|[-_]?v\d+)?|"
+    r"nvfp4|mxfp[48]|w4a16|w8a16|w4a8|w8a8|dflash\d*|df\d+|dspark|fp8|fp4|bf16|fp16|fp32|i8|int[48]|"
     r"q[2-8]_[0k](?:_[sml])?|awq|gptq|tp\d+)(?=$|[-_])",
     re.IGNORECASE,
 )
@@ -148,37 +156,64 @@ def _clean_model_name(raw: str | None) -> str | None:
 
 
 def detect_engine(config_text: str, filename: str | None = None) -> str:
-    """Identify whether a config belongs to 'saber', 'radiance', or 'unknown'."""
+    """Identify whether a config belongs to 'xenithium', 'saber', 'radiance', or 'unknown'."""
     low = config_text.lower()
     ext = Path(filename).suffix.lower() if filename else ""
     saber_score = 0
     radiance_score = 0
+    xen_score = 0
     if ext == ".toml":
         saber_score += 3
     elif ext in (".yaml", ".yml"):
         radiance_score += 1
+    elif ext == ".env":
+        xen_score += 3
     for tok in ("saber_", "tier_id", "[[plugins]]", "target_gfx", "saber-engine", "macaq", "[[model]]", "engine_args"):
         if tok in low:
             saber_score += 2
     for tok in ("tp-wire", "tp_wire", "kv-cache-dtype", "kv_cache_dtype", "radiance_", "plugin-options", "expert_tiered", "state-cache-dtype", ".rad"):
         if tok in low:
             radiance_score += 2
-    if saber_score > radiance_score and saber_score >= 2:
-        return "saber"
-    if radiance_score > saber_score and radiance_score >= 2:
-        return "radiance"
-    if saber_score >= 2:
-        return "saber"
-    if radiance_score >= 2:
-        return "radiance"
+    for tok in ("xen_model", "xen_served_name", "xen_kv", "xen_slots", "xen_q38_tp", "xen_prefill_", "xen_decode_", "xen_drafter", "xen_gdn_", "xenithium"):
+        if tok in low:
+            xen_score += 2
+    if re.search(r"^\s*(?:export\s+)?xen_[a-z0-9_]+\s*=", low, re.MULTILINE):
+        xen_score += 2
+    best_name, best_score = max(
+        (("xenithium", xen_score), ("saber", saber_score), ("radiance", radiance_score)),
+        key=lambda item: item[1],
+    )
+    if best_score >= 2:
+        return best_name
     return "unknown"
 
 
 def _strip_yaml_scalar(raw: str) -> str:
-    val = raw.split("#", 1)[0].strip()
+    s = raw.strip()
+    if s and s[0] in ("'", '"'):
+        q = s[0]
+        end = s.find(q, 1)
+        if end != -1:
+            return s[1:end].strip()
+    val = s.split("#", 1)[0].strip()
     if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
         return val[1:-1].strip()
     return val
+
+
+def _parse_env_kv(env_text: str):
+    """Yield ((), norm_key, val_str) from Xenithium-style KEY=value .env files (stdlib-only)."""
+    for raw_line in env_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        k_raw, v_raw = line.split("=", 1)
+        key = k_raw.strip().lower().replace("-", "_")
+        val = _strip_yaml_scalar(v_raw)
+        if key and val:
+            yield (), key, val
 
 
 def _parse_toml_kv(toml_text: str):
@@ -292,6 +327,17 @@ def _check_kv_entry(section, key, val, lossy_flags, notes, exact_hints, plugins,
     elif key == "tier_id":
         quant_hints.insert(0, val)
         model_hints.append(val)
+    elif key == "xen_model":
+        model_hints.insert(0, val)
+        quant_hints.insert(0, val)
+    elif key == "xen_served_name":
+        if val_low != "xenithium":
+            model_hints.append(val)
+            quant_hints.append(val)
+    elif key == "xen_model_env":
+        if val_low != "auto":
+            model_hints.append(val)
+            quant_hints.append(val)
     elif key in _WEIGHT_DTYPE_KEYS:
         quant_hints.insert(0, val)
 
@@ -338,6 +384,105 @@ def _check_kv_entry(section, key, val, lossy_flags, notes, exact_hints, plugins,
         is_dtype_hint = True
         if val_low in _TRUE_VALS:
             lossy_flags.append(f"{label}: {val}")
+    elif key == "xen_kv":
+        is_dtype_hint = True
+        if val_low in ("int8", "int8-v4"):
+            lossy_flags.append(f"{label}: {val}")
+    elif key == "xen_wire":
+        is_dtype_hint = True
+        if val_low == "int8":
+            lossy_flags.append(f"{label}: int8")
+        elif val_low == "fp32":
+            exact_hints.add("ar_exact")
+        elif val_low == "bf16":
+            notes.append(f"{label}: bf16 (exact sums require fp32)")
+    elif key == "xen_prefill_wire":
+        is_dtype_hint = True
+        if val_low == "fp32":
+            exact_hints.add("ar_exact")
+        elif val_low in ("bf16", "auto"):
+            notes.append(f"{label}: {val}")
+    elif key == "xen_gdn_w4":
+        is_dtype_hint = True
+        if val_low in ("int4", "int4-qkvz"):
+            lossy_flags.append(f"{label}: {val}")
+        elif val_low == "int8":
+            notes.append(f"{label}: int8 (qwen38 default baseline)")
+    elif key == "xen_decode_w4":
+        is_dtype_hint = True
+        if val_low == "a8":
+            lossy_flags.append(f"{label}: a8")
+        elif val_low == "exact":
+            exact_hints.add("ar_exact")
+    elif key == "xen_prefill_w4":
+        is_dtype_hint = True
+        if val_low == "a8":
+            lossy_flags.append(f"{label}: a8")
+        elif val_low == "exact":
+            exact_hints.add("ar_exact")
+        elif val_low == "dequant":
+            notes.append(f"{label}: dequant (bf16 activations)")
+    elif key == "xen_prefill_moe":
+        is_dtype_hint = True
+        if val_low in ("w4a8", "w4a16-fast"):
+            lossy_flags.append(f"{label}: {val}")
+        elif val_low == "auto":
+            notes.append(f"{label}: auto (w4a8 on 4 cards / Qwen4 1 card, else w4a16)")
+    elif key == "xen_decode_moe":
+        is_dtype_hint = True
+        if val_low == "w4a8":
+            lossy_flags.append(f"{label}: w4a8")
+        elif val_low == "auto":
+            notes.append(f"{label}: auto (w4a8 if calibrated)")
+    elif key == "xen_prefill_dense":
+        is_dtype_hint = True
+        if val_low in ("w8a8", "w8a8-row"):
+            lossy_flags.append(f"{label}: {val}")
+    elif key == "xen_lm_head":
+        is_dtype_hint = True
+        if val_low == "int4":
+            lossy_flags.append(f"{label}: int4")
+        elif val_low in ("int4-rescore", "int8", "auto"):
+            notes.append(f"{label}: {val}")
+    elif key in ("xen_decode_attn", "xen_prefill_attn"):
+        is_dtype_hint = True
+        if val_low in ("int8", "int8-fast"):
+            lossy_flags.append(f"{label}: {val}")
+        elif val_low == "exact":
+            exact_hints.add("ar_exact")
+        elif val_low in ("fast", "auto", "onednn"):
+            notes.append(f"{label}: {val}")
+    elif key == "xen_qsa_prefill":
+        is_dtype_hint = True
+        if val_low == "xmx":
+            lossy_flags.append(f"{label}: xmx (integer XMX over stored KV codes)")
+        elif val_low == "auto":
+            notes.append(f"{label}: auto (uses xmx where supported, else simd)")
+    elif key in ("xen_attn_select", "xen_prefill_select"):
+        try:
+            if int(val_low) > 0:
+                is_dtype_hint = True
+                lossy_flags.append(f"{label}: {val} (sparse page selection)")
+            else:
+                is_dtype_hint = True
+        except ValueError:
+            pass
+    elif key == "xen_trained_qsa_delta_dir":
+        is_dtype_hint = True
+        lossy_flags.append(f"{label}: enabled (trained sparse page selection)")
+    elif key == "xen_trained_qsa_prefill_xmx":
+        if val_low in _TRUE_VALS:
+            is_dtype_hint = True
+            lossy_flags.append(f"{label}: {val} (selective prompt reading)")
+    elif key == "xen_tp_split":
+        if val_low != "even":
+            notes.append(f"{label}: {val} (summation order changes)")
+    elif key == "xen_prefill_short":
+        try:
+            if int(val_low) > 0:
+                notes.append(f"{label}: {val} (short calls use decode kernels)")
+        except ValueError:
+            pass
     elif key in _HC_QUANT_KEYS or (in_hc and key in ("quant", "quantization", "dtype", "mode")):
         if val_low in _TRUE_VALS or (val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low)):
             lossy_flags.append(f"{label}: {val}")
@@ -365,7 +510,7 @@ def _check_kv_entry(section, key, val, lossy_flags, notes, exact_hints, plugins,
             pass
     elif in_plugin and _LOSSY_TOKEN_RE.search(val_low) and val_low not in _FULL_PREC_VALS:
         lossy_flags.append(f"{label}: {val}")
-    elif key in _NOTE_KEYS or key in _SABER_NOTE_KEYS:
+    elif key in _NOTE_KEYS or key in _SABER_NOTE_KEYS or key in _XEN_NOTE_KEYS:
         if val_low not in ("none", "null", "false", "0", "off", ""):
             notes.append(f"{label}: {val}")
         elif key in ("hc_write_read", "radiance_hc_write_read"):
@@ -374,13 +519,22 @@ def _check_kv_entry(section, key, val, lossy_flags, notes, exact_hints, plugins,
 
 
 def analyze_engine_config(config_text: str, filename: str | None = None) -> dict:
-    """Stdlib-only lossless check + model/quant auto-detection for Radiance (YAML) & Saber (TOML/YAML)."""
+    """Stdlib-only lossless check + model/quant auto-detection for Radiance (YAML), Saber (TOML/YAML) & Xenithium (.env)."""
     digest = hashlib.sha256(config_text.encode("utf-8")).hexdigest()
     engine = detect_engine(config_text, filename)
-    is_toml = (filename and Path(filename).suffix.lower() == ".toml") or (
-        engine == "saber" and "=" in config_text and ("[[" in config_text or "[model]" in config_text.lower())
+    ext = Path(filename).suffix.lower() if filename else ""
+    is_env = ext == ".env" or engine == "xenithium"
+    is_toml = not is_env and (
+        ext == ".toml" or (
+            engine == "saber" and "=" in config_text and ("[[" in config_text or "[model]" in config_text.lower())
+        )
     )
-    entries = list(_parse_toml_kv(config_text)) if is_toml else list(_iter_yaml_kv(config_text))
+    if is_env:
+        entries = list(_parse_env_kv(config_text))
+    elif is_toml:
+        entries = list(_parse_toml_kv(config_text))
+    else:
+        entries = list(_iter_yaml_kv(config_text))
     # Also scan YAML-style env/inline keys if mixed.
     lossy_flags = []
     notes = []
@@ -425,7 +579,7 @@ def analyze_radiance_config(yaml_text: str) -> dict:
 
 
 def _resolve_radiance_config(obj, origin, base_dir):
-    """Validate optional inline/file engine config (Radiance YAML or Saber TOML) and return (text, info)."""
+    """Validate optional inline/file engine config (Radiance YAML, Saber TOML, or Xenithium .env) and return (text, info)."""
     inline_key = "config" if "config" in obj and obj["config"] is not None else (
         "radiance_config" if "radiance_config" in obj and obj["radiance_config"] is not None else None
     )
@@ -454,8 +608,8 @@ def _resolve_radiance_config(obj, origin, base_dir):
         p_rel = Path(rel)
         if p_rel.is_absolute() or ".." in p_rel.parts or not p_rel.parts or p_rel.parts[0] != "results":
             raise ValueError(f"{origin}: '{path_key}' must stay inside results/ (got {rel!r})")
-        if p_rel.suffix.lower() not in (".yaml", ".yml", ".toml"):
-            raise ValueError(f"{origin}: '{path_key}' must end with .yaml, .yml, or .toml")
+        if p_rel.suffix.lower() not in (".yaml", ".yml", ".toml", ".env"):
+            raise ValueError(f"{origin}: '{path_key}' must end with .yaml, .yml, .toml, or .env")
         root = Path(base_dir).resolve() if base_dir is not None else Path.cwd().resolve()
         full = (root / p_rel).resolve()
         results_root = (root / "results").resolve()
@@ -987,7 +1141,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         body.append('<tr><td colspan="13" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
     body.append("</tbody></table></div></details>")
     if cfg_blocks:
-        body.append(f'<details><summary>Engine Configs (YAML / TOML) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
+        body.append(f'<details><summary>Engine Configs (YAML / TOML / ENV) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
 
     safe_json_entries = [{k: v for k, v in e.items() if k != "_config_yaml"} for e in ranked]
     raw = json.dumps(safe_json_entries, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")

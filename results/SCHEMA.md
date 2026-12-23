@@ -31,12 +31,12 @@ Each file in `results/*.json` describes one benchmark run. All fields below are 
 }
 ```
 
-### Optional engine config (Radiance YAML or Saber TOML — lossless check + auto model/quant)
+### Optional engine config (Radiance YAML, Saber TOML, or Xenithium `.env` — lossless check + auto model/quant)
 
 Attach the exact serving/build config using **either** field (not both; `config*` and legacy `radiance_config*` are both accepted):
 
-- `config_path` / `radiance_config_path`: relative path to a committed `.yaml`, `.yml`, or `.toml` file inside `results/configs/` (no `..` traversal, max 64 KiB).
-- `config` / `radiance_config`: inline YAML or TOML string (max 64 KiB).
+- `config_path` / `radiance_config_path`: relative path to a committed `.yaml`, `.yml`, `.toml`, or `.env` file inside `results/configs/` (no `..` traversal, max 64 KiB).
+- `config` / `radiance_config`: inline YAML, TOML, or `.env` string (max 64 KiB).
 
 Optional companion fields:
 
@@ -44,7 +44,7 @@ Optional companion fields:
 - `lossless`: optional boolean claim (`true` / `false`).
 - `model` / `quantization`: may be omitted or set to `"auto"` when an attached config allows auto-detection.
 
-CI inspects the config with a stdlib-only checker (`analyze_engine_config`) supporting both **Radiance YAML** and **Saber (`saber-engine`) TOML/YAML**, automatically inferring `engine`, `model`, and `quantization`, and flagging common lossy settings:
+CI inspects the config with a stdlib-only checker (`analyze_engine_config`) supporting **Radiance YAML**, **Saber (`saber-engine`) TOML/YAML**, and **Xenithium `.env`**, automatically inferring `engine`, `model`, and `quantization`, and flagging common lossy settings:
 
 - **Radiance (YAML):**
   - All-reduce / TP wire: `tp-wire: wht6` / `ti8` / `i8` / `fp8` (and nested `all-reduce.wire`)
@@ -55,10 +55,15 @@ CI inspects the config with a stdlib-only checker (`analyze_engine_config`) supp
   - P2P / all-reduce: `SABER_P2P_MODE=band` (permits WHT6), `saber_ar_wht` plugin without `--ar-exact` / `--fn-ar-exact` / `SABER_P2P_MODE=exact|sdma`
   - Attention / LM head / GDN / HC: `SABER_ATTN_FP8=1`, `SABER_NVFP4_LMHEAD=1`, `--fn-hc-backend` non-BF16/FP32, `--kv-dtype` (`i8`/`fp8`/`i6r`/`i4r`), `--gdn-fp16` / `gdn_state: fp16`
   - (`SABER_QW4_BF16_DU` and `SABER_QW4_HC_DU` are byte-identical BF16 fusions and logged as notes, not lossy flags.)
+- **Xenithium (`.env`):**
+  - KV / wire / GDN / LM head: `XEN_KV=int8|int8-v4`, `XEN_WIRE=int8`, `XEN_GDN_W4=int4|int4-qkvz`, `XEN_LM_HEAD=int4` (`int4-rescore` and `XEN_GDN_W4=int8` are logged as notes)
+  - Quantized compute paths: `XEN_DECODE_W4=a8`, `XEN_PREFILL_W4=a8`, `XEN_PREFILL_MOE=w4a8|w4a16-fast`, `XEN_DECODE_MOE=w4a8`, `XEN_PREFILL_DENSE=w8a8|w8a8-row`, `XEN_DECODE_ATTN=int8|int8-fast`, `XEN_PREFILL_ATTN=int8|int8-fast`, `XEN_QSA_PREFILL=xmx`
+  - Sparse page selection: `XEN_ATTN_SELECT>0`, `XEN_PREFILL_SELECT>0`, `XEN_TRAINED_QSA_DELTA_DIR`, `XEN_TRAINED_QSA_PREFILL_XMX=1`
+  - (`XEN_DRAFTER_INT4` and `XEN_DRAFT_HEAD` are output-identical speculative-drafter settings and logged as notes, not lossy flags.)
 
 - If `lossless: true` is claimed in JSON while the config contains lossy flags, validation **fails**.
 - If JSON `quantization` differs from the auto-detected config quantization, a transparent `quant mismatch` note is shown in the leaderboard.
-- The leaderboard displays an **Engine** tag (`[radiance]` / `[saber]`), a **Config** badge (`LOSSLESS`, `LOSSY`, `CFG`, or `no cfg`), auto-detected `model` + `quant`, a Config filter, and an expandable YAML/TOML viewer with SHA-256 hash.
+- The leaderboard displays an **Engine** tag (`[radiance]` / `[saber]` / `[xenithium]`), a **Config** badge (`LOSSLESS`, `LOSSY`, `CFG`, or `no cfg`), auto-detected `model` + `quant`, a Config filter, and an expandable YAML/TOML/ENV viewer with SHA-256 hash.
 
 ### Formula checked by CI
 
