@@ -141,9 +141,43 @@ class TestLeaderboard(unittest.TestCase):
         import tempfile
         from opencast_bench.leaderboard import analyze_radiance_config
 
-        lossless_yaml = "model: demo\ndtype: bf16\nkv_cache_dtype: bf16\nlossless: true\n"
+        lossless_yaml = "model: demo\ndtype: bf16\nkv-cache-dtype: bf16\nstate-cache-dtype: f32\ntp-wire: exact\n"
         lossy_yaml = "model: demo\nkv_cache_dtype: fp8_e4m3\nfp8_gemm: true\n"
         unknown_yaml = "model: demo\nmax_batch_size: 16\n"
+        radiance_real_lossy = (
+            "models:\n"
+            "  qwen4:\n"
+            "    tp: 2\n"
+            "    tp-wire: wht6\n"
+            "    kv-cache-dtype: i6r\n"
+            "    state-cache-dtype: f16\n"
+            "    checkpoint-dtype: bf16\n"
+            "    hyper-connection:\n"
+            "      quant: e4m3\n"
+            "    all-reduce:\n"
+            "      wire: wht6\n"
+            "    handoff-mixed-quant: true\n"
+            "env:\n"
+            "  RADIANCE_HC_QUANT_E4M3: 1\n"
+            "  RADIANCE_HC_WRITE_READ: 0\n"
+            "plugin-options:\n"
+            "  exl3i: { int8-verify: \"on\" }\n"
+        )
+        r_info = analyze_radiance_config(radiance_real_lossy)
+        self.assertEqual(r_info["status"], "lossy")
+        joined = " | ".join(r_info["flags"])
+        for needle in ("tp_wire: wht6", "kv_cache_dtype: i6r", "state_cache_dtype: f16",
+                       "hyper_connection.quant: e4m3", "all_reduce.wire: wht6",
+                       "handoff_mixed_quant: true", "radiance_hc_quant_e4m3: 1",
+                       "exl3i.int8_verify: on"):
+            self.assertIn(needle, joined)
+        self.assertTrue(any("checkpoint_dtype: bf16" in n for n in r_info["notes"]))
+        self.assertTrue(any("radiance_hc_write_read: 0" in n for n in r_info["notes"]))
+        # Also verify i8 / i4r KV cache tokens are caught
+        self.assertEqual(analyze_radiance_config("kv-cache-dtype: i8\n")["status"], "lossy")
+        self.assertEqual(analyze_radiance_config("kv-cache-dtype: i4r\n")["status"], "lossy")
+        # Lossless tp-wire: exact + bf16 kv + f32 state passes
+        self.assertEqual(analyze_radiance_config(lossless_yaml)["status"], "lossless")
 
         self.assertEqual(analyze_radiance_config(lossless_yaml)["status"], "lossless")
         la = analyze_radiance_config(lossy_yaml)

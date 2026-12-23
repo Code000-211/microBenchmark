@@ -43,7 +43,12 @@ Optional companion fields:
 - `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact YAML text (verified in CI).
 - `lossless`: optional boolean claim (`true` / `false`).
 
-CI inspects the YAML with a stdlib-only checker (`analyze_radiance_config`) and flags common lossy settings (such as quantized KV cache `fp8`/`int8`/`q4`/`q8`, quantized weights, `fp8_gemm`/`fp8_kv`, sparsity/pruning, or `lossless: false`).
+CI inspects the YAML with a stdlib-only checker (`analyze_radiance_config`) supporting nested sections, kebab-case/snake_case keys, and inline flow maps. It flags common lossy Radiance settings including:
+
+- **All-reduce / TP wire:** `tp-wire: wht6` / `ti8` / `i8` / `fp8` (and nested `all-reduce.wire: wht6`)
+- **Hyper-connection quantization:** `RADIANCE_HC_QUANT_E4M3: 1`, `hc-quant` / `hc-dtype`, nested `hyper-connection: { quant: e4m3 }` (`RADIANCE_HC_WRITE_READ` is recorded as a note)
+- **KV & recurrent state caches:** `kv-cache-dtype: i8` / `i6r` / `i4r` / `fp8`, `state-cache-dtype: f16` / `bf16` (anything other than `f32`/`auto`)
+- **Plugin options & fused quant:** `plugin-options.exl3i.int8-verify: "on"`, `handoff-mixed-quant: true`, `fp8_gemm`/`fp8_kv`, sparsity/pruning, or `lossless: false`
 
 - If `lossless: true` is claimed in JSON while the YAML contains lossy flags, validation **fails**.
 - The leaderboard displays a **Config** badge (`LOSSLESS`, `LOSSY`, `YAML`, or `no cfg`), a Config filter, and an expandable YAML viewer with SHA-256 hash.

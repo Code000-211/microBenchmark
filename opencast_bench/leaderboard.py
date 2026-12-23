@@ -24,18 +24,42 @@ _KV_LOSSY_KEYS = frozenset({
     "kv_cache_dtype", "kv_dtype", "kv_quant", "cache_type_k", "cache_type_v",
     "kv_cache_quant", "k_cache_dtype", "v_cache_dtype",
 })
+_STATE_DTYPE_KEYS = frozenset({"state_cache_dtype"})
+_CHECKPOINT_DTYPE_KEYS = frozenset({"checkpoint_dtype"})
 _WEIGHT_DTYPE_KEYS = frozenset({
     "quantization", "quant", "weight_dtype", "weights_dtype", "model_dtype",
 })
-_FULL_PREC_VALS = frozenset({"auto", "bf16", "bfloat16", "fp16", "f16", "float16", "fp32", "f32", "float32", "none", "off", "false", "0"})
+_WIRE_KEYS = frozenset({"tp_wire", "wire", "all_reduce_wire", "ar_wire", "hc_wire"})
+_HC_QUANT_KEYS = frozenset({
+    "hc_quant", "hc_quant_e4m3", "radiance_hc_quant_e4m3", "hc_dtype", "hc_read_dtype",
+    "hyper_connection_quant", "hyper_connections_quant", "hyper_connection_dtype",
+    "hyper_connections_dtype", "mhc_quant", "mhc_dtype",
+})
+_FULL_PREC_VALS = frozenset({
+    "auto", "bf16", "bfloat16", "fp16", "f16", "float16",
+    "fp32", "f32", "float32", "exact", "none", "off", "false", "0",
+})
+_F32_ONLY_VALS = frozenset({"auto", "fp32", "f32", "float32"})
+_TRUE_VALS = frozenset({"true", "yes", "1", "on", "enabled"})
+_FALSE_VALS = frozenset({"false", "no", "0", "off", "disabled"})
 _LOSSY_BOOL_TRUE_KEYS = frozenset({
     "attention_quant", "flash_attn_fp8", "fp8_kv", "fp8_gemm", "fp8_attention",
-    "lossy", "approximate", "allow_lossy", "non_lossless_spec", "early_exit", "layer_skip",
+    "lossy", "approximate", "allow_lossy", "non_lossless_spec", "early_exit",
+    "layer_skip", "handoff_mixed_quant",
 })
 _LOSSLESS_BOOL_KEYS = frozenset({"lossless", "exact", "deterministic_kv"})
-_DTYPE_HINT_KEYS = frozenset({"dtype", "compute_dtype", "activation_dtype"}) | _KV_LOSSY_KEYS | _WEIGHT_DTYPE_KEYS | _LOSSLESS_BOOL_KEYS
+_DTYPE_HINT_KEYS = (
+    frozenset({"dtype", "compute_dtype", "activation_dtype"})
+    | _KV_LOSSY_KEYS | _STATE_DTYPE_KEYS | _CHECKPOINT_DTYPE_KEYS
+    | _WEIGHT_DTYPE_KEYS | _WIRE_KEYS | _HC_QUANT_KEYS | _LOSSLESS_BOOL_KEYS
+)
+_NOTE_KEYS = frozenset({
+    "control_vector", "control_vector_file", "ocast", "steering_vector", "lora",
+    "weight_sidecar", "rope_scaling", "hc_write_read", "radiance_hc_write_read",
+    "tp_wire_min_kb", "draft_depth_lawless",
+})
 _LOSSY_TOKEN_RE = re.compile(
-    r"^(?:fp8|e4m3|e5m2|fp4|int8|int4|uint8|uint4|nf4|mxfp\d*|iq\d|q[2-8]|awq|gptq|exl2|turbo|kivi|sparse)",
+    r"^(?:wht\d*|ti8|fp8|e4m3|e5m2|fp4|int8|int4|uint8|uint4|i8|i6r?|i4r?|nf4|mxfp\d*|iq\d|q[2-8]|awq|gptq|exl2|turbo|kivi|sparse)",
     re.IGNORECASE,
 )
 
@@ -47,47 +71,126 @@ def _strip_yaml_scalar(raw: str) -> str:
     return val
 
 
+def _iter_yaml_kv(yaml_text: str):
+    """Yield (section_path_tuple, norm_key, val_str) from simple Radiance YAML (stdlib-only).
+
+    Handles nested indentation blocks and single-line inline flow maps like
+    `exl3i: { int8-verify: "on" }`.
+    """
+    stack = []  # list of (indent, norm_key)
+    for raw_line in yaml_text.splitlines():
+        no_comment = raw_line.split("#", 1)[0]
+        stripped = no_comment.strip()
+        if not stripped or stripped.startswith("-") or ":" not in stripped:
+            continue
+        indent = len(no_comment) - len(no_comment.lstrip(" \t"))
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        key_raw, val_raw = stripped.split(":", 1)
+        key = key_raw.strip().lower().replace("-", "_")
+        if not key:
+            continue
+        val_clean = val_raw.strip()
+        section = tuple(k for _, k in stack)
+        if not val_clean:
+            stack.append((indent, key))
+            continue
+        # Inline flow map, e.g. exl3i: { int8-verify: "on", foo: bar }
+        if val_clean.startswith("{") and val_clean.endswith("}"):
+            inner = val_clean[1:-1].strip()
+            if inner:
+                sub_sec = section + (key,)
+                for pair in inner.split(","):
+                    if ":" not in pair:
+                        continue
+                    sk_raw, sv_raw = pair.split(":", 1)
+                    sk = sk_raw.strip().lower().replace("-", "_")
+                    sv = _strip_yaml_scalar(sv_raw)
+                    if sk and sv:
+                        yield sub_sec, sk, sv
+            continue
+        val = _strip_yaml_scalar(val_raw)
+        if val:
+            yield section, key, val
+
+
+def _check_kv_entry(section, key, val, lossy_flags, notes):
+    """Classify one normalized YAML (section, key, val) entry for lossless verification."""
+    val_low = val.lower()
+    in_hc = any(s in ("hyper_connection", "hyper_connections", "hc", "mhc") for s in section)
+    in_ar = any(s in ("all_reduce", "allreduce", "tp_all_reduce") for s in section)
+    in_plugin = "plugin_options" in section
+    is_dtype_hint = key in _DTYPE_HINT_KEYS or (in_hc and key in ("quant", "dtype", "wire", "mode")) or (in_ar and key in ("wire", "mode", "dtype", "quant"))
+    label = ".".join((*section[-1:], key)) if (in_hc or in_ar or in_plugin) else key
+
+    if key in _KV_LOSSY_KEYS:
+        if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
+            lossy_flags.append(f"{label}: {val}")
+        elif val_low not in _FULL_PREC_VALS:
+            notes.append(f"{label}: {val}")
+    elif key in _STATE_DTYPE_KEYS:
+        if val_low not in _F32_ONLY_VALS:
+            lossy_flags.append(f"{label}: {val}")
+    elif key in _CHECKPOINT_DTYPE_KEYS:
+        if val_low not in _F32_ONLY_VALS:
+            if _LOSSY_TOKEN_RE.search(val_low):
+                lossy_flags.append(f"{label}: {val}")
+            else:
+                notes.append(f"{label}: {val} (snapshots only)")
+    elif key in _WIRE_KEYS or (in_ar and key in ("wire", "mode", "dtype", "quant")) or (in_hc and key == "wire"):
+        if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
+            lossy_flags.append(f"{label}: {val}")
+        elif val_low not in _FULL_PREC_VALS:
+            notes.append(f"{label}: {val}")
+    elif key in _HC_QUANT_KEYS or (in_hc and key in ("quant", "quantization", "dtype", "mode")):
+        if val_low in _TRUE_VALS or (val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low)):
+            lossy_flags.append(f"{label}: {val}")
+        elif val_low not in _FULL_PREC_VALS and val_low not in _FALSE_VALS:
+            notes.append(f"{label}: {val}")
+    elif key == "int8_verify":
+        if val_low in _TRUE_VALS:
+            lossy_flags.append(f"{label}: {val}")
+        elif val_low == "auto":
+            notes.append(f"{label}: auto (may quantize verify pass)")
+    elif key in _WEIGHT_DTYPE_KEYS:
+        if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
+            lossy_flags.append(f"{label}: {val}")
+    elif key in _LOSSY_BOOL_TRUE_KEYS:
+        if val_low in _TRUE_VALS:
+            lossy_flags.append(f"{label}: {val}")
+    elif key in _LOSSLESS_BOOL_KEYS:
+        if val_low in _FALSE_VALS:
+            lossy_flags.append(f"{label}: {val}")
+    elif key in ("sparsity", "pruning", "prune_ratio"):
+        try:
+            if float(val_low) > 0:
+                lossy_flags.append(f"{label}: {val}")
+        except ValueError:
+            pass
+    elif in_plugin and _LOSSY_TOKEN_RE.search(val_low) and val_low not in _FULL_PREC_VALS:
+        lossy_flags.append(f"{label}: {val}")
+    elif key in _NOTE_KEYS:
+        if val_low not in ("none", "null", "false", "0", "off", ""):
+            notes.append(f"{label}: {val}")
+        elif key in ("hc_write_read", "radiance_hc_write_read"):
+            notes.append(f"{label}: {val}")
+    return is_dtype_hint
+
+
 def analyze_radiance_config(yaml_text: str) -> dict:
-    """Stdlib-only heuristic lossless check for an attached Radiance / inference YAML config."""
+    """Stdlib-only heuristic lossless check for an attached Radiance / inference YAML config.
+
+    Detects quantized KV/state caches (i8, i6r, i4r, fp8, f16 state), lossy all-reduce
+    wires (tp-wire: wht6, ti8), hyper-connection quantization (RADIANCE_HC_QUANT_E4M3,
+    hyper-connection.quant/dtype), plugin int8-verify options, sparsity, and mixed quant.
+    """
     digest = hashlib.sha256(yaml_text.encode("utf-8")).hexdigest()
     lossy_flags = []
     notes = []
     saw_precision_hint = False
-    for raw_line in yaml_text.splitlines():
-        line = raw_line.split("#", 1)[0].strip()
-        if not line or line.startswith("-") or ":" not in line:
-            continue
-        key_raw, val_raw = line.split(":", 1)
-        key = key_raw.strip().lower().replace("-", "_")
-        val = _strip_yaml_scalar(val_raw)
-        val_low = val.lower()
-        if not key or not val:
-            continue
-        if key in _DTYPE_HINT_KEYS:
+    for section, key, val in _iter_yaml_kv(yaml_text):
+        if _check_kv_entry(section, key, val, lossy_flags, notes):
             saw_precision_hint = True
-        if key in _KV_LOSSY_KEYS:
-            if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
-                lossy_flags.append(f"{key}: {val}")
-            elif val_low not in _FULL_PREC_VALS:
-                notes.append(f"{key}: {val}")
-        elif key in _WEIGHT_DTYPE_KEYS:
-            if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
-                lossy_flags.append(f"{key}: {val}")
-        elif key in _LOSSY_BOOL_TRUE_KEYS:
-            if val_low in ("true", "yes", "1", "on", "enabled"):
-                lossy_flags.append(f"{key}: {val}")
-        elif key in _LOSSLESS_BOOL_KEYS:
-            if val_low in ("false", "no", "0", "off", "disabled"):
-                lossy_flags.append(f"{key}: {val}")
-        elif key in ("sparsity", "pruning", "prune_ratio"):
-            try:
-                if float(val_low) > 0:
-                    lossy_flags.append(f"{key}: {val}")
-            except ValueError:
-                pass
-        elif key in ("control_vector", "ocast", "steering_vector", "lora"):
-            if val_low not in ("none", "null", "false", "0", "off", ""):
-                notes.append(f"{key}: {val}")
     status = "lossy" if lossy_flags else ("lossless" if saw_precision_hint else "unknown")
     return {
         "has_config": True,
