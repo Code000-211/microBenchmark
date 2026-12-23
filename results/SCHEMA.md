@@ -31,27 +31,34 @@ Each file in `results/*.json` describes one benchmark run. All fields below are 
 }
 ```
 
-### Optional Radiance YAML config (lossless verification)
+### Optional engine config (Radiance YAML or Saber TOML — lossless check + auto model/quant)
 
-Attach the exact serving/build YAML config using **either** field (not both):
+Attach the exact serving/build config using **either** field (not both; `config*` and legacy `radiance_config*` are both accepted):
 
-- `radiance_config_path`: relative path to a committed `.yaml` / `.yml` file inside `results/configs/` (must stay under `results/`, no `..` traversal, max 64 KiB).
-- `radiance_config`: inline YAML string (max 64 KiB).
+- `config_path` / `radiance_config_path`: relative path to a committed `.yaml`, `.yml`, or `.toml` file inside `results/configs/` (no `..` traversal, max 64 KiB).
+- `config` / `radiance_config`: inline YAML or TOML string (max 64 KiB).
 
 Optional companion fields:
 
-- `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact YAML text (verified in CI).
+- `config_sha256` / `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact config text (verified in CI).
 - `lossless`: optional boolean claim (`true` / `false`).
+- `model` / `quantization`: may be omitted or set to `"auto"` when an attached config allows auto-detection.
 
-CI inspects the YAML with a stdlib-only checker (`analyze_radiance_config`) supporting nested sections, kebab-case/snake_case keys, and inline flow maps. It flags common lossy Radiance settings including:
+CI inspects the config with a stdlib-only checker (`analyze_engine_config`) supporting both **Radiance YAML** and **Saber (`saber-engine`) TOML/YAML**, automatically inferring `engine`, `model`, and `quantization`, and flagging common lossy settings:
 
-- **All-reduce / TP wire:** `tp-wire: wht6` / `ti8` / `i8` / `fp8` (and nested `all-reduce.wire: wht6`)
-- **Hyper-connection quantization:** `RADIANCE_HC_QUANT_E4M3: 1`, `hc-quant` / `hc-dtype`, nested `hyper-connection: { quant: e4m3 }` (`RADIANCE_HC_WRITE_READ` is recorded as a note)
-- **KV & recurrent state caches:** `kv-cache-dtype: i8` / `i6r` / `i4r` / `fp8`, `state-cache-dtype: f16` / `bf16` (anything other than `f32`/`auto`)
-- **Plugin options & fused quant:** `plugin-options.exl3i.int8-verify: "on"`, `handoff-mixed-quant: true`, `fp8_gemm`/`fp8_kv`, sparsity/pruning, or `lossless: false`
+- **Radiance (YAML):**
+  - All-reduce / TP wire: `tp-wire: wht6` / `ti8` / `i8` / `fp8` (and nested `all-reduce.wire`)
+  - Hyper-connection quantization: `RADIANCE_HC_QUANT_E4M3: 1`, `hc-quant` / `hc-dtype`, nested `hyper-connection: { quant: e4m3 }` (`RADIANCE_HC_WRITE_READ` is recorded as a note)
+  - KV & recurrent state caches: `kv-cache-dtype: i8` / `i6r` / `i4r` / `fp8`, `state-cache-dtype: f16` / `bf16` (anything other than `f32`/`auto`)
+  - Plugin options & mixed quant: `plugin-options.exl3i.int8-verify: "on"`, `handoff-mixed-quant: true`, `fp8_gemm`/`fp8_kv`, sparsity/pruning, or `lossless: false`
+- **Saber (`saber-engine` TOML / YAML):**
+  - P2P / all-reduce: `SABER_P2P_MODE=band` (permits WHT6), `saber_ar_wht` plugin without `--ar-exact` / `--fn-ar-exact` / `SABER_P2P_MODE=exact|sdma`
+  - Attention / LM head / GDN / HC: `SABER_ATTN_FP8=1`, `SABER_NVFP4_LMHEAD=1`, `--fn-hc-backend` non-BF16/FP32, `--kv-dtype` (`i8`/`fp8`/`i6r`/`i4r`), `--gdn-fp16` / `gdn_state: fp16`
+  - (`SABER_QW4_BF16_DU` and `SABER_QW4_HC_DU` are byte-identical BF16 fusions and logged as notes, not lossy flags.)
 
-- If `lossless: true` is claimed in JSON while the YAML contains lossy flags, validation **fails**.
-- The leaderboard displays a **Config** badge (`LOSSLESS`, `LOSSY`, `YAML`, or `no cfg`), a Config filter, and an expandable YAML viewer with SHA-256 hash.
+- If `lossless: true` is claimed in JSON while the config contains lossy flags, validation **fails**.
+- If JSON `quantization` differs from the auto-detected config quantization, a transparent `quant mismatch` note is shown in the leaderboard.
+- The leaderboard displays an **Engine** tag (`[radiance]` / `[saber]`), a **Config** badge (`LOSSLESS`, `LOSSY`, `CFG`, or `no cfg`), auto-detected `model` + `quant`, a Config filter, and an expandable YAML/TOML viewer with SHA-256 hash.
 
 ### Formula checked by CI
 

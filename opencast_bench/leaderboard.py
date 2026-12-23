@@ -11,7 +11,7 @@ from .html_report import _CSS, _THEME_JS, _num, _pct, _svg_grouped_bars
 from .metrics import pareto_relation, token_efficiency
 
 REQUIRED_FIELDS = (
-    "schema_version", "model", "quantization", "suite", "max_tokens",
+    "schema_version", "suite", "max_tokens",
     "label", "backend", "hardware", "date", "overall",
 )
 
@@ -58,10 +58,120 @@ _NOTE_KEYS = frozenset({
     "weight_sidecar", "rope_scaling", "hc_write_read", "radiance_hc_write_read",
     "tp_wire_min_kb", "draft_depth_lawless",
 })
+_SABER_LOSSY_BOOL_KEYS = frozenset({
+    "saber_attn_fp8", "saber_nvfp4_lmhead", "gdn_fp16",
+})
+_SABER_EXACT_KEYS = frozenset({
+    "ar_exact", "fn_ar_exact",
+})
+_SABER_P2P_KEYS = frozenset({"saber_p2p_mode", "p2p_mode"})
+_SABER_HC_BACKEND_KEYS = frozenset({"fn_hc_backend", "hc_backend"})
+_SABER_NOTE_KEYS = frozenset({
+    "saber_qw4_bf16_du", "saber_qw4_bf16_tile", "saber_qw4_hc_du",
+    "saber_pf_sdma_ar", "saber_one_proc", "target_gfx", "power_cap_w", "tier_id",
+})
 _LOSSY_TOKEN_RE = re.compile(
-    r"^(?:wht\d*|ti8|fp8|e4m3|e5m2|fp4|int8|int4|uint8|uint4|i8|i6r?|i4r?|nf4|mxfp\d*|iq\d|q[2-8]|awq|gptq|exl2|turbo|kivi|sparse)",
+    r"^(?:wht\d*|ti8|fp8|e4m3|e5m2|fp4|int8|int4|uint8|uint4|i8|i6r?|i4r?|nf4|mxfp\d*|nvfp4|iq\d|q[2-8]|awq|gptq|exl2|turbo|kivi|sparse)",
     re.IGNORECASE,
 )
+
+# Ordered most-specific -> most-general so e.g. IQ4R-V4 beats IQ4R and MACaQ-W4A8 beats W4A8.
+_QUANT_PATTERNS = (
+    (re.compile(r"\bmacaq[-_ ]?w4a8\b", re.IGNORECASE), "MACaQ-W4A8"),
+    (re.compile(r"\bmacaq[-_ ]?mxfp4\b", re.IGNORECASE), "MACaQ-MXFP4"),
+    (re.compile(r"\bexl3[-_ ]?v3\b", re.IGNORECASE), "EXL3-V3"),
+    (re.compile(r"\bexl2[-_ ]?\d+(?:\.\d+)?bpw\b", re.IGNORECASE), None),
+    (re.compile(r"\biqr[-_ ]?v4\b", re.IGNORECASE), "IQR-V4"),
+    (re.compile(r"\biq4r[-_ ]?v4\b", re.IGNORECASE), "IQ4R-V4"),
+    (re.compile(r"\biq4r\b", re.IGNORECASE), "IQ4R"),
+    (re.compile(r"\biq8r\b", re.IGNORECASE), "IQ8R"),
+    (re.compile(r"\bexl3\b", re.IGNORECASE), "EXL3"),
+    (re.compile(r"\bw4a8\b", re.IGNORECASE), "W4A8"),
+    (re.compile(r"\bw8a8\b", re.IGNORECASE), "W8A8"),
+    (re.compile(r"\bnvfp4[-_ ]?mxfp4\b", re.IGNORECASE), "NVFP4→MXFP4"),
+    (re.compile(r"\bnvfp4\b", re.IGNORECASE), "NVFP4"),
+    (re.compile(r"\bmxfp4\b", re.IGNORECASE), "MXFP4"),
+    (re.compile(r"\bmxfp8\b", re.IGNORECASE), "MXFP8"),
+    (re.compile(r"\bparoquant[-_ ]?\d*\b", re.IGNORECASE), "ParoQuant"),
+    (re.compile(r"\bq[2-8]_[0k](?:_[sml])?\b", re.IGNORECASE), None),
+    (re.compile(r"\biq[1-4]_(?:xxs|xs|s|m|nl)\b", re.IGNORECASE), None),
+    (re.compile(r"\bawq(?:[-_ ]?4bit)?\b", re.IGNORECASE), None),
+    (re.compile(r"\bgptq(?:[-_ ]?\d+bit)?\b", re.IGNORECASE), None),
+    (re.compile(r"\bfp8(?:[-_ ]?e[45]m[23])?\b", re.IGNORECASE), None),
+    (re.compile(r"\bfp4\b", re.IGNORECASE), "FP4"),
+    (re.compile(r"\bbf16\b", re.IGNORECASE), "BF16"),
+    (re.compile(r"\bfp16\b", re.IGNORECASE), "FP16"),
+    (re.compile(r"\bfp32\b", re.IGNORECASE), "FP32"),
+    (re.compile(r"\bint8\b", re.IGNORECASE), "INT8"),
+    (re.compile(r"\bint4\b", re.IGNORECASE), "INT4"),
+    (re.compile(r"(?<![a-z0-9])i8(?![a-z0-9])", re.IGNORECASE), "INT8"),
+)
+
+_MODEL_SUFFIX_STRIP_RE = re.compile(
+    r"[-_](?:macaq|nari\d*|saber|iqr[-_]?v4|iq\d+r?(?:[-_]?v\d+)?|exl[23](?:[-_]?\d+(?:\.\d+)?bpw|[-_]?v\d+)?|"
+    r"nvfp4|mxfp[48]|w4a8|w8a8|dflash\d*|df\d+|dspark|fp8|fp4|bf16|fp16|fp32|i8|int[48]|"
+    r"q[2-8]_[0k](?:_[sml])?|awq|gptq|tp\d+)(?=$|[-_])",
+    re.IGNORECASE,
+)
+
+
+def detect_quantization(*candidates) -> str | None:
+    """Detect canonical quantization label from model/path/tier_id strings."""
+    for raw in candidates:
+        if not raw:
+            continue
+        s = str(raw).replace("/", " ")
+        for rx, canon in _QUANT_PATTERNS:
+            m = rx.search(s)
+            if m:
+                if canon:
+                    return canon
+                return m.group(0).upper().replace(" ", "-")
+    return None
+
+
+def _clean_model_name(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if s.startswith("tier:"):
+        s = s[5:]
+    s = s.rsplit("/", 1)[-1]
+    for ext in (".rad", ".gguf", ".safetensors", ".bin", ".saber"):
+        if s.lower().endswith(ext):
+            s = s[:-len(ext)]
+    prev = None
+    while prev != s:
+        prev = s
+        s = _MODEL_SUFFIX_STRIP_RE.sub("", s).strip("-_ ")
+    return s or None
+
+
+def detect_engine(config_text: str, filename: str | None = None) -> str:
+    """Identify whether a config belongs to 'saber', 'radiance', or 'unknown'."""
+    low = config_text.lower()
+    ext = Path(filename).suffix.lower() if filename else ""
+    saber_score = 0
+    radiance_score = 0
+    if ext == ".toml":
+        saber_score += 3
+    elif ext in (".yaml", ".yml"):
+        radiance_score += 1
+    for tok in ("saber_", "tier_id", "[[plugins]]", "target_gfx", "saber-engine", "macaq", "[[model]]", "engine_args"):
+        if tok in low:
+            saber_score += 2
+    for tok in ("tp-wire", "tp_wire", "kv-cache-dtype", "kv_cache_dtype", "radiance_", "plugin-options", "expert_tiered", "state-cache-dtype", ".rad"):
+        if tok in low:
+            radiance_score += 2
+    if saber_score > radiance_score and saber_score >= 2:
+        return "saber"
+    if radiance_score > saber_score and radiance_score >= 2:
+        return "radiance"
+    if saber_score >= 2:
+        return "saber"
+    if radiance_score >= 2:
+        return "radiance"
+    return "unknown"
 
 
 def _strip_yaml_scalar(raw: str) -> str:
@@ -69,6 +179,30 @@ def _strip_yaml_scalar(raw: str) -> str:
     if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
         return val[1:-1].strip()
     return val
+
+
+def _parse_toml_kv(toml_text: str):
+    """Yield (section_path_tuple, norm_key, val_str) from simple TOML configs (stdlib-only)."""
+    section = ()
+    for raw_line in toml_text.splitlines():
+        no_comment = raw_line.split("#", 1)[0].strip()
+        if not no_comment:
+            continue
+        if no_comment.startswith("[[") and no_comment.endswith("]]"):
+            hdr = no_comment[2:-2].strip().lower().replace("-", "_")
+            section = tuple(p.strip() for p in hdr.split(".") if p.strip())
+            continue
+        if no_comment.startswith("[") and no_comment.endswith("]"):
+            hdr = no_comment[1:-1].strip().lower().replace("-", "_")
+            section = tuple(p.strip() for p in hdr.split(".") if p.strip())
+            continue
+        if "=" not in no_comment:
+            continue
+        k_raw, v_raw = no_comment.split("=", 1)
+        key = k_raw.strip().lower().replace("-", "_")
+        val = _strip_yaml_scalar(v_raw)
+        if key and val:
+            yield section, key, val
 
 
 def _iter_yaml_kv(yaml_text: str):
@@ -95,7 +229,6 @@ def _iter_yaml_kv(yaml_text: str):
         if not val_clean:
             stack.append((indent, key))
             continue
-        # Inline flow map, e.g. exl3i: { int8-verify: "on", foo: bar }
         if val_clean.startswith("{") and val_clean.endswith("}"):
             inner = val_clean[1:-1].strip()
             if inner:
@@ -114,21 +247,61 @@ def _iter_yaml_kv(yaml_text: str):
             yield section, key, val
 
 
-def _check_kv_entry(section, key, val, lossy_flags, notes):
-    """Classify one normalized YAML (section, key, val) entry for lossless verification."""
+def _extract_cli_flags(text: str, lossy_flags: list, notes: list, exact_hints: set):
+    """Scan CLI flags inside TOML arrays like `engine_args = [...]` or `tail_args = [...]`."""
+    low = text.lower()
+    if "--fn-ar-exact" in low or "--ar-exact" in low:
+        exact_hints.add("ar_exact")
+        notes.append("cli: exact all-reduce enabled")
+    for m in re.finditer(r"--kv(?:-cache)?-dtype[=\s\"']+([a-z0-9_.-]+)", low):
+        dv = m.group(1)
+        if dv not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(dv):
+            lossy_flags.append(f"--kv-dtype: {dv}")
+    for m in re.finditer(r"--fn-hc-backend[=\s\"']+([a-z0-9_.-]+)", low):
+        hv = m.group(1)
+        if hv not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(hv):
+            lossy_flags.append(f"--fn-hc-backend: {hv}")
+    if re.search(r"--gdn[-_]fp16\b", low):
+        lossy_flags.append("--gdn-fp16: enabled")
+
+
+def _check_kv_entry(section, key, val, lossy_flags, notes, exact_hints, plugins, model_hints, quant_hints):
+    """Classify one normalized YAML/TOML (section, key, val) entry."""
     val_low = val.lower()
     in_hc = any(s in ("hyper_connection", "hyper_connections", "hc", "mhc") for s in section)
     in_ar = any(s in ("all_reduce", "allreduce", "tp_all_reduce") for s in section)
     in_plugin = "plugin_options" in section
-    is_dtype_hint = key in _DTYPE_HINT_KEYS or (in_hc and key in ("quant", "dtype", "wire", "mode")) or (in_ar and key in ("wire", "mode", "dtype", "quant"))
+    in_plugins_tbl = section == ("plugins",)
+    in_model_tbl = section in (("model",), ("models",)) or (len(section) >= 1 and section[0] == "models")
+    is_dtype_hint = (
+        key in _DTYPE_HINT_KEYS
+        or (in_hc and key in ("quant", "dtype", "wire", "mode"))
+        or (in_ar and key in ("wire", "mode", "dtype", "quant"))
+    )
     label = ".".join((*section[-1:], key)) if (in_hc or in_ar or in_plugin) else key
 
+    # Collect model & quantization auto-detection hints for both Radiance and Saber.
+    if in_plugins_tbl and key == "name":
+        plugins.add(val_low)
+    if key in ("model", "path") and (in_model_tbl or not section):
+        model_hints.append(val)
+        quant_hints.append(val)
+    elif key in ("served_id", "name", "repo") and (section == ("model",) or in_model_tbl):
+        model_hints.append(val)
+        quant_hints.append(val)
+    elif key == "tier_id":
+        quant_hints.insert(0, val)
+        model_hints.append(val)
+    elif key in _WEIGHT_DTYPE_KEYS:
+        quant_hints.insert(0, val)
+
+    # Lossy / lossless classification
     if key in _KV_LOSSY_KEYS:
         if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
             lossy_flags.append(f"{label}: {val}")
         elif val_low not in _FULL_PREC_VALS:
             notes.append(f"{label}: {val}")
-    elif key in _STATE_DTYPE_KEYS:
+    elif key in _STATE_DTYPE_KEYS or key in ("gdn_state", "gdn_state_dtype"):
         if val_low not in _F32_ONLY_VALS:
             lossy_flags.append(f"{label}: {val}")
     elif key in _CHECKPOINT_DTYPE_KEYS:
@@ -138,10 +311,33 @@ def _check_kv_entry(section, key, val, lossy_flags, notes):
             else:
                 notes.append(f"{label}: {val} (snapshots only)")
     elif key in _WIRE_KEYS or (in_ar and key in ("wire", "mode", "dtype", "quant")) or (in_hc and key == "wire"):
-        if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
+        if val_low in ("exact", "bf16", "fp16", "f16", "fp32", "f32"):
+            exact_hints.add("ar_exact")
+        elif val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
             lossy_flags.append(f"{label}: {val}")
         elif val_low not in _FULL_PREC_VALS:
             notes.append(f"{label}: {val}")
+    elif key in _SABER_P2P_KEYS:
+        if val_low == "band":
+            lossy_flags.append(f"{label}: band (permits WHT6)")
+        elif val_low in ("exact", "sdma"):
+            exact_hints.add("ar_exact")
+            is_dtype_hint = True
+            notes.append(f"{label}: {val}")
+    elif key in _SABER_EXACT_KEYS:
+        is_dtype_hint = True
+        if val_low in _TRUE_VALS:
+            exact_hints.add("ar_exact")
+        elif val_low in _FALSE_VALS:
+            lossy_flags.append(f"{label}: {val}")
+    elif key in _SABER_HC_BACKEND_KEYS:
+        is_dtype_hint = True
+        if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
+            lossy_flags.append(f"{label}: {val}")
+    elif key in _SABER_LOSSY_BOOL_KEYS:
+        is_dtype_hint = True
+        if val_low in _TRUE_VALS:
+            lossy_flags.append(f"{label}: {val}")
     elif key in _HC_QUANT_KEYS or (in_hc and key in ("quant", "quantization", "dtype", "mode")):
         if val_low in _TRUE_VALS or (val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low)):
             lossy_flags.append(f"{label}: {val}")
@@ -169,7 +365,7 @@ def _check_kv_entry(section, key, val, lossy_flags, notes):
             pass
     elif in_plugin and _LOSSY_TOKEN_RE.search(val_low) and val_low not in _FULL_PREC_VALS:
         lossy_flags.append(f"{label}: {val}")
-    elif key in _NOTE_KEYS:
+    elif key in _NOTE_KEYS or key in _SABER_NOTE_KEYS:
         if val_low not in ("none", "null", "false", "0", "off", ""):
             notes.append(f"{label}: {val}")
         elif key in ("hc_write_read", "radiance_hc_write_read"):
@@ -177,90 +373,128 @@ def _check_kv_entry(section, key, val, lossy_flags, notes):
     return is_dtype_hint
 
 
-def analyze_radiance_config(yaml_text: str) -> dict:
-    """Stdlib-only heuristic lossless check for an attached Radiance / inference YAML config.
-
-    Detects quantized KV/state caches (i8, i6r, i4r, fp8, f16 state), lossy all-reduce
-    wires (tp-wire: wht6, ti8), hyper-connection quantization (RADIANCE_HC_QUANT_E4M3,
-    hyper-connection.quant/dtype), plugin int8-verify options, sparsity, and mixed quant.
-    """
-    digest = hashlib.sha256(yaml_text.encode("utf-8")).hexdigest()
+def analyze_engine_config(config_text: str, filename: str | None = None) -> dict:
+    """Stdlib-only lossless check + model/quant auto-detection for Radiance (YAML) & Saber (TOML/YAML)."""
+    digest = hashlib.sha256(config_text.encode("utf-8")).hexdigest()
+    engine = detect_engine(config_text, filename)
+    is_toml = (filename and Path(filename).suffix.lower() == ".toml") or (
+        engine == "saber" and "=" in config_text and ("[[" in config_text or "[model]" in config_text.lower())
+    )
+    entries = list(_parse_toml_kv(config_text)) if is_toml else list(_iter_yaml_kv(config_text))
+    # Also scan YAML-style env/inline keys if mixed.
     lossy_flags = []
     notes = []
+    exact_hints = set()
+    plugins = set()
+    model_hints = []
+    quant_hints = []
     saw_precision_hint = False
-    for section, key, val in _iter_yaml_kv(yaml_text):
-        if _check_kv_entry(section, key, val, lossy_flags, notes):
+    for section, key, val in entries:
+        if _check_kv_entry(section, key, val, lossy_flags, notes, exact_hints, plugins, model_hints, quant_hints):
             saw_precision_hint = True
-    status = "lossy" if lossy_flags else ("lossless" if saw_precision_hint else "unknown")
+    _extract_cli_flags(config_text, lossy_flags, notes, exact_hints)
+    # Saber-specific check: shipping saber_ar_wht without exact P2P/all-reduce override permits WHT6 >=128 KiB.
+    if "saber_ar_wht" in plugins and "ar_exact" not in exact_hints:
+        lossy_flags.append("plugins: saber_ar_wht (without exact/sdma override)")
+        saw_precision_hint = True
+    if "saber_ar_exact" in plugins and "saber_ar_wht" not in plugins:
+        saw_precision_hint = True
+
+    inferred_quant = detect_quantization(*quant_hints)
+    inferred_model = next((_clean_model_name(m) for m in model_hints if _clean_model_name(m)), None)
+    # Deduplicate preserving order
+    lossy_flags = list(dict.fromkeys(lossy_flags))
+    notes = list(dict.fromkeys(notes))
+    status = "lossy" if lossy_flags else ("lossless" if (saw_precision_hint or "ar_exact" in exact_hints) else "unknown")
     return {
         "has_config": True,
+        "engine": engine,
         "sha256": digest,
-        "lines": len(yaml_text.splitlines()),
+        "lines": len(config_text.splitlines()),
         "status": status,
         "flags": lossy_flags,
         "notes": notes,
+        "inferred_model": inferred_model,
+        "inferred_quantization": inferred_quant,
     }
 
 
+def analyze_radiance_config(yaml_text: str) -> dict:
+    """Backward-compatible wrapper around `analyze_engine_config`."""
+    return analyze_engine_config(yaml_text, filename="radiance.yaml")
+
+
 def _resolve_radiance_config(obj, origin, base_dir):
-    """Validate optional inline/file Radiance YAML config and return (yaml_text_or_None, info_dict)."""
-    has_inline = "radiance_config" in obj and obj["radiance_config"] is not None
-    has_path = "radiance_config_path" in obj and obj["radiance_config_path"] is not None
-    if has_inline and has_path:
-        raise ValueError(f"{origin}: provide either 'radiance_config' or 'radiance_config_path', not both")
-    yaml_text = None
+    """Validate optional inline/file engine config (Radiance YAML or Saber TOML) and return (text, info)."""
+    inline_key = "config" if "config" in obj and obj["config"] is not None else (
+        "radiance_config" if "radiance_config" in obj and obj["radiance_config"] is not None else None
+    )
+    path_key = "config_path" if "config_path" in obj and obj["config_path"] is not None else (
+        "radiance_config_path" if "radiance_config_path" in obj and obj["radiance_config_path"] is not None else None
+    )
+    if inline_key and path_key:
+        raise ValueError(f"{origin}: provide either '{inline_key}' or '{path_key}', not both")
+    if ("config" in obj and obj["config"] is not None) and ("radiance_config" in obj and obj["radiance_config"] is not None):
+        raise ValueError(f"{origin}: provide either 'config' or 'radiance_config', not both")
+    if ("config_path" in obj and obj["config_path"] is not None) and ("radiance_config_path" in obj and obj["radiance_config_path"] is not None):
+        raise ValueError(f"{origin}: provide either 'config_path' or 'radiance_config_path', not both")
+
+    config_text = None
     config_path = None
-    if has_inline:
-        yaml_text = obj["radiance_config"]
-        if not isinstance(yaml_text, str) or not yaml_text.strip():
-            raise ValueError(f"{origin}: 'radiance_config' must be a non-empty YAML string")
-        if len(yaml_text.encode("utf-8")) > MAX_CONFIG_BYTES:
-            raise ValueError(f"{origin}: 'radiance_config' exceeds {MAX_CONFIG_BYTES} bytes")
-    elif has_path:
-        rel = obj["radiance_config_path"]
+    if inline_key:
+        config_text = obj[inline_key]
+        if not isinstance(config_text, str) or not config_text.strip():
+            raise ValueError(f"{origin}: '{inline_key}' must be a non-empty config string")
+        if len(config_text.encode("utf-8")) > MAX_CONFIG_BYTES:
+            raise ValueError(f"{origin}: '{inline_key}' exceeds {MAX_CONFIG_BYTES} bytes")
+    elif path_key:
+        rel = obj[path_key]
         if not isinstance(rel, str) or not rel.strip():
-            raise ValueError(f"{origin}: 'radiance_config_path' must be a non-empty relative path")
+            raise ValueError(f"{origin}: '{path_key}' must be a non-empty relative path")
         p_rel = Path(rel)
         if p_rel.is_absolute() or ".." in p_rel.parts or not p_rel.parts or p_rel.parts[0] != "results":
-            raise ValueError(f"{origin}: 'radiance_config_path' must stay inside results/ (got {rel!r})")
-        if p_rel.suffix.lower() not in (".yaml", ".yml"):
-            raise ValueError(f"{origin}: 'radiance_config_path' must end with .yaml or .yml")
+            raise ValueError(f"{origin}: '{path_key}' must stay inside results/ (got {rel!r})")
+        if p_rel.suffix.lower() not in (".yaml", ".yml", ".toml"):
+            raise ValueError(f"{origin}: '{path_key}' must end with .yaml, .yml, or .toml")
         root = Path(base_dir).resolve() if base_dir is not None else Path.cwd().resolve()
         full = (root / p_rel).resolve()
         results_root = (root / "results").resolve()
         if results_root not in full.parents:
-            raise ValueError(f"{origin}: 'radiance_config_path' escapes results/")
+            raise ValueError(f"{origin}: '{path_key}' escapes results/")
         if not full.is_file():
             raise ValueError(f"{origin}: config file not found: {rel}")
         raw_bytes = full.read_bytes()
         if len(raw_bytes) > MAX_CONFIG_BYTES:
             raise ValueError(f"{origin}: config file exceeds {MAX_CONFIG_BYTES} bytes: {rel}")
-        yaml_text = raw_bytes.decode("utf-8")
-        if not yaml_text.strip():
+        config_text = raw_bytes.decode("utf-8")
+        if not config_text.strip():
             raise ValueError(f"{origin}: config file is empty: {rel}")
         config_path = rel
 
     if "lossless" in obj and obj["lossless"] is not None and not isinstance(obj["lossless"], bool):
         raise ValueError(f"{origin}: 'lossless' must be a boolean")
 
-    if yaml_text is None:
-        if obj.get("radiance_config_sha256") is not None:
-            raise ValueError(f"{origin}: 'radiance_config_sha256' requires a Radiance config")
+    expected_sha = obj.get("config_sha256") if obj.get("config_sha256") is not None else obj.get("radiance_config_sha256")
+    if config_text is None:
+        if expected_sha is not None:
+            raise ValueError(f"{origin}: 'config_sha256'/'radiance_config_sha256' requires an attached config")
         return None, {
             "has_config": False,
+            "engine": "unknown",
             "path": None,
             "sha256": None,
             "lines": 0,
             "status": "missing",
             "flags": [],
             "notes": [],
+            "inferred_model": None,
+            "inferred_quantization": None,
             "claimed_lossless": obj.get("lossless"),
         }
 
-    info = analyze_radiance_config(yaml_text)
+    info = analyze_engine_config(config_text, filename=config_path)
     info["path"] = config_path
     info["claimed_lossless"] = obj.get("lossless")
-    expected_sha = obj.get("radiance_config_sha256")
     if expected_sha is not None:
         if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
             raise ValueError(f"{origin}: 'radiance_config_sha256' must be a 64-char lowercase hex SHA-256")
@@ -270,9 +504,14 @@ def _resolve_radiance_config(obj, origin, base_dir):
             )
     if obj.get("lossless") is True and info["status"] == "lossy":
         raise ValueError(
-            f"{origin}: 'lossless' is true but Radiance config has lossy flags: {', '.join(info['flags'])}"
+            f"{origin}: 'lossless' is true but {info['engine']} config has lossy flags: {', '.join(info['flags'])}"
         )
-    return yaml_text, info
+    # Surface quant mismatch between JSON and detected config metadata as a transparent note.
+    j_q = obj.get("quantization")
+    if j_q and str(j_q).strip().lower() != "auto" and info["inferred_quantization"]:
+        if str(j_q).strip().lower() != info["inferred_quantization"].lower():
+            info["notes"].append(f"quant mismatch: json={j_q} vs config={info['inferred_quantization']}")
+    return config_text, info
 
 
 def validate_submission(obj, origin="<submission>", *, base_dir=None):
@@ -284,9 +523,20 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
             raise ValueError(f"{origin}: missing required field '{field}'")
     if obj["schema_version"] != 1:
         raise ValueError(f"{origin}: unsupported schema_version {obj['schema_version']!r} (expected 1)")
-    for sfield in ("model", "quantization", "suite", "label", "backend", "hardware"):
+    for sfield in ("suite", "label", "backend", "hardware"):
         val = obj[sfield]
         if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"{origin}: '{sfield}' must be a non-empty string")
+    _, cfg_info = _resolve_radiance_config(obj, origin, base_dir)
+    for sfield, inferred_key in (("model", "inferred_model"), ("quantization", "inferred_quantization")):
+        val = obj.get(sfield)
+        is_missing_or_auto = val is None or (isinstance(val, str) and val.strip().lower() in ("", "auto"))
+        if is_missing_or_auto:
+            if not cfg_info.get(inferred_key):
+                raise ValueError(
+                    f"{origin}: '{sfield}' is required when it cannot be auto-detected from an attached config"
+                )
+        elif not isinstance(val, str) or not val.strip():
             raise ValueError(f"{origin}: '{sfield}' must be a non-empty string")
     mt = obj["max_tokens"]
     if isinstance(mt, bool) or not isinstance(mt, int) or mt < 1:
@@ -322,7 +572,6 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
             f"{origin}: 'overall.token_efficiency_score' ({ov['token_efficiency_score']}) does not match "
             f"formula result ({expected_eff}) from overall_score and mean_completion_tokens"
         )
-    _resolve_radiance_config(obj, origin, base_dir)
     return obj
 
 
@@ -334,12 +583,16 @@ def load_results(results_dir):
     for path in sorted(root.glob("*.json")):
         obj = json.loads(path.read_text(encoding="utf-8"))
         validate_submission(obj, origin=str(path), base_dir=base_dir)
-        yaml_text, cfg_info = _resolve_radiance_config(obj, str(path), base_dir)
+        cfg_text, cfg_info = _resolve_radiance_config(obj, str(path), base_dir)
         entry = dict(obj)
+        for sfield, inferred_key in (("model", "inferred_model"), ("quantization", "inferred_quantization")):
+            cur = entry.get(sfield)
+            if cur is None or (isinstance(cur, str) and cur.strip().lower() in ("", "auto")):
+                entry[sfield] = cfg_info[inferred_key]
         entry["_file"] = path.name
         entry["_config_info"] = cfg_info
-        if yaml_text is not None:
-            entry["_config_yaml"] = yaml_text
+        if cfg_text is not None:
+            entry["_config_yaml"] = cfg_text
         entries.append(entry)
     return entries
 
@@ -620,10 +873,10 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         f'<select id="lb-backend"><option value="">All Backends</option>{opts(backends)}</select>'
         '<select id="lb-config">'
         '<option value="">All Configs</option>'
-        '<option value="with">With YAML</option>'
+        '<option value="with">With Config</option>'
         '<option value="lossless">Lossless</option>'
         '<option value="lossy">Lossy flags</option>'
-        '<option value="unknown">Unclassified YAML</option>'
+        '<option value="unknown">Unclassified Config</option>'
         '<option value="missing">No config</option>'
         '</select>'
         '<select id="lb-sort">'
@@ -674,7 +927,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             tip_flags = "; ".join(ci.get("flags") or [])
             c_badge = f'<span class="pill neg" title="{escape(tip_flags)}">LOSSY</span>'
         elif c_status == "unknown":
-            c_badge = f'<span class="pill" title="SHA-256: {escape(str(ci["sha256"]))}">YAML</span>'
+            c_badge = f'<span class="pill" title="SHA-256: {escape(str(ci["sha256"]))}">CFG</span>'
         else:
             c_badge = '<span class="muted">no cfg</span>'
         if ci.get("has_config") and e.get("_config_yaml"):
@@ -688,10 +941,20 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
                 f'<div class="meta">Notes: {escape(", ".join(ci["notes"]))}</div>'
                 if ci.get("notes") else ""
             )
+            eng_tag = f' <span class="muted">[{escape(ci["engine"])}]</span>' if ci.get("engine") not in (None, "unknown") else ""
+            det_parts = []
+            if ci.get("inferred_model"):
+                det_parts.append(f"model={ci['inferred_model']}")
+            if ci.get("inferred_quantization"):
+                det_parts.append(f"quant={ci['inferred_quantization']}")
+            det_line = (
+                f'<div class="meta">Auto-detected: {escape(", ".join(det_parts))}</div>'
+                if det_parts else ""
+            )
             cfg_blocks.append(
-                f'<details style="margin-top:8px"><summary>{escape(e["model"])} · {escape(e["quantization"])} · {escape(e["label"])} '
+                f'<details style="margin-top:8px"><summary>{escape(e["model"])} · {escape(e["quantization"])} · {escape(e["label"])}{eng_tag} '
                 f'({src_lbl}, <code>{sha_short}</code>) — {c_badge}</summary>'
-                f'{flags_line}{notes_line}'
+                f'{det_line}{flags_line}{notes_line}'
                 f'<pre style="overflow-x:auto;padding:12px;border-radius:10px;background:var(--card-2);border:1px solid var(--border);font-size:0.78rem"><code>{escape(e["_config_yaml"])}</code></pre>'
                 '</details>'
             )
@@ -724,7 +987,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         body.append('<tr><td colspan="13" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
     body.append("</tbody></table></div></details>")
     if cfg_blocks:
-        body.append(f'<details><summary>Radiance Configs (YAML) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
+        body.append(f'<details><summary>Engine Configs (YAML / TOML) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
 
     safe_json_entries = [{k: v for k, v in e.items() if k != "_config_yaml"} for e in ranked]
     raw = json.dumps(safe_json_entries, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")

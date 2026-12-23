@@ -235,10 +235,104 @@ class TestLeaderboard(unittest.TestCase):
             self.assertEqual(entries[0]["_config_info"]["status"], "lossless")
             html = render_leaderboard_html(entries)
             self.assertIn("LOSSLESS", html)
-            self.assertIn("Radiance Configs (YAML)", html)
+            self.assertIn("Engine Configs (YAML / TOML)", html)
             self.assertIn("lb-config", html)
             self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
             self.assertNotIn("<script>alert(1)</script>", html)
+
+    def test_saber_toml_and_auto_detect_model_quant(self):
+        import hashlib
+        import json
+        import tempfile
+        from opencast_bench.leaderboard import analyze_engine_config
+
+        # Real-style Saber TOML manifest with saber_ar_wht and NO exact override -> lossy
+        saber_lossy_toml = (
+            '[model]\n'
+            'path = "/mnt/nvme/models/Qwen3.8-27B-NVFP4"\n'
+            'tier_id = "tier:qwen38-27b-nvfp4-mxfp4-dflash2-v22.3"\n'
+            'engine_args = ["--kv-dtype=i8", "--fn-hc-backend=i8"]\n'
+            '[device]\n'
+            'target_gfx = "gfx1201"\n'
+            'power_cap_w = 210\n'
+            'tp = 2\n'
+            '[[plugins]]\n'
+            'name = "saber_ar_exact"\n'
+            '[[plugins]]\n'
+            'name = "saber_ar_wht"\n'
+            '[env]\n'
+            'SABER_P2P_MODE = "band"\n'
+            'SABER_ATTN_FP8 = 1\n'
+            'SABER_QW4_BF16_DU = 1\n'
+        )
+        s_info = analyze_engine_config(saber_lossy_toml, filename="qwen38.toml")
+        self.assertEqual(s_info["engine"], "saber")
+        self.assertEqual(s_info["status"], "lossy")
+        self.assertEqual(s_info["inferred_quantization"], "NVFP4→MXFP4")
+        self.assertIn("Qwen3.8-27B", s_info["inferred_model"])
+        joined = " | ".join(s_info["flags"])
+        for needle in ("saber_p2p_mode: band", "saber_attn_fp8: 1", "--kv-dtype: i8", "--fn-hc-backend: i8", "saber_ar_wht"):
+            self.assertIn(needle, joined)
+        # SABER_QW4_BF16_DU is byte-identical fusion, NOT lossy
+        self.assertFalse(any("bf16_du" in f for f in s_info["flags"]))
+        self.assertTrue(any("bf16_du" in n for n in s_info["notes"]))
+
+        # Saber TOML with exact/sdma override and no lossy flags -> lossless
+        saber_exact_toml = (
+            '[model]\n'
+            'path = "/models/Qwen3.8-27B-BF16"\n'
+            'engine_args = ["--fn-ar-exact", "--fn-hc-backend=bf16"]\n'
+            '[[plugins]]\n'
+            'name = "saber_ar_exact"\n'
+            '[[plugins]]\n'
+            'name = "saber_ar_wht"\n'
+            '[env]\n'
+            'SABER_P2P_MODE = "sdma"\n'
+        )
+        se_info = analyze_engine_config(saber_exact_toml, filename="exact.toml")
+        self.assertEqual(se_info["engine"], "saber")
+        self.assertEqual(se_info["status"], "lossless")
+        self.assertEqual(se_info["inferred_quantization"], "BF16")
+        self.assertEqual(se_info["inferred_model"], "Qwen3.8-27B")
+
+        # Radiance YAML auto-detection for model + quant (omitted in JSON!)
+        rad_yaml = "models:\n  qwen4:\n    model: /models/qwen4-35b-a3b-iq4r-v4-df2.rad\n    kv-cache-dtype: bf16\n    tp-wire: exact\n"
+        r_info = analyze_engine_config(rad_yaml, filename="qwen4.yaml")
+        self.assertEqual(r_info["engine"], "radiance")
+        self.assertEqual(r_info["status"], "lossless")
+        self.assertEqual(r_info["inferred_quantization"], "IQ4R-V4")
+        self.assertEqual(r_info["inferred_model"], "qwen4-35b-a3b")
+
+        # Omit model & quantization in submission JSON -> auto-filled from .toml config!
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir = root / "results"
+            cfg_dir = res_dir / "configs"
+            cfg_dir.mkdir(parents=True)
+            (cfg_dir / "exact.toml").write_text(saber_exact_toml, encoding="utf-8")
+            rec = _sample()
+            del rec["model"]
+            del rec["quantization"]
+            rec["backend"] = "saber"
+            rec["config_path"] = "results/configs/exact.toml"
+            rec["config_sha256"] = hashlib.sha256(saber_exact_toml.encode("utf-8")).hexdigest()
+            (res_dir / "saber.json").write_text(json.dumps(rec), encoding="utf-8")
+            entries = load_results(res_dir)
+            self.assertEqual(entries[0]["model"], "Qwen3.8-27B")
+            self.assertEqual(entries[0]["quantization"], "BF16")
+            html = render_leaderboard_html(entries)
+            self.assertIn("[saber]", html)
+            self.assertIn("Auto-detected: model=Qwen3.8-27B, quant=BF16", html)
+
+        # Quant mismatch between JSON and config surfaces as transparent note
+        sub_mm = _sample(quant="BF16")
+        sub_mm["config"] = rad_yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            res_dir = Path(tmp) / "results"
+            res_dir.mkdir()
+            (res_dir / "mm.json").write_text(json.dumps(sub_mm), encoding="utf-8")
+            entries = load_results(res_dir)
+            self.assertTrue(any("quant mismatch" in n for n in entries[0]["_config_info"]["notes"]))
 
 
 if __name__ == "__main__":
