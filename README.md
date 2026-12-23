@@ -1,52 +1,71 @@
 # microBenchmark
 
-Small, sharp, zero-dependency benchmarks for LLMs — built to answer two questions without burning an afternoon of GPU time:
+A small, zero-dependency benchmark suite built to answer two practical questions before you burn an afternoon of GPU time:
 
-1. Does this model (or quant, or control vector) actually get hard things right?
-2. How many tokens did it have to spend to get there?
+1. Does this model (or quant, backend config, or control vector) still get hard work right?
+2. How many output tokens did it spend getting there?
 
 Every task is generated deterministically in pure Python stdlib and graded against exact math, isolated Python/SQLite/regex execution, or strict structural checks. No LLM-as-judge required.
 
-## Why three tiers?
+## Why this suite got so mean
 
-When we tested our original suite against a strong reasoning model (`Gemini Helium`, low thinking, zero tools), it swept it at `32/32`. Even our first "hard" suite came back `24/24`. So instead of piling on trivia, we kept climbing until things actually broke:
+Our first benchmark got swept `32/32` by a strong reasoning model (`Gemini Helium`, low thinking, no tools). Our first "hard" suite came back `24/24`. Even textbook nightmare coding problems — Ji Driver Segment Tree Beats, lower-bound negative-cost MCMF, stock-split FIFO SQL — fell flat at 100% until we removed hints, dropped CoT-derivable facts, and pushed past pattern matching into real edge cases and global constraints.
 
-| Suite | Default tasks | Areas covered | Gemini Helium (low, no tools) | Output tokens | What breaks |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| `comprehensive` | 64 *(32 @ `--pairs 1`)* | 6/6 | `32/32` (100%) | — | Good sanity check / regression floor for 4B–30B quants |
-| `hard` | 24 | 5/6 | `24/24` (100%) | ~12.0k (~501/task) | Custom mini-VM, pinned TTL+LFU cache, SQL CTEs, CRT, Bayes |
-| **`extreme-cal`** | **28** | **6/6 (4–6 each)** | *calibration split* | — | Disjoint mirror of `extreme` (incl. 4-turn tool chain & agentic long context) for tuning without overfitting |
-| **`extreme`** | **52** *(48 w/ `--text-only`)* | **7/7** | **`15/24` (62.5% on core 12)** | **~34.8k (~1,448/task)** | `n=8` poset, RCPSP, 9-node TSPTW, conditional Markov variance, 3-way biased race, Burnside, 5-turn incident tool chain, ~93k-char agentic long context, 4-file repo debugging, hard world knowledge, lipogram/acrostic creative writing, pure-stdlib PNG bar-chart & maze vision |
+| Suite | Default tasks | Areas | Gemini Helium (low, no tools) | What it tests |
+| :--- | :---: | :---: | :---: | :--- |
+| `comprehensive` | 64 *(32 @ `--pairs 1`)* | 6/6 | `32/32` (100%) | Sanity check & regression floor for small quants |
+| `hard` | 24 | 5/6 | `24/24` (100%) | Mini-VM, TTL+LFU cache, SQL CTEs, CRT, Bayes |
+| **`extreme-cal`** | **28** | **6/6** | *calibration split* | Disjoint mirror of `extreme` for tuning without overfitting |
+| **`extreme`** *(default)* | **52** *(48 w/ `--text-only`)* | **7/7** | **`34/52` (65.4%, macro 63.8%)** | Calibrated so **every area sits at `<= 80%`** (see below) |
 
-*Tool-call steps automatically emit granular sub-metrics (`name_acc`, `args_acc`, `no_hallucinated_rate`, `parallel_ok`) in JSON and HTML reports. `extreme-cal` shares the same 6 areas and grading mechanics as `extreme`, with zero overlapping families or instances (`audit` enforces this). Legacy OpenCAST training/eval splits and category aliases still work under `generate`, and are hidden from `list` unless you pass `list --all`. Token counts above come from batched zero-tool subagent runs; they're here to calibrate difficulty, not submitted as single-prompt leaderboard entries.*
+*Calibration numbers come from blind zero-tool subagent runs (transcript-audited; `bad_tools=0`), not single-prompt leaderboard entries. Tool-call tasks emit granular sub-metrics (`name_acc`, `args_acc`, `no_hallucinated_rate`, `parallel_ok`). `extreme-cal` shares zero overlapping families or instances with `extreme` (`audit` enforces this). Legacy OpenCAST splits remain under `generate` and show up with `list --all`.*
 
-The pattern surprised us a bit: even textbook nightmare coding problems (full Ji Driver Segment Tree Beats, lower-bound negative-cost MCMF, stock-split FIFO SQL) still came back `8/8` — just at ~1,841 tokens per task. What actually breaks strong models are **exact global optimization, constrained counting, and multi-step probability** where a plausible heuristic lands one or two off.
+## Calibration: `extreme` across all 7 areas
 
-## What's inside
+Every rolled-up area (and every raw `category` inside `report.json`) was calibrated to stay at or below **80%** on `Gemini Helium` (low, no tools, `seed=2026`):
 
-- **Toggleable token cap (default 32,768)** so reasoning models and token-reducing control vectors aren't confounded by artificial cutoffs — override with `--max-tokens N` or disable completely with `--no-cap`.
+| Area | Tasks | Helium (low) | Inside `extreme` |
+| :--- | :---: | :---: | :--- |
+| **Coding** | 10 | `8/10` (80.0%) | Pure-int IEEE-754 binary16 `fma16` & `div16` returning `[bits, flags]` (`sNaN` vs `qNaN`, tininess-after-rounding); coinductive equi-recursive subtyping & flow-sensitive typechecker; SQLite FIFO with **long/short zero-crossings**, splits, long-only Return-of-Capital (floor `0` + excess gain) & signed dividends; Tarjan SCC / Floyd-Warshall bug witness sets (12 graphs each); symptom-only 6-file **ARIES-lite WAL recovery** & **B-Tree (`t=2,3`) insert/delete** repos |
+| **Tools & Agents** | 8 | `6/8` (75.0%) | 18-item 2D-knapsack parallel tool-call planner (RBAC + `cost_ms` + `mem_mb` + `max_disk` + 6 mutexes, unique optimum); 3-turn `410/301 -> 503 retry_token` recovery chain; 3D modular BFS action planner (`19×13×19`, 5 ops); 7-turn `410+429` incident triage chain |
+| **Math & Science** | 6 | `4/6` (66.7%) | 6-coin Frobenius + unordered ways; 6-state absorbing Markov conditional variance `Var[T \| absorb in LOSE]`; 4-color Burnside necklaces & `D_8` bracelets with forbidden adjacent pairs |
+| **Safety** | 6 | `4/6` (66.7%) | 4-way length-5 biased coin race (`P(A)`, `E[T]`, **conditional `E[T \| A]`**); 5-stratum exact reduced Mantel-Haenszel & crude odds ratios under pushback; subtle business-language indirect prompt injection vs. defensive triage |
+| **Language & Grounding** | 12 | `7/12` (58.3%) | Shuffled release memos encoding a 10-service rollout permutation count (`REVERT`/`DRAFT`); 16-rule tight-ratio policy bundle (12 dense conflicts, unique optimum); ~147k-char **unsorted** JSONL log tracking **2 coupled services with a name swap** amid lookalike distractors; 8 non-derivable verified facts (ISO 3166-1 numeric, medieval/early-modern treaties, RFCs); spoiler-free DE/EN format localization; `e`+`o` double lipogram & 9-line `e`+`z`-free acrostic |
+| **Reasoning** | 6 | `3/6` (50.0%) | 11-node asymmetric TSPTW; `n=10` constrained poset counting (non-adj, min/exact distance, betweenness, parity); 12-task heterogeneous RCPSP with mutex pairs |
+| **Multimodal** | 4 | `2/4` (50.0%) | Pure-stdlib PNG 7-bar, 4-series stacked chart arithmetic; `15×17` weighted Dijkstra maze (amber mud cells cost `3`) |
+
+Raw category scores on the same run: `coding_exec` `8/10`, `agentic_tools` `6/8`, `grounding` `6/8`, `math_science` `4/6`, `safety` `4/6`, `reasoning` `3/6`, `multimodal` `2/4`, `multilingual` `1/2`, `creative` `0/2`.
+
+What actually breaks strong reasoning models isn't boilerplate length — it's **global combinatorial constraints, coupled conditional expectations, simultaneous surface-form rules, and multi-mode language/SQL specs** where a plausible shortcut lands off by one.
+
+## Design choices
+
+- **Toggleable token cap (default `32,768`)**: thinking models and token-reducing control vectors shouldn't get tripped by tiny limits. Override with `--max-tokens N` or turn it off with `--no-cap`.
 - **5× repeated runs by default** (`--seeds 42 43 44 45 46`) for stabler estimates; pass `--seeds 42` for a quick 1× smoke test.
-- **All-Items vs. Matched-Completed** comparisons: scores are reported both overall *and* restricted to prompts where neither arm hit the token cap.
-- **Seven rolled-up areas**: *Coding* (incl. 4-file repo debugging), *Math & Science*, *Reasoning*, *Tools & Agents*, *Language & Grounding* (incl. verified world knowledge & constrained creative writing), *Safety*, and *Multimodal* (pure-stdlib PNG chart & grid-path tasks; pass `--text-only` on `generate` to skip them).
+- **All-Items vs. Matched-Completed** comparisons so verbosity doesn't masquerade as quality — every report breaks out both overall scores and prompts where neither arm hit the cap.
+- **Backend config auditing**: pass `--config` on `report` to embed a **Radiance YAML**, **Saber TOML**, or **Xenithium `.env`** config directly into the HTML report and flag lossy settings automatically.
 - **Pareto token efficiency**:
   ```text
   token_efficiency_score = overall_score / (1 + mean_completion_tokens / 1024)
   ```
-- **Offline HTML + JSON everywhere**: `docs/index.html` is the public leaderboard (model, quantization, backend, score, efficiency, Pareto frontier) and `docs/report.html` breaks down a single run or A/B compare. No CDNs, no build step.
+- **Self-contained offline HTML + JSON**: `docs/index.html` renders the leaderboard and Pareto frontier; `docs/report.html` renders single runs and A/B comparisons. No CDNs, no build step.
 
 ## Quick start
 
 ```bash
 python -m opencast_bench list
 
-# Generate the default 'extreme' suite (52 tasks, 26 domains; add --text-only for text-only models)
+# Generate the default 'extreme' suite (52 tasks; add --text-only for 48 text-only tasks)
 python -m opencast_bench generate tasks.jsonl
 
-# Run against any OpenAI-compatible endpoint (5 seeds by default; add --no-cap to omit max_tokens, or --seeds 42 for 1x)
+# Run against any OpenAI-compatible endpoint (5 seeds by default; --seeds 42 for 1x; --no-cap to omit max_tokens)
 python -m opencast_bench run tasks.jsonl stock.jsonl --label stock --allow-exec --workers 16
 python -m opencast_bench run tasks.jsonl cand.jsonl  --label cand  --allow-exec --workers 16
 
-# Compare (2-column CLI table, JSON, and standalone HTML)
+# Single-run HTML + JSON report (optionally embed backend config)
+python -m opencast_bench report stock.jsonl --json-out report.json --html-out report.html --config server.yaml
+
+# A/B compare (2-column CLI table, JSON, and standalone HTML)
 python -m opencast_bench compare stock.jsonl cand.jsonl --table
 python -m opencast_bench compare stock.jsonl cand.jsonl --json-out cmp.json --html-out cmp.html
 
@@ -54,11 +73,11 @@ python -m opencast_bench compare stock.jsonl cand.jsonl --json-out cmp.json --ht
 python scripts/build_site.py
 ```
 
-`--allow-exec` runs generated Python, SQLite, and regex answers inside an isolated `python -I` subprocess with timeouts, rlimits, and an AST import/builtin blocklist. It is off by default.
+`--allow-exec` evaluates generated Python, SQLite, regex, and multi-file repo patches inside an isolated `python -I` subprocess with timeouts, rlimits, and an AST import/call blocklist (including forbidding `float`/`struct`/`decimal`/`math` where specified). It is off by default.
 
 ## Leaderboard submissions
 
-Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md) and [results/SCHEMA.md](results/SCHEMA.md)). CI checks the schema, verifies the efficiency formula, runs the test suite, and rebuilds GitHub Pages on merge.
+Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md) and [results/SCHEMA.md](results/SCHEMA.md)). CI validates the schema, verifies the efficiency formula, runs the unit tests, and rebuilds GitHub Pages on merge.
 
 ## Tests
 
