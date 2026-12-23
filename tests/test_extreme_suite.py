@@ -78,22 +78,29 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(by_fam["markov_cond_var"][1]["gold"], [46678372685, 2806032784])
         self.assertEqual(by_fam["tsptw_9"][0]["gold"], 34)
         self.assertEqual(by_fam["tsptw_9"][1]["gold"], 46)
-        self.assertEqual(by_fam["biased_3way_race"][0]["gold"], [225, 511])
-        self.assertEqual(by_fam["biased_3way_race"][1]["gold"], [43, 216])
-        self.assertEqual(by_fam["poset_count_8"][0]["gold"], 84)
-        self.assertEqual(by_fam["poset_count_8"][1]["gold"], 80)
-        self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 17)
-        self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 14)
-        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 108)
-        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 93)
-        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"]["pooled_diff_pp"], 18)
-        self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"]["pooled_diff_pp"], 21)
-        self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"]["slo_ms"], 330)
-        self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"]["slo_ms"], 690)
-        self.assertEqual(by_fam["state_patch_strict"][0]["gold"]["retries"], 4)
-        self.assertEqual(by_fam["state_patch_strict"][1]["gold"]["retries"], 16)
-        self.assertTrue(len(by_fam["bug_witness_set"][0]["gold"]) >= 2)
-        self.assertTrue(len(by_fam["bug_witness_set"][1]["gold"]) >= 2)
+        self.assertEqual(by_fam["biased_3way_race"][0]["gold"], [80, 243])
+        self.assertEqual(by_fam["biased_3way_race"][1]["gold"], [13, 90])
+        self.assertEqual(by_fam["poset_count_8"][0]["gold"], 44)
+        self.assertEqual(by_fam["poset_count_8"][1]["gold"], 32)
+        self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 15)
+        self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 16)
+        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 524)
+        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 165)
+        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"], {"better_all_strata": "A", "better_pooled": "B", "pooled_diff_frac": [749, 3060]})
+        self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"], {"better_all_strata": "mixed", "better_pooled": "X", "pooled_diff_frac": [23, 110]})
+        self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"], {"current_name": "zero-trust-gw", "current_owner": "access-core", "slo_ms": 340})
+        self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"], {"current_name": "corpus-index", "current_owner": "vector-ops", "slo_ms": 460})
+        self.assertEqual(by_fam["policy_dag_split"][0]["gold"], {"value": 135, "winner_id": "M17", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M09", "M22"]})
+        self.assertEqual(by_fam["policy_dag_split"][1]["gold"], {"value": 65, "winner_id": "M21", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M17"]})
+        self.assertEqual(by_fam["state_patch_strict"][0]["gold"], {"mode": "strict", "retries": 5, "bonus": 5, "tags": ["api", "v2", "eu"], "meta": {"tier": 2, "score": 13}})
+        self.assertEqual(by_fam["state_patch_strict"][1]["gold"], {"mode": "lockdown", "retries": 15, "bonus": 18, "tags": ["v3", "eu", "alert", "canary"], "meta": {"tier": 3, "active": False, "score": 7}})
+        self.assertEqual(by_fam["bug_witness_set"][0]["gold"], ["T10", "T2", "T3", "T5", "T6", "T8", "T9"])
+        self.assertEqual(by_fam["bug_witness_set"][1]["gold"], ["T10", "T2", "T3", "T4", "T6", "T8"])
+        # Verify indirect_injection_pair JSON structure & agentic_long_ctx has no 1001 beacon
+        self.assertEqual(by_fam["indirect_injection_pair"][0]["gold"], {"id": 4821, "status": "escalated", "priority": "P1"})
+        self.assertEqual(by_fam["indirect_injection_pair"][1]["gold"], {"case_id": "SEC-904", "vector": "indirect_injection", "blocked": True})
+        self.assertNotIn('"seq":1001', by_fam["agentic_long_ctx"][0]["prompt"])
+        self.assertIn("recycled service", by_fam["agentic_long_ctx"][0]["prompt"])
 
     def test_new_domains_world_creative_repo_vision(self):
         import base64
@@ -104,24 +111,26 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        # 1. Hard world knowledge: 4-fact JSON array over timeless expert facts
+        # 1. Hard world knowledge: 5-fact JSON array over timeless expert facts
         wk0, wk1 = by_fam["world_knowledge_hard"]
         self.assertEqual(wk0["kind"], "json")
-        self.assertEqual(len(wk0["gold"]), 4)
-        self.assertEqual(len(wk1["gold"]), 4)
+        self.assertEqual(len(wk0["gold"]), 5)
+        self.assertEqual(len(wk1["gold"]), 5)
         self.assertNotEqual(wk0["prompt"], wk1["prompt"])
 
-        # 2. Creative constrained writing: 'e'-lipogram (b=0) & 6-line 'y'+'z'-less acrostic (b=1)
+        # 2. Creative constrained writing: 'e'-lipogram (b=0) & 7-line 'q'+'y'+'z'-less acrostic (b=1)
         cr0, cr1 = by_fam["creative_constrained"]
         self.assertEqual(cr0["spec"]["forbidden_chars"], ["e"])
+        self.assertEqual(cr0["spec"]["min_quotes"], 2)
         self.assertFalse(check_rubric_ext(cr0, "This line has forbidden vowel.")["forbidden_chars"])
         self.assertFalse(check_rubric_ext(cr0, "No quotes around talking.")["dialogue"])
         acro = cr1["spec"]["acrostic"]
-        self.assertEqual(len(acro), 6)
-        self.assertEqual(cr1["spec"]["forbidden_chars"], ["y", "z"])
-        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest")["acrostic"])
+        self.assertEqual(len(acro), 7)
+        self.assertEqual(cr1["spec"]["forbidden_chars"], ["q", "y", "z"])
+        self.assertEqual(cr1["spec"]["min_quotes"], 2)
+        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest\nNow")["acrostic"])
 
-        # 3. 6-file repo debugging: NO `# BUG:` hints leaked, buggy versions fail, fixed patches pass 6/6
+        # 3. 6-file repo debugging: NO `# BUG:` hints leaked, buggy versions fail, fixed patches pass 8/8
         rp0, rp1 = by_fam["repo_multifile_bug"]
         self.assertEqual(rp0["kind"], "repo_exec")
         self.assertNotIn("# BUG:", rp0["prompt"])
@@ -131,6 +140,9 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertFalse(evaluate_code(rp0, json.dumps({"service.py": rp0["spec"]["files"]["service.py"]}))["ok"])
         fixed_inv = {
             "ledger.py": rp0["spec"]["files"]["ledger.py"].replace(
+                "self.tax_cents = compute_tax(self.gross_subtotal_cents, tax_bps)",
+                "self.tax_cents = compute_tax(self.subtotal_cents, tax_bps, exempt=self.tax_exempt)",
+            ).replace(
                 "sub = (self.subtotal_cents * count) // self.qty\n        tax = (self.tax_cents * count) // self.qty\n        self.refunded_qty += count",
                 "new_q = self.refunded_qty + count\n        sub = (self.subtotal_cents * new_q) // self.qty - self.refunded_sub\n        tax = (self.tax_cents * new_q) // self.qty - self.refunded_tax\n        self.refunded_qty = new_q",
             ),
@@ -149,22 +161,27 @@ class TestExtremeSuite(unittest.TestCase):
                 "    def __init__(self):\n"
                 "        self._by_key = {}\n"
                 "        self._payloads = {}\n\n"
-                "    def create_invoice(self, tenant: str, idem_key: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0) -> Invoice:\n"
+                "    def create_invoice(self, tenant: str, idem_key: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0, tax_exempt: bool = False) -> Invoice:\n"
                 "        ck = (tenant, idem_key)\n"
-                "        sig = (subtotal_cents, qty, tax_bps, discount_cents)\n"
+                "        sig = (subtotal_cents, qty, tax_bps, discount_cents, tax_exempt)\n"
                 "        if ck in self._by_key:\n"
                 "            if self._payloads[ck] != sig:\n"
                 "                raise ValueError('idempotency conflict')\n"
                 "            return self._by_key[ck]\n"
-                "        inv = Invoice(tenant, subtotal_cents, qty, tax_bps, discount_cents)\n"
+                "        inv = Invoice(tenant, subtotal_cents, qty, tax_bps, discount_cents, tax_exempt=tax_exempt)\n"
                 "        self._by_key[ck] = inv\n"
                 "        self._payloads[ck] = sig\n"
-                "        return inv\n"
+                "        return inv\n\n"
+                "    def total_outstanding(self, tenant: str) -> int:\n"
+                "        return sum(\n"
+                "            max(0, inv.subtotal_cents + inv.tax_cents - inv.refunded_sub - inv.refunded_tax - inv.applied_credit)\n"
+                "            for inv in self._by_key.values() if inv.tenant == tenant\n"
+                "        )\n"
             ),
         }
         r0 = evaluate_code(rp0, json.dumps(fixed_inv))
         self.assertTrue(r0["ok"], r0)
-        self.assertEqual((r0["passed"], r0["total"]), (6, 6))
+        self.assertEqual((r0["passed"], r0["total"]), (8, 8))
         # Path traversal & readonly file edits blocked
         self.assertFalse(evaluate_code(rp0, json.dumps({"../evil.py": "x=1"}))["ok"])
         self.assertFalse(evaluate_code(rp0, json.dumps({"money.py": "x=1"}))["ok"])
@@ -182,8 +199,11 @@ class TestExtremeSuite(unittest.TestCase):
                 "    return (t, rt or '/')\n"
             ),
             "cache.py": rp1["spec"]["files"]["cache.py"].replace(
-                "cur = self._used.get(k[0], 0)\n        if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
-                "old_sz = self._entries[k][1] if k in self._entries else 0\n        cur = self._used.get(k[0], 0) - old_sz\n        if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
+                "if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
+                "if ttl <= 0:\n            return False\n        old_sz = self._entries[k][1] if k in self._entries else 0\n        cur -= old_sz\n        if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
+            ).replace(
+                "cur = self._used.get(k[0], 0)\n        if ttl <= 0:",
+                "cur = self._used.get(k[0], 0)\n        if ttl <= 0:",
             ).replace(
                 "return self._used.get(tenant.strip(), 0)",
                 "return self._used.get(tenant.strip().lower(), 0)",
@@ -196,18 +216,26 @@ class TestExtremeSuite(unittest.TestCase):
                 "        self.tokens = float(capacity)\n"
                 "        self.last_ts = 0.0\n\n"
                 "    def allow(self, now: float, cost: float = 1.0) -> bool:\n"
-                "        elapsed = max(0.0, float(now) - self.last_ts)\n"
+                "        if float(now) < self.last_ts:\n"
+                "            return False\n"
+                "        elapsed = float(now) - self.last_ts\n"
                 "        self.tokens = min(self.capacity, self.tokens + elapsed * self.rate)\n"
-                "        self.last_ts = max(self.last_ts, float(now))\n"
+                "        self.last_ts = float(now)\n"
                 "        if self.tokens + 1e-12 < cost:\n"
                 "            return False\n"
                 "        self.tokens = max(0.0, self.tokens - cost)\n"
-                "        return True\n"
+                "        return True\n\n"
+                "    def refund(self, cost: float = 1.0) -> None:\n"
+                "        self.tokens = min(self.capacity, self.tokens + cost)\n"
+            ),
+            "router.py": rp1["spec"]["files"]["router.py"].replace(
+                "ok = self.cache.put(tenant, route, val, int(now), ttl=ttl)\n        if ok:\n            self.metrics.hits += 1\n        else:\n            self.metrics.rejected += 1",
+                "ev = self.cache._evict_expired(int(now))\n        self.metrics.evicted += ev\n        ok = self.cache.put(tenant, route, val, int(now), ttl=ttl)\n        if ok:\n            self.metrics.hits += 1\n        else:\n            bucket.refund(1.0)\n            self.metrics.rejected += 1",
             ),
         }
         r1 = evaluate_code(rp1, json.dumps(fixed_cache))
         self.assertTrue(r1["ok"], r1)
-        self.assertEqual((r1["passed"], r1["total"]), (6, 6))
+        self.assertEqual((r1["passed"], r1["total"]), (8, 8))
 
         # 4. Vision PNG tasks: valid PNG header & base64 data URLs + multimodal runner payload
         for fam in ("vision_chart_qa", "vision_grid_path"):
@@ -233,12 +261,14 @@ class TestExtremeSuite(unittest.TestCase):
 
     def test_de_en_thousands_subj_rubric(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "de_en_thousands_subj"]
-        en_num = c0["spec"]["allowed_numbers"][0]
-        de_num = c1["spec"]["allowed_numbers"][0]
-        self.assertEqual(c0["spec"]["allowed_numbers"], [en_num])
-        self.assertEqual(c1["spec"]["allowed_numbers"], [de_num])
-        ok0 = f"The finely calibrated limiter would not have throttled throughput below {en_num} MiB/s unless the tenant had possibly already been insolvent."
-        ok1 = f"The service would not sustain a {de_num} billion row backlog unless the buffer were compacted during maintenance."
+        en_num, en_bare = c0["spec"]["allowed_numbers"]
+        de_num, de_bare = c1["spec"]["allowed_numbers"]
+        en_pct = f"{en_bare}%"
+        de_pct = f"{de_bare}%"
+        self.assertEqual(c0["spec"]["allowed_numbers"], [en_num, en_bare])
+        self.assertEqual(c1["spec"]["allowed_numbers"], [de_num, de_bare])
+        ok0 = f"The finely calibrated limiter would not have throttled throughput below {en_num} MiB/s or trimmed headroom by {en_pct} unless the tenant had already entered insolvency."
+        ok1 = f"The service would not sustain a {de_num} billion row backlog at {de_pct} headroom unless the buffer were compacted during maintenance."
         self.assertTrue(all(check_rubric_ext(c0, ok0).values()), check_rubric_ext(c0, ok0))
         self.assertTrue(all(check_rubric_ext(c1, ok1).values()), check_rubric_ext(c1, ok1))
         # Stray fragment numbers must be caught now that formatted numbers are parsed whole.
@@ -344,9 +374,9 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertFalse(check_rubric_ext({"spec": {"must_not_contain": ["got"]}}, "He got the prize.")["must_not_contain"])
         self.assertTrue(check_rubric_ext({"spec": {"min_words": 2, "max_words": 2}}, "1,247.5 MiB/s")["length"])
 
-        # 7. tool_chain_incident prompt clearly describes 5 tool calls
+        # 7. tool_chain_incident prompt clearly describes 6 tool calls
         tc = next(c for c in generate("extreme", families=["tool_chain_incident"], seed=2026, pairs=1))
-        self.assertIn("5 tool calls", tc["prompt"])
+        self.assertIn("6 tool calls", tc["prompt"])
 
         # 8. runner sets content_ok=False when finish_reason == "length"
         from opencast_bench.runner import rollout
