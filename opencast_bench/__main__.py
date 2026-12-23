@@ -46,7 +46,8 @@ def main():
     p.add_argument("--workers", type=positive, default=8)
     p.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS),
                    help="sampling seeds per task (default: 5 seeds for stabler results; pass --seeds 42 for 1x)")
-    p.add_argument("--temperature", type=float, default=0)
+    p.add_argument("--temperature", type=float, default=1.0,
+                   help="sampling temperature (default: 1.0; pass 0 for greedy decoding)")
     p.add_argument("--extra", type=json.loads, help="JSON object of server-specific sampling fields")
     p.add_argument("--timeout", type=positive, default=120, help="per-request socket timeout in seconds")
     cap_grp = p.add_mutually_exclusive_group()
