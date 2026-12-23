@@ -75,6 +75,7 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn("IQ4R", html)
         self.assertIn("BF16", html)
         self.assertIn("Pareto Frontier", html)
+        self.assertNotIn("Submit Result (PR)", html)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
         self.assertNotIn("<script>alert(1)</script>", html)
 

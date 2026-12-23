@@ -1369,9 +1369,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<header class="hero"><div>',
         '<h1>Best Benchmark Results</h1>',
         '<div class="sub"><span>Community leaderboard tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.</span></div>',
-        '</div>'
-        f'<a class="cta" href="{escape(repo_url)}/blob/main/CONTRIBUTING.md">Submit Result (PR)</a>'
-        '</header>',
+        '</div></header>',
         '<div class="grid">',
         '<div class="card highlight"><div class="label">Top Overall Score</div>'
         f'<div class="value">{_num(best_score["overall"]["overall_score"]) if best_score else "—"}</div>'
