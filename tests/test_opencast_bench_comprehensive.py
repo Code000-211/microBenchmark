@@ -177,8 +177,8 @@ class TestComprehensiveSuite(unittest.TestCase):
         # Dropping negation fails!
         bad_en = f"The throughput may drop by {nums_de[0]}%, even though an outage lasted {nums_de[1]} ms."
         self.assertFalse(grade(de_en, bad_en))
-        # Untranslated source term fails!
-        self.assertFalse(grade(de_en, f"Der Durchsatz must not drop {nums_de[0]}% outage {nums_de[1]} ms."))
+        # Forbidden legacy term fails!
+        self.assertFalse(grade(de_en, f"The rate cap must not drop {nums_de[0]}% outage {nums_de[1]} ms."))
 
         brief = next(generate("prose-quality", families=["structured_brief"], pairs=1))
         mc = brief["spec"]["must_contain"]
@@ -291,7 +291,7 @@ class TestComprehensiveSuite(unittest.TestCase):
             self.assertIn("Completed-Only", rhtml)
             self.assertIn("Format vs. Content", rhtml)
             self.assertIn("By Category", rhtml)
-            self.assertIn("Gesamt-Score", chtml)
+            self.assertIn("Overall Score", chtml)
             self.assertIn("Token-Efficiency", chtml)
             self.assertIn("Pareto", chtml)
 

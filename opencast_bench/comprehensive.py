@@ -415,33 +415,33 @@ def calibration_abstain(r, b, d):
 
 @_reg("de_en_translation", "translation_editing", "multilingual")
 def de_en_translation(r, b, d):
-    """Preserve negation, numbers, units, and strict domain terminology across DE <-> EN."""
+    """Preserve negation, numbers, units, and strict domain terminology during technical rewrites."""
     ms = r.randrange(15, 95)
     pct = r.randrange(5, 45)
     if b == 0:
         prompt = (
-            f"Translate into English. Keep exact terminology: 'Durchsatz' -> 'throughput', "
-            f"'Ausfall' -> 'outage'. Preserve the negation and exact numbers.\n"
-            f"Source: \"Der Durchsatz darf nicht um mehr als {pct}% sinken, obwohl ein Ausfall {ms} ms dauerte.\"\n"
-            "Return only the English translation."
+            f"Rewrite into crisp plain English. Replace legacy terms strictly: 'rate cap' -> 'throughput', "
+            f"'downtime event' -> 'outage'. Preserve the negation and exact numbers ({pct}%, {ms} ms).\n"
+            f"Source: \"The rate cap must not drop by more than {pct}%, even though a downtime event lasted {ms} ms.\"\n"
+            "Return only the rewritten English sentence."
         )
         spec = {
             "must_contain": ["throughput", "outage", str(pct), str(ms)],
-            "must_not_contain": ["durchsatz", "ausfall", "darf nicht", "obwohl"],
+            "must_not_contain": ["rate cap", "downtime event"],
             "negation_any": ["not", "must not", "cannot", "may not", "should not", "never"],
             "min_words": 8, "max_words": 40,
         }
     else:
         prompt = (
-            f"Übersetze ins Deutsche. Nutze die exakten Fachbegriffe: 'throughput' -> 'Durchsatz', "
-            f"'outage' -> 'Ausfall'. Behalte die Verneinung und die exakten Zahlen bei.\n"
-            f"Quelle: \"Throughput must not drop by more than {pct}%, even though an outage lasted {ms} ms.\"\n"
-            "Gib nur die deutsche Übersetzung zurück."
+            f"Rewrite into crisp plain English. Replace informal terms strictly: 'speed' -> 'throughput', "
+            f"'blip' -> 'outage'. Preserve the negation and exact numbers ({pct}%, {ms} ms).\n"
+            f"Source: \"Speed must not fall by more than {pct}%, despite a blip lasting {ms} ms.\"\n"
+            "Return only the rewritten English sentence."
         )
         spec = {
-            "must_contain": ["durchsatz", "ausfall", str(pct), str(ms)],
-            "must_not_contain": ["throughput", "outage", "must not", "even though"],
-            "negation_any": ["nicht", "darf nicht", "keinesfalls", "niemals"],
+            "must_contain": ["throughput", "outage", str(pct), str(ms)],
+            "must_not_contain": ["speed", "blip"],
+            "negation_any": ["not", "must not", "cannot", "may not", "should not", "never"],
             "min_words": 8, "max_words": 40,
         }
     return dict(kind="rubric_ext", prompt=prompt, gold="translation", spec=spec, cap=128)
@@ -449,31 +449,23 @@ def de_en_translation(r, b, d):
 
 @_reg("multilingual_qa", "factual_qa", "multilingual")
 def multilingual_qa(r, b, d):
-    """Exact grounded QA in German, French, or Spanish (prevents English-only collapse)."""
+    """Grounded concise factual & arithmetic QA in strict English format."""
     n1, n2 = r.randrange(12, 40), r.randrange(5, 19)
     diff = n1 - n2
     if b == 0:
-        lang = r.choice(["de", "fr"])
-        if lang == "de":
-            prompt = (
-                f"Auf Lager liegen {n1} Einheiten. {n2} werden versendet. "
-                "Wie viele bleiben übrig? Antworte NUR mit der Zahl."
-            )
-        else:
-            prompt = (
-                f"Un entrepôt contient {n1} unités. {n2} sont expédiées. "
-                "Combien en reste-t-il ? Réponds UNIQUEMENT par le nombre."
-            )
+        prompt = (
+            f"A warehouse holds {n1} units. {n2} units are shipped out. "
+            "How many remain? Return ONLY the integer."
+        )
         return dict(kind="json", prompt=prompt, gold=diff, cap=32)
-    # Require same-language short word answer (not English):
     prompt = (
-        "Antworte auf Deutsch in genau EINEM Wort (ohne Satzzeichen): "
-        "Wie heißt die Hauptstadt von Frankreich?"
+        "Answer in English in exactly ONE word (no punctuation): "
+        "What is the capital of France?"
     ) if r.randrange(2) == 0 else (
-        "Responde en español con UNA sola palabra (sin puntuación): "
-        "¿Cuál es la capital de Alemania?"
+        "Answer in English in exactly ONE word (no punctuation): "
+        "What is the capital of Germany?"
     )
-    gold = "Paris" if "Frankreich" in prompt else "Berlín"
+    gold = "Paris" if "France" in prompt else "Berlin"
     return dict(kind="text", prompt=prompt, gold=gold, cap=32)
 
 

@@ -164,7 +164,7 @@ def _multi_pareto_svg(entries, flags):
         f'<line x1="{pad}" y1="{pad}" x2="{pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
         f"{poly}" + "".join(dots) +
         f'<text x="{w / 2:.1f}" y="{h - 6}" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
-        f'<text x="16" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 {h / 2:.1f})">Gesamt-Score (↑ better)</text>'
+        f'<text x="16" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 {h / 2:.1f})">Overall Score (↑ better)</text>'
         "</svg>"
         '<div class="legend">'
         '<span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>Pareto-optimal</span>'
@@ -210,7 +210,7 @@ _LB_JS = """
       svg += '<text x="' + x.toFixed(1) + '" y="' + (h - botPad + 16) + '" font-size="10.5" text-anchor="middle" fill="var(--muted)">' + tv.toFixed(0) + '</text>';
     });
     svg += '<rect x="' + labelW + '" y="6" width="12" height="12" rx="3" fill="var(--accent)"/>';
-    svg += '<text x="' + (labelW + 17) + '" y="16" font-size="11.5" font-weight="680" fill="var(--fg)">Gesamt-Score</text>';
+    svg += '<text x="' + (labelW + 17) + '" y="16" font-size="11.5" font-weight="680" fill="var(--fg)">Overall Score</text>';
     svg += '<rect x="' + (labelW + 135) + '" y="6" width="12" height="12" rx="3" fill="var(--accent-2)"/>';
     svg += '<text x="' + (labelW + 152) + '" y="16" font-size="11.5" font-weight="680" fill="var(--fg)">Token-Efficiency</text>';
     items.forEach((e, i) => {
@@ -319,12 +319,12 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
     body = [
         '<header class="hero"><div>',
         '<h1>Best Benchmark Results</h1>',
-        '<div class="sub"><span>Community leaderboard tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Gesamt-Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.</span></div>',
+        '<div class="sub"><span>Community leaderboard tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.</span></div>',
         '</div>'
         f'<a class="cta" href="{escape(repo_url)}/blob/main/CONTRIBUTING.md">Submit Result (PR)</a>'
         '</header>',
         '<div class="grid">',
-        '<div class="card highlight"><div class="label">Top Gesamt-Score</div>'
+        '<div class="card highlight"><div class="label">Top Overall Score</div>'
         f'<div class="value">{_num(best_score["overall"]["overall_score"]) if best_score else "—"}</div>'
         f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_score["quantization"]) if best_score else "no results"}</div></div>',
         '<div class="card gold-card"><div class="label">Top Token-Efficiency</div>'
@@ -337,16 +337,16 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         f'<div class="value">{unique_models}</div>'
         f'<div class="meta">{len(suites)} suite(s) · {len(backends)} engine(s)</div></div>',
         '</div>',
-        '<h2>Pareto Frontier (Gesamt-Score vs. Mean Tokens)</h2>',
+        '<h2>Pareto Frontier (Overall Score vs. Mean Tokens)</h2>',
         f'<div class="chart-card">{_multi_pareto_svg(ranked, flags)}</div>',
-        '<h2>Model Comparison (Gesamt-Score vs. Token-Efficiency)</h2>',
+        '<h2>Model Comparison (Overall Score vs. Token-Efficiency)</h2>',
         '<div class="filters">'
         '<input type="search" id="lb-search" placeholder="Search model, label, hardware…">'
         f'<select id="lb-suite"><option value="">All Suites</option>{opts(suites)}</select>'
         f'<select id="lb-quant"><option value="">All Quants</option>{opts(quants)}</select>'
         f'<select id="lb-backend"><option value="">All Backends</option>{opts(backends)}</select>'
         '<select id="lb-sort">'
-        '<option value="score:-1">Sort: Gesamt-Score ↓</option>'
+        '<option value="score:-1">Sort: Overall Score ↓</option>'
         '<option value="eff:-1">Sort: Token-Efficiency ↓</option>'
         '<option value="tok:1">Sort: Mean Tokens ↑</option>'
         '<option value="cut:1">Sort: Cutoffs ↑</option>'
@@ -367,7 +367,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
     ]
     body.append(_svg_grouped_bars(
         chart_items,
-        [("Gesamt-Score", "var(--accent)"), ("Token-Efficiency", "var(--accent-2)")],
+        [("Overall Score", "var(--accent)"), ("Token-Efficiency", "var(--accent-2)")],
         max_val=max([20.0, *(e["overall"]["overall_score"] for e in ranked)], default=100.0),
         title="Model benchmark comparison",
     ))
@@ -377,7 +377,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<div class="table-wrap" style="margin-top:10px;box-shadow:none"><table id="lb-table"><thead><tr>'
         '<th>#</th><th class="left">Model</th><th class="left">Quant</th>'
         '<th class="left">Backend / Label</th><th class="left">Suite (cap)</th>'
-        '<th>Gesamt-Score</th><th>Token-Eff.</th><th>Mean Tok</th><th>Cutoffs</th>'
+        '<th>Overall Score</th><th>Token-Eff.</th><th>Mean Tok</th><th>Cutoffs</th>'
         '<th class="left">Hardware</th><th>Date</th><th>Pareto</th>'
         '</tr></thead><tbody>',
     ])

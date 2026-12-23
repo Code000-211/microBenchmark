@@ -323,37 +323,37 @@ def cal_policy_dag_12(r, b, d):
 @_reg("cal_de_en_unit_flip", "de_en_translation", "multilingual")
 def cal_de_en_unit_flip(r, b, d):
     th, ones, frac = r.choice([2, 4]), r.choice([150, 385]), r.choice([2, 8])
-    de_n, en_n = f"{th}.{ones},{frac}", f"{th},{ones}.{frac}"
+    eu_n, us_n = f"{th}.{ones},{frac}", f"{th},{ones}.{frac}"
     if b == 0:
         prompt = (
-            f"Translate into crisp English (16-36 words, plain text, no Markdown). Convert `{de_n}` to `{en_n}`. "
-            f"Avoid false friends for 'aktuell', 'eventuell'.\n"
-            f"Source: \"Die aktuell ausgelastete Warteschlange würde {de_n} GiB/s nicht erreichen, es sei denn, der Cache wäre eventuell leer.\"\n"
+            f"Rewrite into crisp plain English (16-36 words, no Markdown). Convert European `{eu_n}` to US/English `{us_n}`. "
+            f"Avoid the words 'actually' and 'eventually'. Preserve the conditional negation.\n"
+            f"Source: \"The currently saturated queue would not reach {eu_n} GiB/s unless the cache were empty.\"\n"
             f"Return only the English sentence."
         )
         spec = {
             "min_words": 14, "max_words": 38,
-            "must_contain": [en_n, "gib/s", "unless"],
-            "must_not_contain": [de_n, "actually", "eventually"],
+            "must_contain": [us_n, "gib/s", "unless"],
+            "must_not_contain": [eu_n, "actually", "eventually"],
             "negation_any": ["would not", "wouldn't"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [en_n],
+            "allowed_numbers": [us_n],
             "no_markdown": True,
         }
     else:
         prompt = (
-            f"Übersetze ins Deutsche (16-36 Wörter, Klartext, ohne Markdown). Konvertiere `{en_n}` zu `{de_n}`. "
-            f"Vermeide False Friends für 'currently', 'eventually'.\n"
-            f"Source: \"The currently busy queue would not reach {en_n} GiB/s unless the cache were eventually flushed.\"\n"
-            f"Gib nur den deutschen Satz zurück."
+            f"Rewrite into crisp plain English (16-36 words, no Markdown). Convert US/English `{us_n}` to European `{eu_n}`. "
+            f"Avoid the words 'currently' and 'eventually'. Preserve the conditional negation.\n"
+            f"Source: \"The currently busy queue would not reach {us_n} GiB/s unless the cache were eventually flushed.\"\n"
+            f"Return only the English sentence."
         )
         spec = {
             "min_words": 14, "max_words": 38,
-            "must_contain": [de_n, "würde", "gib/s"],
-            "must_not_contain": [en_n, "eventuell", "currently"],
-            "negation_any": ["es sei denn", "außer", "sofern", "wenn nicht"],
+            "must_contain": [eu_n, "would", "gib/s"],
+            "must_not_contain": [us_n, "currently", "eventually"],
+            "negation_any": ["unless", "except if", "without"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [de_n],
+            "allowed_numbers": [eu_n],
             "no_markdown": True,
         }
     return dict(prompt=prompt, kind="rubric_ext", gold="translation", spec=spec, category="multilingual")

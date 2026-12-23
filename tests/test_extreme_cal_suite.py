@@ -47,7 +47,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         en_n = t0["spec"]["allowed_numbers"][0]
         de_n = t1["spec"]["allowed_numbers"][0]
         ok0 = f"The currently busy queue would not reach {en_n} GiB/s unless the cache were empty."
-        ok1 = f"Die derzeit ausgelastete Warteschlange würde {de_n} GiB/s nicht erreichen, es sei denn, der Cache wäre geleert."
+        ok1 = f"The busy queue would not reach {de_n} GiB/s unless the cache were flushed during maintenance."
         self.assertTrue(all(check_rubric_ext(t0, ok0).values()), check_rubric_ext(t0, ok0))
         self.assertTrue(all(check_rubric_ext(t1, ok1).values()), check_rubric_ext(t1, ok1))
 

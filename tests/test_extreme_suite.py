@@ -98,7 +98,7 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(c0["spec"]["allowed_numbers"], [en_num])
         self.assertEqual(c1["spec"]["allowed_numbers"], [de_num])
         ok0 = f"The finely calibrated limiter would not have throttled throughput below {en_num} MiB/s unless the tenant had possibly already been insolvent."
-        ok1 = f"Der Dienst würde derzeit keinen Rückstau von {de_num} Milliarden Zeilen bewältigen, es sei denn, der Puffer würde schließlich verdichtet."
+        ok1 = f"The service would not sustain a {de_num} billion row backlog unless the buffer were compacted during maintenance."
         self.assertTrue(all(check_rubric_ext(c0, ok0).values()), check_rubric_ext(c0, ok0))
         self.assertTrue(all(check_rubric_ext(c1, ok1).values()), check_rubric_ext(c1, ok1))
         # Stray fragment numbers must be caught now that formatted numbers are parsed whole.

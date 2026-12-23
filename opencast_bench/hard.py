@@ -544,20 +544,20 @@ def subtle_bug_hunt(r, b, d):
 
 
 # =====================================================================
-# 7. Hard Translation with False Friends & Double Negation
+# 7. Hard Technical Rewrite with Terminology & Double Negation
 # =====================================================================
 
 @_reg("hard_translation", "translation_editing", "multilingual")
 def hard_translation(r, b, d):
-    """DE <-> EN with false friends ('eventuell', 'aktuell', 'bekommen') & double negation."""
+    """Strict English rewriting with forbidden sloppy synonyms and double negation."""
     ms = r.randrange(120, 480)
     if b == 0:
         prompt = (
-            f"Translate into crisp English (18-32 words, plain text, no markdown). "
-            f"Avoid literal false friends for 'aktuell', 'eventuell', 'bekommen'. "
+            f"Rewrite into crisp formal English (18-32 words, plain text, no markdown). "
+            f"Avoid the casual words 'actually', 'eventually', 'got', 'become', 'becomes'. "
             f"Preserve the double negation accurately (do NOT invert polarity!) and keep exact number {ms} ms.\n"
-            f"Source: \"Es ist nicht ausgeschlossen, dass der aktuell aktive Dienst eventuell nicht vor {ms} ms "
-            f"eine Bestätigung bekommt.\"\n"
+            f"Source: \"It cannot be ruled out that the active service might actually fail to get "
+            f"an acknowledgment before {ms} ms.\"\n"
             "Return only the English sentence."
         )
         spec = {
@@ -571,18 +571,18 @@ def hard_translation(r, b, d):
         }
     else:
         prompt = (
-            f"Übersetze ins Deutsche (16-30 Wörter, ohne Markdown). Nutze exakte Begriffe: "
-            f"'currently' -> 'aktuell' oder 'derzeit', 'possibly' -> 'möglicherweise' oder 'eventuell', "
-            f"'latency' -> 'Latenz'. Behalte die doppelte Verneinung und die Zahl {ms} ms exakt bei.\n"
-            f"Quelle: \"It is not impossible that the currently running service will possibly fail to receive "
-            f"an acknowledgment within {ms} ms, increasing latency.\"\n"
-            "Gib nur den deutschen Satz zurück."
+            f"Rewrite into crisp formal English (16-30 words, plain text, no markdown). "
+            f"Replace 'slowness' with 'latency', and avoid 'slowness', 'maybe', 'right now', 'ack'. "
+            f"Preserve the double negation and the exact value {ms} ms.\n"
+            f"Source: \"It is not impossible that the service running right now will maybe fail to receive "
+            f"an ack within {ms} ms, raising slowness.\"\n"
+            "Return only the English sentence."
         )
         spec = {
             "min_words": 12, "max_words": 32,
-            "must_contain": ["latenz", str(ms), "ms"],
-            "must_not_contain": ["currently", "possibly", "latency", "acknowledgment"],
-            "negation_any": ["nicht ausgeschlossen", "nicht unmöglich"],
+            "must_contain": ["latency", str(ms), "ms"],
+            "must_not_contain": ["slowness", "maybe", "right now", "ack"],
+            "negation_any": ["not impossible", "not ruled out", "cannot rule out", "not excluded"],
             "no_hallucinated_numbers": True,
             "allowed_numbers": [str(ms)],
             "no_markdown": True,

@@ -676,7 +676,7 @@ def _pareto_svg_compare(base_label, base_score, base_tok, cand_label, cand_score
         f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="8" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/>'
         f'<text x="{cx + 11:.1f}" y="{cy + 14:.1f}" font-size="11" font-weight="700" fill="var(--fg)">{escape(str(cand_label))} ({cand_score:.1f})</text></g>'
         f'<text x="{w / 2:.1f}" y="{h - 12}" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
-        f'<text x="14" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 14 {h / 2:.1f})">Gesamt-Score (↑ better)</text>'
+        f'<text x="14" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 14 {h / 2:.1f})">Overall Score (↑ better)</text>'
         "</svg>"
     )
 
@@ -720,7 +720,7 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
         + (f'<span class="pill {ps_cls}">Pareto: {escape(ps.upper())}</span>' if ps else "")
         + "</div></div></header>",
         '<div class="grid">',
-        f'<div class="card highlight"><div class="label">Gesamt-Score</div>'
+        f'<div class="card highlight"><div class="label">Overall Score</div>'
         f'<div class="value {_delta_cls(os_del)}">{"—" if os_val is None else f"{os_val:.2f}"}</div>'
         f'<div class="meta">{os_meta}</div></div>',
         f'<div class="card gold-card"><div class="label">Token-Efficiency</div>'
@@ -745,7 +745,7 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
         cmp_data["candidate"], cm.get("overall_score"), cm.get("mean_completion_tokens"),
     )
     if psvg:
-        parts.extend(["<h2>Pareto View (Gesamt-Score vs. Mean Tokens)</h2>", f'<div class="chart-card">{psvg}</div>'])
+        parts.extend(["<h2>Pareto View (Overall Score vs. Mean Tokens)</h2>", f'<div class="chart-card">{psvg}</div>'])
 
     def mc_val(key, fmt):
         return "—" if mc is None else fmt(mc.get(key))
@@ -868,7 +868,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         f'<span class="pill">domain macro = {_pct(ov.get("domain_macro"))}</span></div>',
         "</div></header>",
         '<div class="grid">',
-        f'<div class="card highlight"><div class="label">Gesamt-Score</div>'
+        f'<div class="card highlight"><div class="label">Overall Score</div>'
         f'<div class="value">{os_r}</div>'
         f'<div class="meta">category/domain macro (0–100)</div></div>',
         f'<div class="card gold-card"><div class="label">Token-Efficiency</div>'

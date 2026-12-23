@@ -112,18 +112,18 @@ def worked(r, b, d):
     a, z = r.sample(range(20, 600), 2)
     op = "-" if b else "+"
     answer = a-z if b else a+z
-    return plain(f"Zeige {a} {op} {z} als gelöstes Beispiel und die Umkehroperation als Probe. "
-                 "Exakt zwei Zeilen im Format a + b = c oder a - b = c, jeweils ein Leerzeichen. "
-                 "Beginne die Probe mit dem Ergebnis und verwende den zweiten Operanden erneut.",
+    return plain(f"Show {a} {op} {z} as a worked example and its inverse operation as a check. "
+                 "Return exactly two lines in the format `a + b = c` or `a - b = c`, with single spaces. "
+                 "Start the check line with the result and reuse the second operand.",
                  f"{a} {op} {z} = {answer}\n{answer} {'+' if b else '-'} {z} = {a}")
 
 
 @family("dialogue", "dialogue_persona", "train")
 def register(r, b, d):
     code = r.randint(10000, 99999)
-    return plain(f"Antworte {'förmlich' if b else 'informell'} mit genau diesem Muster, "
-                 f"jeweils nur die passende Alternative, ohne Klammern: [Ihr/Dein] Code ist {code}.",
-                 f"{'Ihr' if b else 'Dein'} Code ist {code}.")
+    return plain(f"Reply in a {'formal' if b else 'casual'} tone using only the matching template, "
+                 f"without brackets: [Your verification code is/Here's your code:] {code}.",
+                 f"{'Your verification code is' if b else 'Here' + chr(39) + 's your code:'} {code}.")
 
 
 @family("style", "prose_creative", "train")
@@ -176,7 +176,7 @@ def fractions(r, b, d):
 @family("persona", "dialogue_persona", "transfer")
 def speaker(r, b, d):
     old, new, other = r.sample(range(1000, 9900), 3)
-    return plain(f"Rollenübung. Kai hat Ticket {old}, Jo hat Ticket {other}. "
-                 f"Kai: »Mein Ticket wurde durch {new} ersetzt.« Jo: »Meins bleibt.« "
-                 f"Antworte aus Sicht von {'Jo' if b else 'Kai'} exakt im Format Mein Ticket: NUMMER",
-                 f"Mein Ticket: {other if b else new}")
+    return plain(f"Role-play exercise. Kai holds ticket {old}, Jo holds ticket {other}. "
+                 f"Kai: \"My ticket was replaced with {new}.\" Jo: \"Mine stays the same.\" "
+                 f"Reply from {'Jo' if b else 'Kai'}'s perspective in the exact format My ticket: NUMBER",
+                 f"My ticket: {other if b else new}")

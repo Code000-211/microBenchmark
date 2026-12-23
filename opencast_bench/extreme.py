@@ -996,41 +996,41 @@ def policy_dag_split(r, b, d):
 @_reg("de_en_thousands_subj", "de_en_translation", "multilingual")
 def de_en_thousands_subj(r, b, d):
     th, ones, frac = r.choice([1, 2, 3]), r.choice([247, 483, 619]), r.choice([5, 7])
-    de_num = f"{th}.{ones},{frac}"
-    en_num = f"{th},{ones}.{frac}"
+    eu_num = f"{th}.{ones},{frac}"
+    us_num = f"{th},{ones}.{frac}"
     if b == 0:
         prompt = (
-            f"Translate into crisp English (20-38 words, plain text, no Markdown). "
-            f"Convert the German number format `{de_num}` (dot thousands, comma decimal) to English `{en_num}` (comma thousands, dot decimal). "
-            f"Avoid literal false friends for 'eventuell', 'sensibel', 'Konkurs'. Preserve the counterfactual conditional.\n"
-            f"Source: \"Der sensibel kalibrierte Limiter hätte den Durchsatz nicht unter {de_num} MiB/s gedrosselt, "
-            f"es sei denn, der Mandant wäre eventuell bereits im Konkurs gewesen.\"\n"
+            f"Rewrite into crisp plain English (20-38 words, no Markdown). "
+            f"Convert the European number format `{eu_num}` (dot thousands, comma decimal) to standard US/English `{us_num}` (comma thousands, dot decimal). "
+            f"Avoid the words 'sensible', 'eventually', 'concurs', and preserve the counterfactual conditional.\n"
+            f"Source: \"The finely calibrated limiter would not have throttled throughput below {eu_num} MiB/s "
+            f"unless the tenant had possibly already entered insolvency.\"\n"
             f"Return only the English sentence."
         )
         spec = {
             "min_words": 18, "max_words": 40,
-            "must_contain": [en_num, "mib/s", "unless"],
-            "must_not_contain": [de_num, "sensible", "eventually", "concurs"],
+            "must_contain": [us_num, "mib/s", "unless"],
+            "must_not_contain": [eu_num, "sensible", "eventually", "concurs"],
             "negation_any": ["would not have", "wouldn't have"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [en_num],
+            "allowed_numbers": [us_num],
             "no_markdown": True,
         }
     else:
         prompt = (
-            f"Übersetze ins Deutsche (18-36 Wörter, Klartext, ohne Markdown). "
-            f"Konvertiere das englische Zahlenformat `{en_num}` (Komma Tausender, Punkt Dezimal) exakt ins Deutsche `{de_num}`! "
-            f"Vermeide False Friends für 'currently', 'eventually', 'billion'. Behalte Konjunktiv II exakt bei.\n"
-            f"Source: \"The service would not currently sustain a {en_num} billion row backlog unless the buffer were eventually compacted.\"\n"
-            f"Gib nur den deutschen Satz zurück."
+            f"Rewrite into crisp plain English (18-36 words, no Markdown). "
+            f"Convert the US/English number format `{us_num}` (comma thousands, dot decimal) to European `{eu_num}` (dot thousands, comma decimal)! "
+            f"Keep 'billion' and avoid 'currently', 'eventually', 'trillion'. Preserve the counterfactual conditional.\n"
+            f"Source: \"The service would not currently sustain a {us_num} billion row backlog unless the buffer were eventually compacted.\"\n"
+            f"Return only the English sentence."
         )
         spec = {
             "min_words": 16, "max_words": 38,
-            "must_contain": [de_num, "würde", "milliard"],
-            "must_not_contain": [en_num, "billion", "eventuell"],
-            "negation_any": ["es sei denn", "sofern", "außer", "wenn nicht"],
+            "must_contain": [eu_num, "would", "billion"],
+            "must_not_contain": [us_num, "currently", "eventually", "trillion"],
+            "negation_any": ["unless", "except if", "without"],
             "no_hallucinated_numbers": True,
-            "allowed_numbers": [de_num],
+            "allowed_numbers": [eu_num],
             "no_markdown": True,
         }
     return dict(prompt=prompt, kind="rubric_ext", gold="translation", spec=spec, category="multilingual")

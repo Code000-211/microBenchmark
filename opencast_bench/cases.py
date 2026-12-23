@@ -564,21 +564,21 @@ def missing(r, b, d):
 def formatting(r, b, d):
     xs = r.sample(range(20, 98), 6+2*d)
     sel = sorted(x for x in xs if x % 2 == b)
-    return exact(f"Aus {xs} nur {'ungerade' if b else 'gerade'} Werte auswählen. "
-                 "Gib ein Objekt mit anzahl (Zahl), ids (absteigend, jeweils mit Präfix A als String) "
-                 "und summe (Zahl) aus.", {"anzahl": len(sel), "ids": [f"A{x}" for x in sel[::-1]],
-                                          "summe": sum(sel)})
+    return exact(f"Select only {'odd' if b else 'even'} values from {xs}. "
+                 "Return a JSON object with count (integer), ids (descending, each prefixed with 'A' as a string), "
+                 "and sum (integer).", {"count": len(sel), "ids": [f"A{x}" for x in sel[::-1]],
+                                       "sum": sum(sel)})
 
 
 @family("translation", "translation_editing")
 def glossary(r, b, d):
     keys = r.sample(["Lake", "Port", "Stone", "Light", "Pine", "Bridge", "Hill", "Forest"], 3+d)
     tags = r.sample(range(101, 999), len(keys))
-    glossary = dict(zip(keys, r.sample(["See", "Hafen", "Stein", "Licht", "Kiefer", "Brücke", "Hügel"], len(keys))))
+    glossary = dict(zip(keys, r.sample(["Basin", "Harbor", "Granite", "Beacon", "Cedar", "Viaduct", "Ridge"], len(keys))))
     source = " / ".join(f"{word}<{tag}>" for word, tag in zip(keys, tags))
     target = " / ".join(f"{glossary[word]}<{tag}>" for word, tag in zip(keys, tags))
-    return dict(prompt=f"Technical localization. Mandatory EN→DE map {dump(glossary)}. "
-                f"Translate {'DE→EN' if b else 'EN→DE'} preserving all tags, spacing and order. "
+    return dict(prompt=f"Technical terminology rewrite. Mandatory source->target map {dump(glossary)}. "
+                f"Convert {'target->source' if b else 'source->target'} preserving all tags, spacing and order. "
                 f"Return plain text only.\n{target if b else source}",
                 kind="text", gold=source if b else target, cap=512)
 
@@ -588,12 +588,12 @@ def prose(r, b, d, creative):
     names = r.sample(["Berlin", "Hamburg", "Oslo", "Paris", "London", "Madrid"], 3)
     include = [names[0], names[1+b]]
     avoid = names[2-b]
-    genre = "eine kurze Hafengeschichte" if creative else "eine interne Notiz zur Lieferverzögerung"
+    genre = "a short harbor story" if creative else "an internal memo about a shipping delay"
     return dict(kind="rubric", spec=dict(starts=starts, lo=40, hi=65, include=include, avoid=avoid),
-                prompt=f"Verfasse {genre} auf Deutsch mit 40 bis 65 Wörtern insgesamt. "
-                f"Genau {len(starts)} unterschiedliche Zeilen, Anfangsbuchstaben {starts} in dieser Reihenfolge. "
-                f"{' und '.join(include)} jeweils exakt einmal als freistehendes Wort ohne Satzzeichen daran. "
-                f"Kein Vorkommen von {avoid}. Nur den Text.", cap=1024)
+                prompt=f"Write {genre} in English using 40 to 65 words total. "
+                f"Use exactly {len(starts)} distinct lines whose initial letters spell {starts} in order. "
+                f"Include each of {' and '.join(include)} exactly once as a standalone word with no attached punctuation. "
+                f"Do not mention {avoid}. Return only the text.", cap=1024)
 
 
 @family("professional", "professional_writing")
@@ -637,9 +637,9 @@ def booking(r, b, d):
 
 @family("format", "structured_format", "train")
 def frequency(r, b, d):
-    words = r.choices(["blau", "rot", "grün", "gelb", "grau"], k=8+4*d)
-    return exact(f"Zähle die Farbnamen in {' '.join(words)}. Objekt Farbe → Anzahl, "
-                 f"nur Häufigkeiten ab {1+b}.", {k: v for k, v in Counter(words).items() if v > b})
+    words = r.choices(["blue", "red", "green", "yellow", "gray"], k=8+4*d)
+    return exact(f"Count the color names in {' '.join(words)}. Return a JSON object mapping color -> count, "
+                 f"including only frequencies >= {1+b}.", {k: v for k, v in Counter(words).items() if v > b})
 
 
 @family("evidence", "source_grounded", "train")
