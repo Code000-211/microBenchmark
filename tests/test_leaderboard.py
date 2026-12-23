@@ -475,6 +475,38 @@ class TestLeaderboard(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "xenithium config has lossy flags"):
                 validate_submission(bad, base_dir=root)
 
+            # Individual HTML report also shows run details, engine tag, flags, notes, and XSS-escaped config
+            from opencast_bench.html_report import render_report_html
+            rep_html = render_report_html(
+                {
+                    "config": {"label": "preset-tp2", "model": entries[0]["model"],
+                               "seeds": [42, 43, 44, 45, 46], "temperature": 0.0,
+                               "no_cap": True, "allow_exec": True},
+                    "overall": {
+                        "n": 42, "accuracy": 0.79, "domain_macro": 0.79,
+                        "overall_score": 79.0, "token_efficiency_score": 26.2,
+                        "mean_completion_tokens": 2060.0, "completion_tokens": 86520,
+                        "cutoffs": 0, "completed_n": 42, "completed_accuracy": 0.79,
+                    },
+                    "domains": {"tsptw": {"n": 2, "accuracy": 0.5, "cutoffs": 0}},
+                },
+                model=entries[0]["model"],
+                quantization=entries[0]["quantization"],
+                meta={"backend": "xenithium", "hardware": "2x Arc Pro B70",
+                      "suite": "extreme", "date": "2026-12-23", "notes": "5x run test"},
+                config_info=entries[0]["_config_info"],
+                config_text=entries[0]["_config_yaml"] + "\n# <script>x</script>\n",
+            )
+            self.assertIn("Run Details &amp; Engine Config", rep_html)
+            self.assertIn("[xenithium]", rep_html)
+            self.assertIn("LOSSY", rep_html)
+            self.assertIn("xen_kv: int8-v4", rep_html)
+            self.assertIn("no cap (max_tokens omitted)", rep_html)
+            self.assertIn("5× [42, 43, 44, 45, 46]", rep_html)
+            self.assertIn("2x Arc Pro B70", rep_html)
+            self.assertIn("&lt;script&gt;x&lt;/script&gt;", rep_html)
+            self.assertNotIn("<script>x</script>", rep_html)
+
 
 if __name__ == "__main__":
     unittest.main()

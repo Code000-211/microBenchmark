@@ -24,10 +24,13 @@ def main():
     # Page 1: Latest featured run report (docs/report.html)
     if entries:
         top = max(entries, key=lambda e: (e["overall"]["n"], e["overall"]["overall_score"], -e["overall"]["mean_completion_tokens"]))
+        cap_txt = f"cap={top['max_tokens']}" if top["max_tokens"] else "no cap"
         rep_data = {
             "config": {
-                "label": f"{top['label']} ({top['suite']}, cap={top['max_tokens']})",
+                "label": f"{top['label']} ({top['suite']}, {cap_txt})",
                 "model": top["model"],
+                "max_tokens": top["max_tokens"],
+                "no_cap": top["max_tokens"] is None,
             },
             "overall": {
                 "n": top["overall"]["n"],
@@ -48,9 +51,27 @@ def main():
             "categories": top.get("categories") or None,
             "domains": top.get("domains") or {},
         }
+        meta = {
+            "model": top["model"],
+            "quantization": top["quantization"],
+            "backend": top.get("backend"),
+            "hardware": top.get("hardware"),
+            "suite": top.get("suite"),
+            "max_tokens": top.get("max_tokens"),
+            "date": top.get("date"),
+            "submitter": top.get("submitter"),
+            "notes": top.get("notes"),
+        }
         (docs_dir / "report.html").write_text(
-            render_report_html(rep_data, model=top["model"], quantization=top["quantization"],
-                               leaderboard_href="index.html"),
+            render_report_html(
+                rep_data,
+                model=top["model"],
+                quantization=top["quantization"],
+                leaderboard_href="index.html",
+                meta=meta,
+                config_info=top.get("_config_info"),
+                config_text=top.get("_config_yaml"),
+            ),
             encoding="utf-8",
         )
     print(f"Built {docs_dir / 'index.html'} and {docs_dir / 'report.html'}")

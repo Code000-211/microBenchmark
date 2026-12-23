@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import re
 
-from .html_report import _CSS, _THEME_JS, _num, _pct, _svg_grouped_bars
+from .html_report import _CSS, _THEME_JS, _num, _pct, _svg_grouped_bars, render_config_badge, render_config_block
 from .metrics import pareto_relation, token_efficiency
 
 REQUIRED_FIELDS = (
@@ -1314,43 +1314,10 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         ov = e["overall"]
         ci = e.get("_config_info") or {"has_config": False, "status": "missing", "flags": [], "notes": [], "sha256": None, "path": None}
         c_status = ci["status"]
-        if c_status == "lossless":
-            c_badge = f'<span class="pill pos" title="SHA-256: {escape(str(ci["sha256"]))}">LOSSLESS</span>'
-        elif c_status == "lossy":
-            tip_flags = "; ".join(ci.get("flags") or [])
-            c_badge = f'<span class="pill neg" title="{escape(tip_flags)}">LOSSY</span>'
-        elif c_status == "unknown":
-            c_badge = f'<span class="pill" title="SHA-256: {escape(str(ci["sha256"]))}">CFG</span>'
-        else:
-            c_badge = '<span class="muted">no cfg</span>'
-        if ci.get("has_config") and e.get("_config_yaml"):
-            src_lbl = escape(ci.get("path") or "inline")
-            sha_short = escape((ci.get("sha256") or "")[:12])
-            flags_line = (
-                f'<div class="meta" style="color:var(--neg)">Lossy flags: {escape(", ".join(ci["flags"]))}</div>'
-                if ci.get("flags") else ""
-            )
-            notes_line = (
-                f'<div class="meta">Notes: {escape(", ".join(ci["notes"]))}</div>'
-                if ci.get("notes") else ""
-            )
-            eng_tag = f' <span class="muted">[{escape(ci["engine"])}]</span>' if ci.get("engine") not in (None, "unknown") else ""
-            det_parts = []
-            if ci.get("inferred_model"):
-                det_parts.append(f"model={ci['inferred_model']}")
-            if ci.get("inferred_quantization"):
-                det_parts.append(f"quant={ci['inferred_quantization']}")
-            det_line = (
-                f'<div class="meta">Auto-detected: {escape(", ".join(det_parts))}</div>'
-                if det_parts else ""
-            )
-            cfg_blocks.append(
-                f'<details style="margin-top:8px"><summary>{escape(e["model"])} · {escape(e["quantization"])} · {escape(e["label"])}{eng_tag} '
-                f'({src_lbl}, <code>{sha_short}</code>) — {c_badge}</summary>'
-                f'{det_line}{flags_line}{notes_line}'
-                f'<pre style="overflow-x:auto;padding:12px;border-radius:10px;background:var(--card-2);border:1px solid var(--border);font-size:0.78rem"><code>{escape(e["_config_yaml"])}</code></pre>'
-                '</details>'
-            )
+        c_badge = render_config_badge(ci)
+        block = render_config_block(f"{e['model']} · {e['quantization']} · {e['label']}", ci, e.get("_config_yaml"))
+        if block:
+            cfg_blocks.append(block)
         rcls = f" rank-{i}" if i <= 3 else ""
         search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'

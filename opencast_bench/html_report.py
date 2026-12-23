@@ -869,13 +869,71 @@ def render_compare_html(cmp_data, *, leaderboard_href=None):
                  leaderboard_href=leaderboard_href, extra_js=_DOMAIN_FILTER_JS)
 
 
-def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_href=None):
+def render_config_badge(ci):
+    """Return HTML pill badge for an engine config analysis dict."""
+    if not ci:
+        return '<span class="muted">no cfg</span>'
+    c_status = ci.get("status", "missing")
+    sha = escape(str(ci.get("sha256") or ""))
+    if c_status == "lossless":
+        return f'<span class="pill pos" title="SHA-256: {sha}">LOSSLESS</span>'
+    if c_status == "lossy":
+        tip_flags = "; ".join(ci.get("flags") or [])
+        return f'<span class="pill neg" title="{escape(tip_flags)}">LOSSY</span>'
+    if c_status == "unknown":
+        return f'<span class="pill" title="SHA-256: {sha}">CFG</span>'
+    return '<span class="muted">no cfg</span>'
+
+
+def render_config_block(title, ci, config_text, *, open_by_default=False):
+    """Render an expandable XSS-escaped engine config viewer (YAML / TOML / ENV)."""
+    if not ci or not ci.get("has_config") or not config_text:
+        return ""
+    c_badge = render_config_badge(ci)
+    src_lbl = escape(ci.get("path") or "inline")
+    sha_full = escape(str(ci.get("sha256") or ""))
+    sha_short = sha_full[:12]
+    eng_tag = f' <span class="muted">[{escape(ci["engine"])}]</span>' if ci.get("engine") not in (None, "unknown") else ""
+    det_parts = []
+    if ci.get("inferred_model"):
+        det_parts.append(f"model={ci['inferred_model']}")
+    if ci.get("inferred_quantization"):
+        det_parts.append(f"quant={ci['inferred_quantization']}")
+    det_line = f'<div class="meta">Auto-detected: {escape(", ".join(det_parts))}</div>' if det_parts else ""
+    flags_line = (
+        f'<div class="meta" style="color:var(--neg)">Lossy flags: {escape(", ".join(ci["flags"]))}</div>'
+        if ci.get("flags") else ""
+    )
+    notes_line = (
+        f'<div class="meta">Notes: {escape(", ".join(ci["notes"]))}</div>'
+        if ci.get("notes") else ""
+    )
+    open_attr = " open" if open_by_default else ""
+    return (
+        f'<details{open_attr} style="margin-top:8px"><summary>{escape(title)}{eng_tag} '
+        f'({src_lbl}, <code title="{sha_full}">{sha_short}</code>) — {c_badge}</summary>'
+        f'{det_line}{flags_line}{notes_line}'
+        f'<pre style="overflow-x:auto;padding:12px;border-radius:10px;background:var(--card-2);border:1px solid var(--border);font-size:0.78rem"><code>{escape(config_text)}</code></pre>'
+        '</details>'
+    )
+
+
+def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_href=None,
+                       meta=None, config_info=None, config_text=None):
     """Render a single-run `report()` result as a polished, self-contained HTML report."""
     ov = rep_data["overall"]
     cfg = rep_data.get("config") or {}
+    meta = dict(meta or {})
     label = escape(str(cfg.get("label", "run")))
-    model_lbl = escape(str(model or cfg.get("model", "")))
-    quant_badge = f'<span class="quant-tag">{escape(str(quantization))}</span>' if quantization else ""
+    model_str = str(model or cfg.get("model") or meta.get("model") or "")
+    model_lbl = escape(model_str)
+    quant_str = str(quantization or meta.get("quantization") or "")
+    quant_badge = f'<span class="quant-tag">{escape(quant_str)}</span>' if quant_str else ""
+    cfg_pill = ""
+    if config_info and config_info.get("has_config"):
+        eng = config_info.get("engine")
+        eng_pill = f'<span class="pill">{escape(eng)}</span>' if eng not in (None, "unknown") else ""
+        cfg_pill = eng_pill + render_config_badge(config_info)
     os_r = _num(ov.get("overall_score"))
     eff_r = _num(ov.get("token_efficiency_score"))
     parts = [
@@ -883,7 +941,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         f"<h1>{label}</h1>",
         f'<div class="sub"><span class="pill accent">{model_lbl}</span>{quant_badge}'
         f'<span class="pill">n = {ov["n"]}</span>'
-        f'<span class="pill">domain macro = {_pct(ov.get("domain_macro"))}</span></div>',
+        f'<span class="pill">domain macro = {_pct(ov.get("domain_macro"))}</span>{cfg_pill}</div>',
         "</div></header>",
         '<div class="grid">',
         f'<div class="card highlight"><div class="label">Overall Score</div>'
@@ -952,6 +1010,56 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
             f'<details><summary>All {len(domains)} individual domains</summary>',
             f'<div style="margin-top:10px">{_svg_grouped_bars(dom_items, [("Accuracy", "var(--accent)")], max_val=100.0, unit="%", title="Domain accuracy chart")}</div></details>',
         ])
+
+    # Run Details & Engine Config section
+    detail_rows = []
+    if model_str:
+        detail_rows.append(("Model", model_str))
+    if quant_str:
+        detail_rows.append(("Quantization", quant_str))
+    for lbl_key, m_key in (
+        ("Backend", "backend"),
+        ("Hardware", "hardware"),
+        ("Suite", "suite"),
+        ("Date", "date"),
+        ("Submitter", "submitter"),
+    ):
+        if meta.get(m_key):
+            detail_rows.append((lbl_key, str(meta[m_key])))
+    if cfg.get("no_cap"):
+        detail_rows.append(("Token Cap", "no cap (max_tokens omitted)"))
+    elif meta.get("max_tokens", cfg.get("max_tokens")) is not None:
+        mt_val = meta.get("max_tokens", cfg.get("max_tokens"))
+        detail_rows.append(("Token Cap", f"{mt_val} tokens" if mt_val else "no cap"))
+    elif "max_tokens" in meta and meta["max_tokens"] is None:
+        detail_rows.append(("Token Cap", "no cap"))
+    seeds_val = cfg.get("seeds") or meta.get("seeds")
+    if seeds_val:
+        detail_rows.append(("Seeds / Repeats", f"{len(seeds_val)}× {list(seeds_val)}"))
+    if cfg.get("temperature") is not None:
+        detail_rows.append(("Temperature", str(cfg["temperature"])))
+    if cfg.get("extra"):
+        detail_rows.append(("Extra Sampling", str(cfg["extra"])))
+    if cfg.get("allow_exec"):
+        detail_rows.append(("Code Exec", "enabled (isolated python -I)"))
+    if cfg.get("judge_model"):
+        detail_rows.append(("Judge Model", str(cfg["judge_model"])))
+    if meta.get("notes"):
+        detail_rows.append(("Notes", str(meta["notes"])))
+
+    if detail_rows or (config_info and config_info.get("has_config")):
+        parts.append("<h2>Run Details &amp; Engine Config</h2>")
+    if detail_rows:
+        rows_html = "".join(
+            f'<tr><th class="left" style="width:200px">{escape(k)}</th><td class="left">{escape(v)}</td></tr>'
+            for k, v in detail_rows
+        )
+        parts.append(f'<div class="table-wrap" style="box-shadow:none"><table><tbody>{rows_html}</tbody></table></div>')
+    if config_info and config_info.get("has_config") and config_text:
+        title = f"{model_str or 'Run'} · {quant_str or '—'} · {cfg.get('label', 'run')}"
+        parts.append(render_config_block(title, config_info, config_text, open_by_default=True))
+    elif config_info and not config_info.get("has_config") and (meta.get("backend") or meta.get("suite")):
+        parts.append('<div class="meta" style="margin-top:8px">Engine config: <em>not attached for this run</em>.</div>')
 
     return _page(f"microBenchmark Report: {cfg.get('label', 'run')}",
                  "\n".join(parts), rep_data, active="report",
