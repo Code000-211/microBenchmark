@@ -73,6 +73,24 @@ python -m microbenchmark compare stock.jsonl cand.jsonl --json-out cmp.json --ht
 python scripts/build_site.py
 ```
 
+### Recommended presets
+
+Match `--workers` to your server's parallel slots (`max_slots`). Bump `--timeout` up from the `120s` default if your model spends a long time inside `<think>…</think>`.
+
+```bash
+# Standard run (5 seeds, temp=1.0, 32k cap, 8 parallel requests)
+python -m microbenchmark run tasks.jsonl run.jsonl \
+  --base-url http://127.0.0.1:8098/v1 --model your-model \
+  --label stock --allow-exec --workers 8 --timeout 600
+
+# Slow / single-request server (1 request at a time, 1x seed, resumable)
+python -m microbenchmark run tasks.jsonl run.jsonl \
+  --base-url http://127.0.0.1:8098/v1 --model your-model \
+  --label stock --allow-exec --workers 1 --seeds 42 --timeout 1800 --resume
+```
+
+Drop `--seeds 42` on the single-request preset if you want the full 5× run, and add `--text-only` at `generate` time if the model doesn't take images.
+
 `--allow-exec` evaluates generated Python, SQLite, regex, and multi-file repo patches inside an isolated `python -I` subprocess with timeouts, rlimits, and an AST import/call blocklist (including forbidding `float`/`struct`/`decimal`/`math` where specified). It is off by default.
 
 ## Leaderboard submissions
