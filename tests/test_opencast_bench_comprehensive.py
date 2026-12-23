@@ -310,6 +310,71 @@ class TestComprehensiveSuite(unittest.TestCase):
         self.assertEqual(pareto_relation(70, 1000, 80, 1500), "tradeoff")
         self.assertEqual(pareto_relation(70, 1000, 70, 1000), "tie")
 
+    def test_cap_toggle_on_and_off(self):
+        import json
+        import subprocess
+        import sys
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from opencast_bench.runner import http_client, rollout, run
+
+        seen = []
+
+        class _H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length", "0"))
+                seen.append(json.loads(self.rfile.read(n)))
+                resp = json.dumps({
+                    "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(resp)))
+                self.end_headers()
+                self.wfile.write(resp)
+
+            def log_message(self, *args):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), _H)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+            comp = http_client(url, "m", 0.0, 5)
+            case = {"id": "c1", "pair": "p1", "variant": "a", "family": "f", "domain": "d",
+                    "route": "r", "split": "s", "kind": "text", "prompt": "hi", "gold": "ok", "cap": 32768}
+            # Cap ON (default manifest cap) -> sends max_tokens=32768
+            rollout(case, 1, comp, no_cap=False)
+            self.assertEqual(seen[-1]["max_tokens"], 32768)
+            # Cap ON (override) -> sends max_tokens=512
+            rollout(case, 1, comp, max_tokens=512, no_cap=False)
+            self.assertEqual(seen[-1]["max_tokens"], 512)
+            # Cap OFF -> omits max_tokens completely
+            rollout(case, 1, comp, no_cap=True)
+            self.assertNotIn("max_tokens", seen[-1])
+
+            # run() rejects combining no_cap and max_tokens
+            with tempfile.TemporaryDirectory() as tmp:
+                mf = Path(tmp) / "m.jsonl"
+                mf.write_text(dump(case) + "\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "no_cap"):
+                    run(str(mf), str(Path(tmp) / "o.jsonl"), "lbl", url, "m", [42], max_tokens=100, no_cap=True)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # CLI rejects combining --no-cap and --max-tokens
+        proc = subprocess.run(
+            [sys.executable, "-m", "opencast_bench", "run", "m.jsonl", "o.jsonl",
+             "--label", "t", "--max-tokens", "100", "--no-cap"],
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("not allowed with argument", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

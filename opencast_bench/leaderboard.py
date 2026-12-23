@@ -693,8 +693,8 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
         elif not isinstance(val, str) or not val.strip():
             raise ValueError(f"{origin}: '{sfield}' must be a non-empty string")
     mt = obj["max_tokens"]
-    if isinstance(mt, bool) or not isinstance(mt, int) or mt < 1:
-        raise ValueError(f"{origin}: 'max_tokens' must be a positive integer")
+    if mt is not None and (isinstance(mt, bool) or not isinstance(mt, int) or mt < 1):
+        raise ValueError(f"{origin}: 'max_tokens' must be a positive integer or null (no cap)")
     try:
         date.fromisoformat(str(obj["date"]))
     except ValueError as exc:
@@ -890,7 +890,8 @@ _LB_JS = """
       if (i % 2 === 1) svg += '<rect x="0" y="' + y0 + '" width="' + w + '" height="' + rowH + '" rx="6" fill="var(--card-2)" opacity="0.55"/>';
       const lbl = e.model + ' · ' + e.quantization;
       const short = lbl.length <= 32 ? lbl : lbl.slice(0, 31) + '…';
-      const sub = e.backend + ' · ' + e.suite + ' (cap ' + e.max_tokens + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok';
+      const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
+      const sub = e.backend + ' · ' + e.suite + ' (' + capLbl + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok';
       const tip = lbl + ' | ' + sub + ' | Score ' + e.overall.overall_score.toFixed(2) + ' | Eff ' + e.overall.token_efficiency_score.toFixed(2);
       const sw = Math.max(e.overall.overall_score > 0 ? 3 : 0, sx(e.overall.overall_score) - labelW);
       const ew = Math.max(e.overall.token_efficiency_score > 0 ? 3 : 0, sx(e.overall.token_efficiency_score) - labelW);
@@ -1127,7 +1128,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'<td class="left"><strong>{escape(e["model"])}</strong></td>'
             f'<td class="left"><span class="quant-tag">{escape(e["quantization"])}</span></td>'
             f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
-            f'<td class="left">{escape(e["suite"])} <span class="muted">({e["max_tokens"]})</span></td>'
+            f'<td class="left">{escape(e["suite"])} <span class="muted">({escape(str(e["max_tokens"]) if e["max_tokens"] else "no cap")})</span></td>'
             f'<td><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></td>'
             f'<td>{_num(ov["token_efficiency_score"])}</td>'
             f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'

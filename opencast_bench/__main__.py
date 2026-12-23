@@ -46,7 +46,10 @@ def main():
     p.add_argument("--temperature", type=float, default=0)
     p.add_argument("--extra", type=json.loads, help="JSON object of server-specific sampling fields")
     p.add_argument("--timeout", type=positive, default=120, help="per-request socket timeout in seconds")
-    p.add_argument("--max-tokens", type=positive, help="override each turn's generated token limit")
+    cap_grp = p.add_mutually_exclusive_group()
+    cap_grp.add_argument("--max-tokens", type=positive, help="enable/override each turn's generated token cap")
+    cap_grp.add_argument("--no-cap", action="store_true",
+                         help="disable the per-turn max_tokens cap (omit max_tokens from API requests)")
     p.add_argument("--minutes", type=float, help="stop submitting new episodes after this many minutes")
     p.add_argument("--resume", action="store_true")
     p.add_argument("--allow-exec", action="store_true",

@@ -388,7 +388,8 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
       if (i % 2 === 1) svg += '<rect x="0" y="' + y0 + '" width="' + w + '" height="' + rowH + '" rx="6" fill="var(--card-2)" opacity="0.55"/>';
       const lbl = e.model + ' · ' + e.quantization;
       const short = lbl.length <= 32 ? lbl : lbl.slice(0, 31) + '…';
-      const sub = e.backend + ' · ' + e.suite + ' (cap ' + e.max_tokens + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok';
+      const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
+      const sub = e.backend + ' · ' + e.suite + ' (' + capLbl + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok';
       const tip = lbl + ' | ' + sub + ' | Score ' + e.overall.overall_score.toFixed(2) + ' | Eff ' + e.overall.token_efficiency_score.toFixed(2);
       const sw = Math.max(e.overall.overall_score > 0 ? 3 : 0, sx(e.overall.overall_score) - labelW);
       const ew = Math.max(e.overall.token_efficiency_score > 0 ? 3 : 0, sx(e.overall.token_efficiency_score) - labelW);

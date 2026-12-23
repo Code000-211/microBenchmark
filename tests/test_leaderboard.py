@@ -47,6 +47,16 @@ class TestLeaderboard(unittest.TestCase):
         bad_date["date"] = "not-a-date"
         with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
             validate_submission(bad_date)
+        # Uncapped runs (max_tokens: null) are valid and rendered as "no cap"
+        uncapped = _sample()
+        uncapped["max_tokens"] = None
+        validate_submission(uncapped)
+        html_unc = render_leaderboard_html([uncapped])
+        self.assertIn("(no cap)", html_unc)
+        bad_mt = _sample()
+        bad_mt["max_tokens"] = 0
+        with self.assertRaisesRegex(ValueError, "max_tokens"):
+            validate_submission(bad_mt)
 
     def test_pareto_flags_per_suite(self):
         entries = [

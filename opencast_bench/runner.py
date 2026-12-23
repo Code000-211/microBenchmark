@@ -47,7 +47,9 @@ def http_client(base_url, model, temperature, timeout, extra=None, retries=2, ba
 
     def complete(messages, tools, seed, cap):
         body = dict(model=model, messages=messages, temperature=temperature,
-                    max_tokens=cap, seed=seed, stream=False, **extra)
+                    seed=seed, stream=False, **extra)
+        if cap is not None:
+            body["max_tokens"] = cap
         if tools:
             body["tools"] = tools
         payload = dump(body).encode()
@@ -118,7 +120,7 @@ def judge_client(base_url, model, timeout=60):
     return score
 
 
-def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None):
+def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None, no_cap=False):
     start = time.monotonic()
     episode = None
     is_tool_recovery = case["kind"] == "tool_recovery"
@@ -132,7 +134,7 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None)
     if "category" in case:
         row["category"] = case["category"]
     row.update(sample_seed=seed, turns=turns, steps=steps, cutoff=False, error=None)
-    cap = max_tokens or case["cap"]
+    cap = None if no_cap else (max_tokens or case["cap"])
     exec_kinds = ("code_exec", "sql_exec", "regex_exec")
     for i in range(turns):
         if episode:
@@ -260,7 +262,9 @@ def load_runs(path, allow_errors=False):
 
 def run(manifest, output, label, base_url, model, seeds, workers=8, temperature=0.0,
         timeout=120, max_tokens=None, extra=None, resume=False, minutes=None,
-        allow_exec=False, judge_url=None, judge_model=None):
+        allow_exec=False, judge_url=None, judge_model=None, no_cap=False):
+    if no_cap and max_tokens is not None:
+        raise ValueError("cannot combine no_cap with max_tokens")
     cases = load_manifest(manifest)
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("provide unique sampling seeds")
@@ -270,6 +274,8 @@ def run(manifest, output, label, base_url, model, seeds, workers=8, temperature=
     config = dict(manifest=digest(cases), seeds=seeds, temperature=temperature,
                   max_tokens=max_tokens, extra=extra or {}, model=model, label=label,
                   total=len(cases)*len(seeds), version=1)
+    if no_cap:
+        config["no_cap"] = True
     if allow_exec:
         config["allow_exec"] = True
     if judge_url and judge_model:
@@ -302,7 +308,7 @@ def run(manifest, output, label, base_url, model, seeds, workers=8, temperature=
                     item = next(jobs, None)
                     if item is None:
                         break
-                    pending.add(pool.submit(rollout, *item, complete, max_tokens, allow_exec, judge))
+                    pending.add(pool.submit(rollout, *item, complete, max_tokens, allow_exec, judge, no_cap))
                 if not pending:
                     break
                 finished, pending = cf.wait(pending, return_when=cf.FIRST_COMPLETED)

@@ -43,6 +43,7 @@ Optional companion fields:
 - `config_sha256` / `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact config text (verified in CI).
 - `lossless`: optional boolean claim (`true` / `false`).
 - `model` / `quantization`: may be omitted or set to `"auto"` when an attached config allows auto-detection.
+- `max_tokens`: positive integer for capped runs, or `null` for `--no-cap` runs (displayed as `no cap`).
 
 CI inspects the config with a stdlib-only checker (`analyze_engine_config`) supporting **Radiance YAML**, **Saber (`saber-engine`) TOML/YAML**, and **Xenithium `.env`**, automatically inferring `engine`, `model`, and `quantization`, and flagging common lossy settings:
 
