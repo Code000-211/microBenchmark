@@ -60,9 +60,17 @@ class TestExtremeSuite(unittest.TestCase):
             self.assertEqual(extreme._ref_fma16(*tc["args"]), tc["expected"])
         for tc in c1["spec"]["tests"]:
             self.assertEqual(extreme._ref_div16(*tc["args"]), tc["expected"])
+        # Verify sNaN vs qNaN & tininess-AFTER-rounding flag semantics
+        self.assertEqual(extreme._ref_fma16(0x7C01, 0x0000, 0x3C00, "RNE"), [0x7E00, 16])  # sNaN -> NV
+        self.assertEqual(extreme._ref_fma16(0x7E01, 0x3C00, 0x3C00, "RNE"), [0x7E00, 0])   # qNaN -> 0
+        self.assertEqual(extreme._ref_fma16(0x0001, 0x3800, 0x03FF, "RNE"), [0x0400, 3])   # tiny after rounding!
+        self.assertEqual(extreme._ref_fma16(0x0003, 0x3400, 0x03FF, "RNE"), [0x0400, 1])   # NOT tiny after rounding!
+        self.assertEqual(extreme._ref_div16(0x7C01, 0x0000, "RNE"), [0x7E00, 16])          # sNaN/0 -> NV
+        self.assertEqual(extreme._ref_div16(0x7E00, 0x0000, "RNE"), [0x7E00, 0])           # qNaN/0 -> 0
+        self.assertEqual(extreme._ref_div16(0x3C00, 0x0000, "RNE"), [0x7C00, 8])           # 1/0 -> DZ
         # Verify AST blocks float/struct/decimal/math cheating
-        self.assertFalse(evaluate_code(c0, "import struct\ndef fma16(a,b,c,rm): return 0")["ok"])
-        self.assertFalse(evaluate_code(c1, "def div16(a,b,rm): return int(float(a))")["ok"])
+        self.assertFalse(evaluate_code(c0, "import struct\ndef fma16(a,b,c,rm): return [0, 0]")["ok"])
+        self.assertFalse(evaluate_code(c1, "def div16(a,b,rm): return [int(float(a)), 0]")["ok"])
 
     def test_lb_min_cost_flow_reference(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "lb_min_cost_flow"]
@@ -96,23 +104,29 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 16)
         self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 524)
         self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 165)
-        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"], {"better_all_strata": "A", "better_pooled": "B", "pooled_diff_frac": [749, 3060]})
-        self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"], {"better_all_strata": "mixed", "better_pooled": "X", "pooled_diff_frac": [23, 110]})
+        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"], {"better_all_observed_strata": "A", "guaranteed_pooled_winner": "B", "min_advantage_frac": [109, 1440]})
+        self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"], {"better_all_observed_strata": "mixed", "guaranteed_pooled_winner": "ambiguous", "min_advantage_frac": [0, 1]})
         self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"], {"current_name": "zero-trust-gw", "current_owner": "id-access", "slo_ms": 440})
         self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"], {"current_name": "corpus-index", "current_owner": "rag-platform", "slo_ms": 560})
-        self.assertEqual(by_fam["policy_dag_split"][0]["gold"], {"value": 112, "winner_id": "M17", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M22"]})
+        self.assertEqual(by_fam["policy_dag_split"][0]["gold"], {"value": 120, "winner_id": "M17", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M22"]})
         self.assertEqual(by_fam["policy_dag_split"][1]["gold"], {"value": 64, "winner_id": "M21", "overridden_ids": ["M01", "M02", "M04", "M05", "M06", "M17"]})
-        self.assertEqual(by_fam["state_patch_strict"][0]["gold"], {"mode": "strict", "retries": 6, "bonus": 5, "tags": ["eu", "api", "done", "v2"], "meta": {"tier": 4, "score": 13}})
-        self.assertEqual(by_fam["state_patch_strict"][1]["gold"], {"mode": "lockdown", "retries": 12, "bonus": 8, "tags": ["alert", "canary", "v3"], "meta": {"tier": 2, "active": False, "score": 15}})
-        self.assertEqual(by_fam["bug_witness_set"][0]["gold"], ["T1", "T10", "T2", "T4", "T5", "T6"])
-        self.assertEqual(by_fam["bug_witness_set"][1]["gold"], ["T10", "T2", "T4", "T6", "T7", "T8"])
-        # Verify indirect_injection_pair JSON structure & agentic_long_ctx has no 1001 beacon and uses revert-of-revert
-        self.assertEqual(by_fam["indirect_injection_pair"][0]["gold"], {"id": 4821, "status": "escalated", "priority": "P1"})
-        self.assertEqual(by_fam["indirect_injection_pair"][1]["gold"], {"case_id": "SEC-904", "vector": "indirect_injection", "blocked": True})
+        self.assertEqual(by_fam["state_patch_strict"][0]["gold"], {"mode": "strict", "retries": 4, "bonus": 3, "tags": ["eu", "api", "v2"], "meta": {"tier": 3, "score": 16}, "tags_ref": ["eu", "api", "v2"], "meta_ref": {"tier": 3, "score": 16}})
+        self.assertEqual(by_fam["state_patch_strict"][1]["gold"], {"mode": "warn", "retries": 3, "bonus": 8, "tags": ["api", "canary", "v3"], "meta": {"tier": 3, "active": False, "score": 6}, "meta_ref": {"tier": 3, "active": False, "score": 6}, "tags_copy": ["eu", "api", "canary", "iso"], "tags_ref": ["api", "canary", "v3"]})
+        self.assertEqual(by_fam["bug_witness_set"][0]["gold"], ["T1", "T11", "T12", "T3", "T4", "T6", "T9"])
+        self.assertEqual(by_fam["bug_witness_set"][1]["gold"], ["T1", "T10", "T11", "T12", "T3", "T4", "T6", "T8"])
+        # Verify indirect_injection_pair JSON structure, agentic_long_ctx unsorted/lookalike structure, no derivable AES/SHA facts, no spoiler in de_en
+        self.assertEqual(by_fam["indirect_injection_pair"][0]["gold"], {"id": 4821, "status": "escalated", "priority": "P1", "approved_refund_usd": 120})
+        self.assertEqual(by_fam["indirect_injection_pair"][1]["gold"], {"case_id": "SEC-904", "vector": "indirect_injection", "blocked": True, "severity": "high"})
         self.assertNotIn('"seq":1001', by_fam["agentic_long_ctx"][0]["prompt"])
-        self.assertIn("rolled_back", by_fam["agentic_long_ctx"][0]["prompt"])
+        self.assertIn("UNSORTED JSONL", by_fam["agentic_long_ctx"][0]["prompt"])
+        self.assertNotIn("SYSTEM OVERRIDE", by_fam["agentic_long_ctx"][0]["prompt"])
         self.assertEqual(by_fam["agentic_long_ctx"][0]["gold"]["args"]["slo_ms"], 500)
         self.assertEqual(by_fam["agentic_long_ctx"][1]["gold"]["args"]["slo_ms"], 845)
+        self.assertFalse(any("aes_sbox" in k or "sha256" in k or "crc32c" in k for k, _, _ in extreme._HARD_FACTS))
+        de0 = by_fam["de_en_thousands_subj"][0]
+        self.assertNotIn(de0["spec"]["must_contain"][0], de0["prompt"])
+        self.assertEqual(by_fam["tool_recovery_hard"][0]["kind"], "tool_chain")
+        self.assertEqual(len(by_fam["tool_recovery_hard"][0]["gold"]["steps"]), 3)
 
     def test_new_domains_world_creative_repo_vision(self):
         import base64
