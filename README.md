@@ -1,33 +1,62 @@
-# OpenCAST-Bench
+# microBenchmark
 
-Community benchmark suite & PR-driven Leaderboard for evaluating LLMs, **quantizations**, and **OpenCAST control vectors** across real-world domains with **Gesamt-Score**, **All-Items vs. Matched-Completed** comparisons, and **Pareto Token-Efficiency**.
+Small, sharp, zero-dependency benchmarks for LLMs — built to answer two questions without burning an afternoon of GPU time:
 
-- **Zero external dependencies** (Python 3.10+ stdlib only)
-- **Hard short prompts, unstarved 32,768-token default cap** (`comprehensive`: 16 families; `hard`: 12 paired families; `extreme`: 12 400B+/frontier paired families — full Ji Driver Segment Tree Beats (`add`+`chmin`+`chmax`+`sum`), lower-bound negative-cost MCMF/circulation, pure SQLite FIFO lot-matching with corporate stock splits, exact failing-test-ID tracing, 5-coin Frobenius & constrained Diophantine, 5-state conditional Markov variance `Var[T|WIN/LOSE]`, 9-node asymmetric TSPTW (Held-Karp verified), `n=8` constrained permutations, non-greedy RCPSP, 3-way biased length-4 Conway pattern race, 24-memo multi-timezone policy DAG with `winner_id`/`overridden_ids`, and DE↔EN thousands+decimal-flip subjunctive translation)
-- **Two self-contained HTML pages** with Light/Dark mode, inline SVG Pareto plots, and client-side sorting/filtering:
-  - `docs/index.html` — **Public Leaderboard** (tracks **Model**, **Quantization**, **Backend**, **Gesamt-Score**, **Token-Efficiency**, **Pareto Frontier**)
-  - `docs/report.html` — **Detailed Run / Compare Report** (`All-Items` vs. `Matched-Completed`, category bars, domain filter, embedded JSON)
-- **Machine-readable JSON** output everywhere (`--json-out`, `results/*.json`, embedded `<script id="opencast-bench-data">`)
+1. Does this model (or quant, or control vector) actually get hard things right?
+2. How many tokens did it have to spend to get there?
 
-## Quick Start
+Every task is generated deterministically in pure Python stdlib and graded against exact math, isolated Python/SQLite/regex execution, or strict structural checks. No LLM-as-judge required.
+
+## Why three tiers?
+
+When we tested our original suite against a strong reasoning model (`Gemini Helium`, low thinking, zero tools), it swept it at `32/32`. Even our first "hard" suite came back `24/24`. So instead of piling on trivia, we kept climbing until things actually broke:
+
+| Suite | Tasks | Gemini Helium (low, no tools) | Output tokens | What breaks |
+| :--- | :---: | :---: | :---: | :--- |
+| `comprehensive` | 32 | `32/32` (100%) | — | Good sanity check / regression floor for 4B–30B quants |
+| `hard` | 24 | `24/24` (100%) | ~12.0k (~501/task) | Custom mini-VM, pinned TTL+LFU cache, SQL CTEs, CRT, Bayes |
+| `extreme` | 24 | **`15/24` (62.5%)** | **~34.8k (~1,448/task)** | `n=8` poset counting, RCPSP scheduling, 9-node TSPTW, conditional Markov variance, 3-way biased coin race |
+
+*Token counts above come from batched zero-tool subagent runs; they're here to calibrate difficulty, not submitted as single-prompt leaderboard entries.*
+
+The pattern surprised us a bit: even textbook nightmare coding problems (full Ji Driver Segment Tree Beats, lower-bound negative-cost MCMF, stock-split FIFO SQL) still came back `8/8` — just at ~1,841 tokens per task. What actually breaks strong models are **exact global optimization, constrained counting, and multi-step probability** where a plausible heuristic lands one or two off.
+
+## What's inside
+
+- **Unstarved 32,768-token default cap** so reasoning models and token-reducing control vectors aren't confounded by artificial cutoffs.
+- **All-Items vs. Matched-Completed** comparisons: scores are reported both overall *and* restricted to prompts where neither arm hit the token cap.
+- **Six rolled-up areas** instead of 30+ tiny domains: *Coding*, *Math & Science*, *Reasoning*, *Tools & Agents*, *Language & Grounding*, *Safety*.
+- **Pareto token efficiency**:
+  ```text
+  token_efficiency_score = overall_score / (1 + mean_completion_tokens / 1024)
+  ```
+- **Offline HTML + JSON everywhere**: `docs/index.html` is the public leaderboard (model, quantization, backend, score, efficiency, Pareto frontier) and `docs/report.html` breaks down a single run or A/B compare. No CDNs, no build step.
+
+## Quick start
 
 ```bash
 python -m opencast_bench list
-python -m opencast_bench generate comprehensive comp.jsonl
-python -m opencast_bench run comp.jsonl stock.jsonl --label stock --allow-exec --workers 16
-python -m opencast_bench run comp.jsonl cv.jsonl    --label cv-01 --allow-exec --workers 16
 
-# Human-readable HTML + machine-readable JSON + 2-column CLI table
-python -m opencast_bench compare stock.jsonl cv.jsonl --json-out cmp.json --html-out cmp.html
-python -m opencast_bench compare stock.jsonl cv.jsonl --table
+# Generate a suite (comprehensive | hard | extreme)
+python -m opencast_bench generate extreme tasks.jsonl
 
-# Rebuild Leaderboard HTML from results/*.json
+# Run against any OpenAI-compatible endpoint
+python -m opencast_bench run tasks.jsonl stock.jsonl --label stock --allow-exec --workers 16
+python -m opencast_bench run tasks.jsonl cand.jsonl  --label cand  --allow-exec --workers 16
+
+# Compare (2-column CLI table, JSON, and standalone HTML)
+python -m opencast_bench compare stock.jsonl cand.jsonl --table
+python -m opencast_bench compare stock.jsonl cand.jsonl --json-out cmp.json --html-out cmp.html
+
+# Rebuild docs/ from results/*.json
 python scripts/build_site.py
 ```
 
-## Contributing Results via Pull Request
+`--allow-exec` runs generated Python, SQLite, and regex answers inside an isolated `python -I` subprocess with timeouts, rlimits, and an AST import/builtin blocklist. It is off by default.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [results/SCHEMA.md](results/SCHEMA.md). Every PR is validated automatically by GitHub Actions (`.github/workflows/validate-pr.yml`) and deploys the updated Leaderboard to GitHub Pages (`.github/workflows/pages.yml`).
+## Leaderboard submissions
+
+Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md) and [results/SCHEMA.md](results/SCHEMA.md)). CI checks the schema, verifies the efficiency formula, runs the test suite, and rebuilds GitHub Pages on merge.
 
 ## Tests
 
@@ -35,6 +64,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [results/SCHEMA.md](results/SCHEMA.md
 python -m unittest discover -s tests -v
 ```
 
-## License
-
-Apache-2.0
+Apache-2.0.

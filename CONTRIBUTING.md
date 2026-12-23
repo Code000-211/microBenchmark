@@ -1,10 +1,10 @@
 # Contributing Benchmark Results
 
-Submit verified OpenCAST-Bench runs via Pull Request so the community builds an open, reproducible database of **Model × Quantization × Control-Vector** performance and Pareto token efficiency.
+Submit verified microBenchmark runs via Pull Request so we keep an open, reproducible log of **Model × Quantization × Control-Vector** scores and token efficiency.
 
 ## 3-Step Submission
 
-1. **Run the benchmark** (use `--allow-exec` for the `comprehensive` suite so Python/SQL/Regex tasks run in the isolated evaluator):
+1. **Run the benchmark** (use `--allow-exec` for `comprehensive` / `hard` / `extreme` so Python/SQL/Regex tasks run in the isolated evaluator):
    ```bash
    python -m opencast_bench generate comprehensive comp.jsonl
    python -m opencast_bench run comp.jsonl run.jsonl --label stock --allow-exec --workers 16

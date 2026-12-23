@@ -267,7 +267,7 @@ _LB_JS = """
 """
 
 
-def render_leaderboard_html(entries, *, report_href="report.html", repo_url="https://github.com/Code000-211/opencast-bench"):
+def render_leaderboard_html(entries, *, report_href="report.html", repo_url="https://github.com/Code000-211/microBenchmark"):
     """Render Page 2: Public PR-driven Leaderboard showing Model, Quantization & Pareto front."""
     ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
     flags = compute_pareto_flags(ranked)
@@ -284,7 +284,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
 
     nav = (
         '<nav class="topnav"><div class="topnav-inner">'
-        '<div class="brand"><span class="brand-dot"></span><span>OpenCAST-Bench</span></div>'
+        '<div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div>'
         f'<div class="navlinks"><a class="navlink" href="{escape(report_href)}">Latest Report</a>'
         '<a class="navlink active" href="index.html">Leaderboard</a>'
         '<button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div>'
@@ -391,10 +391,10 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        '<title>OpenCAST-Bench Leaderboard</title>\n'
+        '<title>microBenchmark Leaderboard</title>\n'
         f"<style>{_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
         + "\n".join(body) +
-        f'\n<footer>OpenCAST-Bench Leaderboard · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
+        f'\n<footer>microBenchmark Leaderboard · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
         "</div>\n"
         f'<script type="application/json" id="opencast-leaderboard-data">{raw}</script>\n'
         f"<script>{_THEME_JS}{_LB_JS}</script>\n"
