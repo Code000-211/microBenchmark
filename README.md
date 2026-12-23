@@ -25,6 +25,7 @@ The pattern surprised us a bit: even textbook nightmare coding problems (full Ji
 ## What's inside
 
 - **Toggleable token cap (default 32,768)** so reasoning models and token-reducing control vectors aren't confounded by artificial cutoffs — override with `--max-tokens N` or disable completely with `--no-cap`.
+- **5× repeated runs by default** (`--seeds 42 43 44 45 46`) for stabler estimates; pass `--seeds 42` for a quick 1× smoke test.
 - **All-Items vs. Matched-Completed** comparisons: scores are reported both overall *and* restricted to prompts where neither arm hit the token cap.
 - **Six rolled-up areas** instead of 30+ tiny domains: *Coding*, *Math & Science*, *Reasoning*, *Tools & Agents*, *Language & Grounding*, *Safety*.
 - **Pareto token efficiency**:
@@ -41,7 +42,7 @@ python -m opencast_bench list
 # Generate a suite (comprehensive | hard | extreme)
 python -m opencast_bench generate extreme tasks.jsonl
 
-# Run against any OpenAI-compatible endpoint (add --no-cap to omit max_tokens, or --max-tokens N to override)
+# Run against any OpenAI-compatible endpoint (5 seeds by default; add --no-cap to omit max_tokens, or --seeds 42 for 1x)
 python -m opencast_bench run tasks.jsonl stock.jsonl --label stock --allow-exec --workers 16
 python -m opencast_bench run tasks.jsonl cand.jsonl  --label cand  --allow-exec --workers 16
 

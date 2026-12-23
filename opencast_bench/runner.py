@@ -21,6 +21,7 @@ from .horizon import Episode
 from .repair import RepairEpisode
 
 TRANSIENT_HTTP_STATUS = {429, 502, 503}
+DEFAULT_SEEDS = (42, 43, 44, 45, 46)
 
 
 def turn_seed(seed, turn):
@@ -260,11 +261,12 @@ def load_runs(path, allow_errors=False):
     return runs
 
 
-def run(manifest, output, label, base_url, model, seeds, workers=8, temperature=0.0,
+def run(manifest, output, label, base_url, model, seeds=None, workers=8, temperature=0.0,
         timeout=120, max_tokens=None, extra=None, resume=False, minutes=None,
         allow_exec=False, judge_url=None, judge_model=None, no_cap=False):
     if no_cap and max_tokens is not None:
         raise ValueError("cannot combine no_cap with max_tokens")
+    seeds = list(DEFAULT_SEEDS) if seeds is None else list(seeds)
     cases = load_manifest(manifest)
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("provide unique sampling seeds")

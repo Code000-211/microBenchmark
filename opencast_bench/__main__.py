@@ -7,7 +7,7 @@ import sys
 from .dataset import SUITES, audit, catalog, generate, write
 from .html_report import render_compare_html, render_report_html
 from .metrics import compare, export_sft, format_compare_table, matrix, mine, report, select
-from .runner import run
+from .runner import DEFAULT_SEEDS, run
 
 
 def positive(text):
@@ -42,7 +42,8 @@ def main():
     p.add_argument("--model", default="target")
     p.add_argument("--label", required=True, help="unique model/bundle revision")
     p.add_argument("--workers", type=positive, default=8)
-    p.add_argument("--seeds", nargs="+", type=int, default=[42])
+    p.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS),
+                   help="sampling seeds per task (default: 5 seeds for stabler results; pass --seeds 42 for 1x)")
     p.add_argument("--temperature", type=float, default=0)
     p.add_argument("--extra", type=json.loads, help="JSON object of server-specific sampling fields")
     p.add_argument("--timeout", type=positive, default=120, help="per-request socket timeout in seconds")

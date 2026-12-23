@@ -311,7 +311,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 <div class="card"><div class="label">Model × Quant Combos</div><div class="value">3</div><div class="meta">2 suite(s) · 3 engine(s)</div></div>
 </div>
 <h2>Pareto Frontier (Overall Score vs. Mean Tokens)</h2>
-<div class="chart-card"><svg viewBox="0 0 760 290" class="pareto-svg" role="img" aria-label="Leaderboard Pareto Frontier"><line x1="56" y1="234.0" x2="704" y2="234.0" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="48" y="238.0" font-size="10" text-anchor="end" fill="var(--muted)">0</text><line x1="56" y1="189.5" x2="704" y2="189.5" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="48" y="193.5" font-size="10" text-anchor="end" fill="var(--muted)">5</text><line x1="56" y1="145.0" x2="704" y2="145.0" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="48" y="149.0" font-size="10" text-anchor="end" fill="var(--muted)">11</text><line x1="56" y1="100.5" x2="704" y2="100.5" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="48" y="104.5" font-size="10" text-anchor="end" fill="var(--muted)">16</text><line x1="56" y1="56.0" x2="704" y2="56.0" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="48" y="60.0" font-size="10" text-anchor="end" fill="var(--muted)">22</text><text x="56.0" y="252.0" font-size="10" text-anchor="middle" fill="var(--muted)">0</text><text x="218.0" y="252.0" font-size="10" text-anchor="middle" fill="var(--muted)">50</text><text x="380.0" y="252.0" font-size="10" text-anchor="middle" fill="var(--muted)">100</text><text x="542.0" y="252.0" font-size="10" text-anchor="middle" fill="var(--muted)">151</text><text x="704.0" y="252.0" font-size="10" text-anchor="middle" fill="var(--muted)">201</text><line x1="56" y1="234" x2="704" y2="234" stroke="var(--border)" stroke-width="1.5"/><line x1="56" y1="56" x2="56" y2="234" stroke="var(--border)" stroke-width="1.5"/><g><title>Muse-Glimmer-1.5-30B (IQ4R) | flash-wide-64 | Score 14.06 | Eff 13.63 | 32.5 tok</title><circle cx="161.0" cy="119.6" r="13" fill="var(--accent)" opacity="0.14"/><circle cx="161.0" cy="119.6" r="7.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/><text x="173.0" y="123.6" font-size="11.5" font-weight="700" fill="var(--fg)">Muse-Glimmer-1.5-30B (IQ4R)</text></g><g><title>NemoChonk-Nano-95B-A7B-Preview (BF16) | flash-wide-64 | Score 6.25 | Eff 6.03 | 37.2 tok</title><circle cx="176.0" cy="183.1" r="5.5" fill="var(--neu)" stroke="var(--card)" stroke-width="2"/></g><g><title>Qwen3-4B (BF16) | flash-mini-6 | Score 0.00 | Eff 0.00 | 174.5 tok</title><circle cx="619.5" cy="234.0" r="13" fill="var(--accent)" opacity="0.14"/><circle cx="619.5" cy="234.0" r="7.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/><text x="631.5" y="238.0" font-size="11.5" font-weight="700" fill="var(--fg)">Qwen3-4B (BF16)</text></g><text x="380.0" y="284" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text><text x="16" y="145.0" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 145.0)">Overall Score (↑ better)</text></svg><div class="legend"><span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>Pareto-optimal</span><span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span><span class="legend-item"><span class="legend-dot" style="background:var(--accent-2)"></span>Hover point for details</span></div></div>
+<div class="chart-card" id="lb-pareto-box"><svg viewBox="0 0 960 400" class="pareto-svg" style="max-width:1040px;width:100%" role="img" aria-label="Leaderboard Pareto Frontier"><line x1="64" y1="346.0" x2="912" y2="346.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="350.0" font-size="11.5" text-anchor="end" fill="var(--muted)">0</text><line x1="64" y1="268.0" x2="912" y2="268.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="272.0" font-size="11.5" text-anchor="end" fill="var(--muted)">5</text><line x1="64" y1="190.0" x2="912" y2="190.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="194.0" font-size="11.5" text-anchor="end" fill="var(--muted)">10</text><line x1="64" y1="112.0" x2="912" y2="112.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="116.0" font-size="11.5" text-anchor="end" fill="var(--muted)">15</text><line x1="64" y1="34.0" x2="912" y2="34.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="38.0" font-size="11.5" text-anchor="end" fill="var(--muted)">20</text><line x1="64.0" y1="34" x2="64.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="64.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">0</text><line x1="276.0" y1="34" x2="276.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="276.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">50</text><line x1="488.0" y1="34" x2="488.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="488.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">100</text><line x1="700.0" y1="34" x2="700.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="700.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">150</text><line x1="912.0" y1="34" x2="912.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="912.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">200</text><line x1="64" y1="346" x2="912" y2="346" stroke="var(--border)" stroke-width="1.6"/><line x1="64" y1="34" x2="64" y2="346" stroke="var(--border)" stroke-width="1.6"/><path d="M201.9,346.0 L201.9,126.7 L912.0,126.7" fill="none" stroke="var(--accent-2)" stroke-width="2.6" stroke-linejoin="round" opacity="0.9"/><path d="M201.9,346.0 L201.9,126.7 L912.0,126.7 L912.0,346.0 Z" fill="var(--accent-2)" opacity="0.06"/><path d="M803.9,346.0 L803.9,346.0 L912.0,346.0" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round" opacity="0.9"/><path d="M803.9,346.0 L803.9,346.0 L912.0,346.0 L912.0,346.0 Z" fill="var(--accent)" opacity="0.06"/><g><title>Muse-Glimmer-1.5-30B (IQ4R) · stock | flash-wide-64 | Score 14.06 | Eff 13.63 | 32.5 tok</title><circle cx="201.9" cy="126.7" r="15" fill="var(--accent-2)" opacity="0.16"/><circle cx="201.9" cy="126.7" r="8.5" fill="var(--accent-2)" stroke="var(--card)" stroke-width="2.2"/><text x="215.9" y="130.7" font-size="11.5" font-weight="720" text-anchor="start" fill="var(--fg)">Muse-Glimmer-1.5-30B (IQ4R)</text></g><g><title>NemoChonk-Nano-95B-A7B-Preview (BF16) · stock | flash-wide-64 | Score 6.25 | Eff 6.03 | 37.2 tok</title><circle cx="221.6" cy="248.5" r="6.0" fill="var(--neu)" stroke="var(--card)" stroke-width="2.2"/><text x="235.6" y="252.5" font-size="11.5" font-weight="560" text-anchor="start" fill="var(--muted)">NemoChonk-Nano-95B-A7… (BF16)</text></g><g><title>Qwen3-4B (BF16) · stock | flash-mini-6 | Score 0.00 | Eff 0.00 | 174.5 tok</title><circle cx="803.9" cy="346.0" r="15" fill="var(--accent)" opacity="0.16"/><line x1="803.9" y1="346.0" x2="793.9" y2="336.0" stroke="var(--muted)" stroke-width="1" opacity="0.55"/><circle cx="803.9" cy="346.0" r="8.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2.2"/><text x="789.9" y="340.0" font-size="11.5" font-weight="720" text-anchor="end" fill="var(--fg)">Qwen3-4B (BF16)</text></g><text x="488.0" y="388" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text><text x="18" y="190.0" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 190.0)">Overall Score (↑ better)</text></svg><div class="legend"><span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>flash-mini-6 frontier</span><span class="legend-item"><span class="legend-dot" style="background:var(--accent-2)"></span>flash-wide-64 frontier</span><span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span><span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span></div></div>
 <h2>Model Comparison (Overall Score vs. Token-Efficiency)</h2>
 <div class="filters"><input type="search" id="lb-search" placeholder="Search model, label, hardware…"><select id="lb-suite"><option value="">All Suites</option><option value="flash-mini-6">flash-mini-6</option><option value="flash-wide-64">flash-wide-64</option></select><select id="lb-quant"><option value="">All Quants</option><option value="BF16">BF16</option><option value="IQ4R">IQ4R</option></select><select id="lb-backend"><option value="">All Backends</option><option value="hf-ocn2">hf-ocn2</option><option value="nemoarch">nemoarch</option><option value="radiance-ocn2">radiance-ocn2</option></select><select id="lb-config"><option value="">All Configs</option><option value="with">With Config</option><option value="lossless">Lossless</option><option value="lossy">Lossy flags</option><option value="unknown">Unclassified Config</option><option value="missing">No config</option></select><select id="lb-sort"><option value="score:-1">Sort: Overall Score ↓</option><option value="eff:-1">Sort: Token-Efficiency ↓</option><option value="tok:1">Sort: Mean Tokens ↑</option><option value="cut:1">Sort: Cutoffs ↑</option><option value="date:-1">Sort: Newest ↓</option></select><label><input type="checkbox" id="lb-pareto"> Pareto only</label></div>
 <div class="chart-card" id="lb-chart">
@@ -353,6 +353,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
   const fPareto = document.getElementById('lb-pareto');
   const fSort = document.getElementById('lb-sort');
   const tbl = document.getElementById('lb-table');
+  const paretoBox = document.getElementById('lb-pareto-box');
   const chartBox = document.getElementById('lb-chart');
   const rawEl = document.getElementById('opencast-leaderboard-data');
   if (!chartBox || !rawEl) return;
@@ -361,6 +362,138 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 
   function esc(s) {
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function niceRange(lo, hi, hardMin, hardMax, padFrac, minSpan, ticks) {
+    let span = hi - lo;
+    if (span < minSpan) {
+      const mid = (lo + hi) / 2;
+      lo = mid - minSpan / 2;
+      hi = mid + minSpan / 2;
+      span = minSpan;
+    }
+    lo -= span * padFrac;
+    hi += span * padFrac;
+    if (hardMin !== null) lo = Math.max(hardMin, lo);
+    if (hardMax !== null) hi = Math.min(hardMax, hi);
+    if (hi - lo < 1e-6) hi = lo + minSpan;
+    const rawStep = (hi - lo) / Math.max(1, ticks - 1);
+    const mag = rawStep > 0 ? Math.pow(10, Math.floor(Math.log10(rawStep))) : 1;
+    const norm = rawStep / mag;
+    const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+    let tLo = Math.floor(lo / step) * step;
+    let tHi = Math.ceil(hi / step) * step;
+    if (hardMin !== null) tLo = Math.max(hardMin, tLo);
+    if (hardMax !== null) tHi = Math.min(hardMax, tHi);
+    if (tHi - tLo < step) tHi = tLo + step;
+    const vals = [];
+    for (let v = tLo; v <= tHi + step * 1e-6 && vals.length < 12; v += step) vals.push(Math.round(v * 1e6) / 1e6);
+    return [tLo, tHi, vals];
+  }
+
+  function renderPareto(items) {
+    if (!paretoBox) return;
+    if (!items.length) {
+      paretoBox.innerHTML = '<div class="empty">No matching results.</div>';
+      return;
+    }
+    const w = 960, h = 400, padL = 64, padR = 48, padT = 34, padB = 54;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const xs = items.map(e => e.overall.mean_completion_tokens);
+    const ys = items.map(e => e.overall.overall_score);
+    const [minX, maxX, xTicks] = niceRange(Math.min(...xs), Math.max(...xs), 0, null, 0.14, 40, 5);
+    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.18, 8, 5);
+    const sx = t => padL + ((t - minX) / (maxX - minX)) * plotW;
+    const sy = s => (h - padB) - ((s - minY) / (maxY - minY)) * plotH;
+    const fmt = v => Math.abs(v - Math.round(v)) < 1e-6 ? v.toFixed(0) : v.toFixed(1);
+    const palette = ['var(--accent)', 'var(--accent-2)', '#f59e0b', '#10b981', '#ec4899'];
+
+    const bySuite = {};
+    items.forEach(e => { (bySuite[e.suite] = bySuite[e.suite] || []).push(e); });
+    const frontSet = new Set();
+    const bySuiteFront = {};
+    Object.keys(bySuite).sort().forEach(s => {
+      const grp = bySuite[s];
+      grp.forEach(e => {
+        const dominated = grp.some(o => o !== e && o.overall.overall_score >= e.overall.overall_score - 1e-9 && o.overall.mean_completion_tokens <= e.overall.mean_completion_tokens + 1e-9 && (o.overall.overall_score > e.overall.overall_score + 1e-9 || o.overall.mean_completion_tokens < e.overall.mean_completion_tokens - 1e-9));
+        if (!dominated) {
+          frontSet.add(e);
+          (bySuiteFront[s] = bySuiteFront[s] || []).push([sx(e.overall.mean_completion_tokens), sy(e.overall.overall_score)]);
+        }
+      });
+    });
+    const suites = Object.keys(bySuiteFront).sort();
+    const colMap = {};
+    suites.forEach((s, i) => { colMap[s] = palette[i % palette.length]; });
+
+    let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="pareto-svg" style="max-width:1040px;width:100%" role="img" aria-label="Leaderboard Pareto Frontier">';
+    yTicks.forEach(yv => {
+      svg += '<line x1="' + padL + '" y1="' + sy(yv).toFixed(1) + '" x2="' + (w - padR) + '" y2="' + sy(yv).toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/>';
+      svg += '<text x="' + (padL - 10) + '" y="' + (sy(yv) + 4).toFixed(1) + '" font-size="11.5" text-anchor="end" fill="var(--muted)">' + fmt(yv) + '</text>';
+    });
+    xTicks.forEach(xv => {
+      svg += '<line x1="' + sx(xv).toFixed(1) + '" y1="' + padT + '" x2="' + sx(xv).toFixed(1) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/>';
+      svg += '<text x="' + sx(xv).toFixed(1) + '" y="' + (h - padB + 20) + '" font-size="11.5" text-anchor="middle" fill="var(--muted)">' + fmt(xv) + '</text>';
+    });
+    svg += '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.6"/>';
+    svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.6"/>';
+
+    suites.forEach(s => {
+      const pts = bySuiteFront[s].slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const col = colMap[s];
+      const step = [[pts[0][0], h - padB], pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        step.push([pts[i][0], step[step.length - 1][1]]);
+        step.push(pts[i]);
+      }
+      step.push([w - padR, step[step.length - 1][1]]);
+      const dLine = step.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+      const area = step.concat([[w - padR, h - padB]]);
+      const dArea = area.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + ' Z';
+      svg += '<path d="' + dArea + '" fill="' + col + '" opacity="0.06"/>';
+      svg += '<path d="' + dLine + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linejoin="round" opacity="0.9"/>';
+      if (pts.length >= 2) {
+        const dDiag = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+        svg += '<path d="' + dDiag + '" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.55"/>';
+      }
+    });
+
+    const placed = items.map(e => {
+      const isP = frontSet.has(e);
+      const x = sx(e.overall.mean_completion_tokens), y = sy(e.overall.overall_score);
+      const sm = e.model.length <= 22 ? e.model : e.model.slice(0, 21) + '…';
+      const lbl = sm + ' (' + e.quantization + ')';
+      const estW = Math.max(80, lbl.length * 6.8 + 16);
+      const flip = (x + 14 + estW) > (w - padR);
+      return {e, isP, x, y, lx: flip ? x - 14 : x + 14, ly: y + 4, anchor: flip ? 'end' : 'start', lbl, estW};
+    }).sort((a, b) => a.ly - b.ly || a.x - b.x);
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const a = placed[i], b = placed[j];
+        if (a.anchor === b.anchor && Math.abs(a.x - b.x) < Math.max(a.estW, b.estW) * 0.95 && Math.abs(a.ly - b.ly) < 18) {
+          a.ly = b.ly + 18;
+        }
+      }
+      placed[i].ly = Math.min(h - padB - 6, Math.max(padT + 12, placed[i].ly));
+    }
+    placed.forEach(p => {
+      const e = p.e, ov = e.overall;
+      const col = p.isP ? (colMap[e.suite] || 'var(--accent)') : 'var(--neu)';
+      const r = p.isP ? 8.5 : 6.0;
+      const tip = e.model + ' (' + e.quantization + ') · ' + e.label + ' | ' + e.suite + ' | Score ' + ov.overall_score.toFixed(2) + ' | Eff ' + ov.token_efficiency_score.toFixed(2) + ' | ' + ov.mean_completion_tokens.toFixed(1) + ' tok';
+      svg += '<g><title>' + esc(tip) + '</title>';
+      if (p.isP) svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="15" fill="' + col + '" opacity="0.16"/>';
+      if (Math.abs((p.ly - 4) - p.y) > 8) svg += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + (p.lx + (p.anchor === 'end' ? 4 : -4)).toFixed(1) + '" y2="' + (p.ly - 4).toFixed(1) + '" stroke="var(--muted)" stroke-width="1" opacity="0.55"/>';
+      svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
+      svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11.5" font-weight="' + (p.isP ? 720 : 560) + '" text-anchor="' + p.anchor + '" fill="' + (p.isP ? 'var(--fg)' : 'var(--muted)') + '">' + esc(p.lbl) + '</text></g>';
+    });
+    svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 12) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>';
+    svg += '<text x="18" y="' + (padT + plotH / 2).toFixed(1) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 ' + (padT + plotH / 2).toFixed(1) + ')">Overall Score (↑ better)</text>';
+    svg += '</svg><div class="legend">';
+    suites.forEach(s => { svg += '<span class="legend-item"><span class="legend-dot" style="background:' + colMap[s] + '"></span>' + esc(s) + ' frontier</span>'; });
+    svg += '<span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span>';
+    svg += '<span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span></div>';
+    paretoBox.innerHTML = svg;
   }
 
   function renderChart(items) {
@@ -431,6 +564,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
       return String(va).localeCompare(String(vb)) * dir;
     });
+    renderPareto(filtered);
     renderChart(filtered);
     if (tbody) {
       const trs = Array.from(tbody.querySelectorAll('tr'));

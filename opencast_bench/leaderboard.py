@@ -771,76 +771,180 @@ def compute_pareto_flags(entries):
     return flags
 
 
+def _nice_range(lo, hi, *, hard_min=0.0, hard_max=None, pad_frac=0.14, min_span=1.0, ticks=5):
+    """Compute human-friendly zoomed axis bounds and evenly spaced tick values."""
+    lo, hi = float(lo), float(hi)
+    span = hi - lo
+    if span < min_span:
+        mid = (lo + hi) / 2.0
+        lo = mid - min_span / 2.0
+        hi = mid + min_span / 2.0
+        span = min_span
+    pad = span * pad_frac
+    lo -= pad
+    hi += pad
+    if hard_min is not None:
+        lo = max(hard_min, lo)
+    if hard_max is not None:
+        hi = min(hard_max, hi)
+    if hi - lo < 1e-6:
+        hi = lo + min_span
+    raw_step = (hi - lo) / max(1, ticks - 1)
+    mag = 10.0 ** math.floor(math.log10(raw_step)) if raw_step > 0 else 1.0
+    norm = raw_step / mag
+    step = (1 if norm <= 1 else (2 if norm <= 2 else (2.5 if norm <= 2.5 else (5 if norm <= 5 else 10)))) * mag
+    tick_lo = math.floor(lo / step) * step
+    tick_hi = math.ceil(hi / step) * step
+    if hard_min is not None:
+        tick_lo = max(hard_min, tick_lo)
+    if hard_max is not None:
+        tick_hi = min(hard_max, tick_hi)
+    if tick_hi - tick_lo < step:
+        tick_hi = tick_lo + step
+    vals = []
+    cur = tick_lo
+    while cur <= tick_hi + step * 1e-6 and len(vals) < 12:
+        vals.append(round(cur, 6))
+        cur += step
+    if hard_max is not None and vals and vals[-1] < hard_max and abs(hard_max - vals[-1]) < step * 0.15:
+        vals[-1] = hard_max
+    return tick_lo, tick_hi, vals
+
+
 def _multi_pareto_svg(entries, flags):
     if not entries:
         return '<div class="empty">No benchmark submissions yet.</div>'
-    w, h, pad = 760, 290, 56
-    max_x = max(10.0, max(float(e["overall"]["mean_completion_tokens"]) for e in entries)) * 1.15
-    max_y = min(100.0, max(10.0, max(float(e["overall"]["overall_score"]) for e in entries) * 1.2 + 5.0))
+    w, h = 960, 400
+    pad_l, pad_r, pad_t, pad_b = 64, 48, 34, 54
+    plot_w = w - pad_l - pad_r
+    plot_h = h - pad_t - pad_b
+
+    xs = [float(e["overall"]["mean_completion_tokens"]) for e in entries]
+    ys = [float(e["overall"]["overall_score"]) for e in entries]
+    min_x, max_x, x_ticks = _nice_range(min(xs), max(xs), hard_min=0.0, pad_frac=0.14, min_span=40.0, ticks=5)
+    min_y, max_y, y_ticks = _nice_range(min(ys), max(ys), hard_min=0.0, hard_max=100.0, pad_frac=0.18, min_span=8.0, ticks=5)
 
     def sx(t):
-        return pad + (float(t) / max_x) * (w - 2 * pad)
+        return pad_l + ((float(t) - min_x) / (max_x - min_x)) * plot_w
 
     def sy(s):
-        return (h - pad) - (float(s) / max_y) * (h - 2 * pad)
+        return (h - pad_b) - ((float(s) - min_y) / (max_y - min_y)) * plot_h
+
+    def fmt_tick(v):
+        return f"{v:.0f}" if abs(v - round(v)) < 1e-6 else f"{v:.1f}"
 
     grid = "".join(
-        f'<line x1="{pad}" y1="{sy(yv):.1f}" x2="{w - pad}" y2="{sy(yv):.1f}" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/>'
-        f'<text x="{pad - 8}" y="{sy(yv) + 4:.1f}" font-size="10" text-anchor="end" fill="var(--muted)">{yv:.0f}</text>'
-        for yv in (0, max_y * 0.25, max_y * 0.5, max_y * 0.75, max_y)
+        f'<line x1="{pad_l}" y1="{sy(yv):.1f}" x2="{w - pad_r}" y2="{sy(yv):.1f}" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/>'
+        f'<text x="{pad_l - 10}" y="{sy(yv) + 4:.1f}" font-size="11.5" text-anchor="end" fill="var(--muted)">{fmt_tick(yv)}</text>'
+        for yv in y_ticks
     )
-    x_ticks = "".join(
-        f'<text x="{sx(xv):.1f}" y="{h - pad + 18:.1f}" font-size="10" text-anchor="middle" fill="var(--muted)">{xv:.0f}</text>'
-        for xv in (0, max_x * 0.25, max_x * 0.5, max_x * 0.75, max_x)
+    x_grid = "".join(
+        f'<line x1="{sx(xv):.1f}" y1="{pad_t}" x2="{sx(xv):.1f}" y2="{h - pad_b}" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/>'
+        f'<text x="{sx(xv):.1f}" y="{h - pad_b + 20:.1f}" font-size="11.5" text-anchor="middle" fill="var(--muted)">{fmt_tick(xv)}</text>'
+        for xv in x_ticks
     )
-    # Connect Pareto-optimal points strictly within each suite (never across different suites).
+
+    # Draw a bold step-frontier line (+ faint guide line & subtle area) strictly per suite.
     by_suite_front = {}
     for e, is_p in zip(entries, flags):
         if is_p:
             by_suite_front.setdefault(e["suite"], []).append(
                 (sx(e["overall"]["mean_completion_tokens"]), sy(e["overall"]["overall_score"]))
             )
-    polylines = []
-    for pts_list in by_suite_front.values():
+    suite_colors = ("var(--accent)", "var(--accent-2)", "#f59e0b", "#10b981", "#ec4899")
+    suite_list = sorted(by_suite_front.keys())
+    suite_color_map = {s: suite_colors[i % len(suite_colors)] for i, s in enumerate(suite_list)}
+    front_paths = []
+    for s_name, pts_list in by_suite_front.items():
+        pts_list.sort(key=lambda item: (item[0], item[1]))
+        col = suite_color_map[s_name]
+        # Classic Pareto stairstep from left-bottom through optimal points to right edge
+        step_pts = [(pts_list[0][0], h - pad_b), pts_list[0]]
+        for (px, py) in pts_list[1:]:
+            step_pts.append((px, step_pts[-1][1]))
+            step_pts.append((px, py))
+        step_pts.append((w - pad_r, step_pts[-1][1]))
+        d_line = " ".join(f"{'M' if idx == 0 else 'L'}{x:.1f},{y:.1f}" for idx, (x, y) in enumerate(step_pts))
+        front_paths.append(
+            f'<path d="{d_line}" fill="none" stroke="{col}" stroke-width="2.6" stroke-linejoin="round" opacity="0.9"/>'
+        )
         if len(pts_list) >= 2:
-            pts_list.sort(key=lambda item: item[0])
-            pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts_list)
-            polylines.append(
-                f'<polyline points="{pts}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="6 4" opacity="0.8"/>'
+            d_diag = " ".join(f"{'M' if idx == 0 else 'L'}{x:.1f},{y:.1f}" for idx, (x, y) in enumerate(pts_list))
+            front_paths.append(
+                f'<path d="{d_diag}" fill="none" stroke="{col}" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.55"/>'
             )
-    poly = "".join(polylines)
-    dots = []
+        area_pts = list(step_pts) + [(w - pad_r, h - pad_b)]
+        d_area = " ".join(f"{'M' if idx == 0 else 'L'}{x:.1f},{y:.1f}" for idx, (x, y) in enumerate(area_pts)) + " Z"
+        front_paths.append(f'<path d="{d_area}" fill="{col}" opacity="0.06"/>')
+
+    # Smart collision-free label placement for ALL points.
+    placed = []
     for e, is_p in zip(entries, flags):
         ov = e["overall"]
         x, y = sx(ov["mean_completion_tokens"]), sy(ov["overall_score"])
-        fill = "var(--accent)" if is_p else "var(--neu)"
-        r = 7.5 if is_p else 5.5
-        lbl = f"{e['model']} ({e['quantization']})"
-        tip = (f"{lbl} | {e['suite']} | Score {ov['overall_score']:.2f} | "
-               f"Eff {ov['token_efficiency_score']:.2f} | {ov['mean_completion_tokens']:.1f} tok")
-        halo = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="13" fill="var(--accent)" opacity="0.14"/>' if is_p else ""
-        text_el = (
-            f'<text x="{x + 12:.1f}" y="{y + 4:.1f}" font-size="11.5" font-weight="700" fill="var(--fg)">{escape(lbl)}</text>'
-            if is_p else ""
+        short_model = e["model"] if len(e["model"]) <= 22 else e["model"][:21] + "…"
+        lbl = f"{short_model} ({e['quantization']})"
+        est_w = max(80.0, len(lbl) * 6.8 + 16.0)
+        flip_left = (x + 14 + est_w) > (w - pad_r)
+        lx = (x - 14) if flip_left else (x + 14)
+        anchor = "end" if flip_left else "start"
+        placed.append({
+            "e": e, "is_p": is_p, "x": x, "y": y, "lx": lx, "ly": y + 4,
+            "anchor": anchor, "lbl": lbl, "est_w": est_w,
+        })
+    # Sort top-to-bottom and nudge labels apart if they overlap horizontally and vertically.
+    placed.sort(key=lambda p: (p["ly"], p["x"]))
+    for i in range(len(placed)):
+        a = placed[i]
+        for j in range(i):
+            b = placed[j]
+            same_side = (a["anchor"] == b["anchor"] and abs(a["x"] - b["x"]) < max(a["est_w"], b["est_w"]) * 0.95)
+            if same_side and abs(a["ly"] - b["ly"]) < 18:
+                a["ly"] = b["ly"] + 18
+    for p in placed:
+        p["ly"] = min(h - pad_b - 6, max(pad_t + 12, p["ly"]))
+
+    dots = []
+    for p in placed:
+        e, is_p = p["e"], p["is_p"]
+        ov = e["overall"]
+        x, y = p["x"], p["y"]
+        col = suite_color_map.get(e["suite"], "var(--accent)") if is_p else "var(--neu)"
+        r = 8.5 if is_p else 6.0
+        tip = (f"{e['model']} ({e['quantization']}) · {e['label']} | {e['suite']} | "
+               f"Score {ov['overall_score']:.2f} | Eff {ov['token_efficiency_score']:.2f} | {ov['mean_completion_tokens']:.1f} tok")
+        halo = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="15" fill="{col}" opacity="0.16"/>' if is_p else ""
+        leader = (
+            f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{p["lx"] + (4 if p["anchor"] == "end" else -4):.1f}" y2="{p["ly"] - 4:.1f}" '
+            f'stroke="var(--muted)" stroke-width="1" opacity="0.55"/>'
+            if abs((p["ly"] - 4) - y) > 8 else ""
         )
+        txt_fill = "var(--fg)" if is_p else "var(--muted)"
+        txt_weight = "720" if is_p else "560"
         dots.append(
-            f'<g><title>{escape(tip)}</title>{halo}'
-            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" stroke="var(--card)" stroke-width="2"/>'
-            f"{text_el}</g>"
+            f'<g><title>{escape(tip)}</title>{halo}{leader}'
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{col}" stroke="var(--card)" stroke-width="2.2"/>'
+            f'<text x="{p["lx"]:.1f}" y="{p["ly"]:.1f}" font-size="11.5" font-weight="{txt_weight}" '
+            f'text-anchor="{p["anchor"]}" fill="{txt_fill}">{escape(p["lbl"])}</text></g>'
         )
+
+    legend_suites = "".join(
+        f'<span class="legend-item"><span class="legend-dot" style="background:{col}"></span>{escape(s_name)} frontier</span>'
+        for s_name, col in suite_color_map.items()
+    )
     return (
-        f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" role="img" aria-label="Leaderboard Pareto Frontier">'
-        f"{grid}{x_ticks}"
-        f'<line x1="{pad}" y1="{h - pad}" x2="{w - pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
-        f'<line x1="{pad}" y1="{pad}" x2="{pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
-        f"{poly}" + "".join(dots) +
-        f'<text x="{w / 2:.1f}" y="{h - 6}" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
-        f'<text x="16" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 {h / 2:.1f})">Overall Score (↑ better)</text>'
+        f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" style="max-width:1040px;width:100%" role="img" aria-label="Leaderboard Pareto Frontier">'
+        f"{grid}{x_grid}"
+        f'<line x1="{pad_l}" y1="{h - pad_b}" x2="{w - pad_r}" y2="{h - pad_b}" stroke="var(--border)" stroke-width="1.6"/>'
+        f'<line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" y2="{h - pad_b}" stroke="var(--border)" stroke-width="1.6"/>'
+        f'{"".join(front_paths)}{"".join(dots)}'
+        f'<text x="{pad_l + plot_w / 2:.1f}" y="{h - 12}" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
+        f'<text x="18" y="{pad_t + plot_h / 2:.1f}" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 {pad_t + plot_h / 2:.1f})">Overall Score (↑ better)</text>'
         "</svg>"
         '<div class="legend">'
-        '<span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>Pareto-optimal</span>'
+        f"{legend_suites}"
         '<span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span>'
-        '<span class="legend-item"><span class="legend-dot" style="background:var(--accent-2)"></span>Hover point for details</span>'
+        '<span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span>'
         '</div>'
     )
 
@@ -855,6 +959,7 @@ _LB_JS = """
   const fPareto = document.getElementById('lb-pareto');
   const fSort = document.getElementById('lb-sort');
   const tbl = document.getElementById('lb-table');
+  const paretoBox = document.getElementById('lb-pareto-box');
   const chartBox = document.getElementById('lb-chart');
   const rawEl = document.getElementById('opencast-leaderboard-data');
   if (!chartBox || !rawEl) return;
@@ -863,6 +968,138 @@ _LB_JS = """
 
   function esc(s) {
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function niceRange(lo, hi, hardMin, hardMax, padFrac, minSpan, ticks) {
+    let span = hi - lo;
+    if (span < minSpan) {
+      const mid = (lo + hi) / 2;
+      lo = mid - minSpan / 2;
+      hi = mid + minSpan / 2;
+      span = minSpan;
+    }
+    lo -= span * padFrac;
+    hi += span * padFrac;
+    if (hardMin !== null) lo = Math.max(hardMin, lo);
+    if (hardMax !== null) hi = Math.min(hardMax, hi);
+    if (hi - lo < 1e-6) hi = lo + minSpan;
+    const rawStep = (hi - lo) / Math.max(1, ticks - 1);
+    const mag = rawStep > 0 ? Math.pow(10, Math.floor(Math.log10(rawStep))) : 1;
+    const norm = rawStep / mag;
+    const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+    let tLo = Math.floor(lo / step) * step;
+    let tHi = Math.ceil(hi / step) * step;
+    if (hardMin !== null) tLo = Math.max(hardMin, tLo);
+    if (hardMax !== null) tHi = Math.min(hardMax, tHi);
+    if (tHi - tLo < step) tHi = tLo + step;
+    const vals = [];
+    for (let v = tLo; v <= tHi + step * 1e-6 && vals.length < 12; v += step) vals.push(Math.round(v * 1e6) / 1e6);
+    return [tLo, tHi, vals];
+  }
+
+  function renderPareto(items) {
+    if (!paretoBox) return;
+    if (!items.length) {
+      paretoBox.innerHTML = '<div class="empty">No matching results.</div>';
+      return;
+    }
+    const w = 960, h = 400, padL = 64, padR = 48, padT = 34, padB = 54;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const xs = items.map(e => e.overall.mean_completion_tokens);
+    const ys = items.map(e => e.overall.overall_score);
+    const [minX, maxX, xTicks] = niceRange(Math.min(...xs), Math.max(...xs), 0, null, 0.14, 40, 5);
+    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.18, 8, 5);
+    const sx = t => padL + ((t - minX) / (maxX - minX)) * plotW;
+    const sy = s => (h - padB) - ((s - minY) / (maxY - minY)) * plotH;
+    const fmt = v => Math.abs(v - Math.round(v)) < 1e-6 ? v.toFixed(0) : v.toFixed(1);
+    const palette = ['var(--accent)', 'var(--accent-2)', '#f59e0b', '#10b981', '#ec4899'];
+
+    const bySuite = {};
+    items.forEach(e => { (bySuite[e.suite] = bySuite[e.suite] || []).push(e); });
+    const frontSet = new Set();
+    const bySuiteFront = {};
+    Object.keys(bySuite).sort().forEach(s => {
+      const grp = bySuite[s];
+      grp.forEach(e => {
+        const dominated = grp.some(o => o !== e && o.overall.overall_score >= e.overall.overall_score - 1e-9 && o.overall.mean_completion_tokens <= e.overall.mean_completion_tokens + 1e-9 && (o.overall.overall_score > e.overall.overall_score + 1e-9 || o.overall.mean_completion_tokens < e.overall.mean_completion_tokens - 1e-9));
+        if (!dominated) {
+          frontSet.add(e);
+          (bySuiteFront[s] = bySuiteFront[s] || []).push([sx(e.overall.mean_completion_tokens), sy(e.overall.overall_score)]);
+        }
+      });
+    });
+    const suites = Object.keys(bySuiteFront).sort();
+    const colMap = {};
+    suites.forEach((s, i) => { colMap[s] = palette[i % palette.length]; });
+
+    let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="pareto-svg" style="max-width:1040px;width:100%" role="img" aria-label="Leaderboard Pareto Frontier">';
+    yTicks.forEach(yv => {
+      svg += '<line x1="' + padL + '" y1="' + sy(yv).toFixed(1) + '" x2="' + (w - padR) + '" y2="' + sy(yv).toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/>';
+      svg += '<text x="' + (padL - 10) + '" y="' + (sy(yv) + 4).toFixed(1) + '" font-size="11.5" text-anchor="end" fill="var(--muted)">' + fmt(yv) + '</text>';
+    });
+    xTicks.forEach(xv => {
+      svg += '<line x1="' + sx(xv).toFixed(1) + '" y1="' + padT + '" x2="' + sx(xv).toFixed(1) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/>';
+      svg += '<text x="' + sx(xv).toFixed(1) + '" y="' + (h - padB + 20) + '" font-size="11.5" text-anchor="middle" fill="var(--muted)">' + fmt(xv) + '</text>';
+    });
+    svg += '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.6"/>';
+    svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.6"/>';
+
+    suites.forEach(s => {
+      const pts = bySuiteFront[s].slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const col = colMap[s];
+      const step = [[pts[0][0], h - padB], pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        step.push([pts[i][0], step[step.length - 1][1]]);
+        step.push(pts[i]);
+      }
+      step.push([w - padR, step[step.length - 1][1]]);
+      const dLine = step.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+      const area = step.concat([[w - padR, h - padB]]);
+      const dArea = area.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + ' Z';
+      svg += '<path d="' + dArea + '" fill="' + col + '" opacity="0.06"/>';
+      svg += '<path d="' + dLine + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linejoin="round" opacity="0.9"/>';
+      if (pts.length >= 2) {
+        const dDiag = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+        svg += '<path d="' + dDiag + '" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.55"/>';
+      }
+    });
+
+    const placed = items.map(e => {
+      const isP = frontSet.has(e);
+      const x = sx(e.overall.mean_completion_tokens), y = sy(e.overall.overall_score);
+      const sm = e.model.length <= 22 ? e.model : e.model.slice(0, 21) + '…';
+      const lbl = sm + ' (' + e.quantization + ')';
+      const estW = Math.max(80, lbl.length * 6.8 + 16);
+      const flip = (x + 14 + estW) > (w - padR);
+      return {e, isP, x, y, lx: flip ? x - 14 : x + 14, ly: y + 4, anchor: flip ? 'end' : 'start', lbl, estW};
+    }).sort((a, b) => a.ly - b.ly || a.x - b.x);
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const a = placed[i], b = placed[j];
+        if (a.anchor === b.anchor && Math.abs(a.x - b.x) < Math.max(a.estW, b.estW) * 0.95 && Math.abs(a.ly - b.ly) < 18) {
+          a.ly = b.ly + 18;
+        }
+      }
+      placed[i].ly = Math.min(h - padB - 6, Math.max(padT + 12, placed[i].ly));
+    }
+    placed.forEach(p => {
+      const e = p.e, ov = e.overall;
+      const col = p.isP ? (colMap[e.suite] || 'var(--accent)') : 'var(--neu)';
+      const r = p.isP ? 8.5 : 6.0;
+      const tip = e.model + ' (' + e.quantization + ') · ' + e.label + ' | ' + e.suite + ' | Score ' + ov.overall_score.toFixed(2) + ' | Eff ' + ov.token_efficiency_score.toFixed(2) + ' | ' + ov.mean_completion_tokens.toFixed(1) + ' tok';
+      svg += '<g><title>' + esc(tip) + '</title>';
+      if (p.isP) svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="15" fill="' + col + '" opacity="0.16"/>';
+      if (Math.abs((p.ly - 4) - p.y) > 8) svg += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + (p.lx + (p.anchor === 'end' ? 4 : -4)).toFixed(1) + '" y2="' + (p.ly - 4).toFixed(1) + '" stroke="var(--muted)" stroke-width="1" opacity="0.55"/>';
+      svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
+      svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11.5" font-weight="' + (p.isP ? 720 : 560) + '" text-anchor="' + p.anchor + '" fill="' + (p.isP ? 'var(--fg)' : 'var(--muted)') + '">' + esc(p.lbl) + '</text></g>';
+    });
+    svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 12) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>';
+    svg += '<text x="18" y="' + (padT + plotH / 2).toFixed(1) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 ' + (padT + plotH / 2).toFixed(1) + ')">Overall Score (↑ better)</text>';
+    svg += '</svg><div class="legend">';
+    suites.forEach(s => { svg += '<span class="legend-item"><span class="legend-dot" style="background:' + colMap[s] + '"></span>' + esc(s) + ' frontier</span>'; });
+    svg += '<span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span>';
+    svg += '<span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span></div>';
+    paretoBox.innerHTML = svg;
   }
 
   function renderChart(items) {
@@ -933,6 +1170,7 @@ _LB_JS = """
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
       return String(va).localeCompare(String(vb)) * dir;
     });
+    renderPareto(filtered);
     renderChart(filtered);
     if (tbody) {
       const trs = Array.from(tbody.querySelectorAll('tr'));
@@ -1019,7 +1257,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         f'<div class="meta">{len(suites)} suite(s) · {len(backends)} engine(s)</div></div>',
         '</div>',
         '<h2>Pareto Frontier (Overall Score vs. Mean Tokens)</h2>',
-        f'<div class="chart-card">{_multi_pareto_svg(ranked, flags)}</div>',
+        f'<div class="chart-card" id="lb-pareto-box">{_multi_pareto_svg(ranked, flags)}</div>',
         '<h2>Model Comparison (Overall Score vs. Token-Efficiency)</h2>',
         '<div class="filters">'
         '<input type="search" id="lb-search" placeholder="Search model, label, hardware…">'

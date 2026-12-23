@@ -92,22 +92,43 @@ class TestLeaderboard(unittest.TestCase):
         import subprocess
         import sys
 
-        # 1. Per-suite Pareto polylines: 1 entry per suite must NOT connect across suites
+        # 1. Per-suite Pareto step-frontier paths: each suite draws its own frontier path (even for 1 point)
         cross = [
             _sample("A", "BF16", "suite-a", 90.0, 200.0),
             _sample("B", "BF16", "suite-b", 60.0, 800.0),
         ]
-        self.assertNotIn("<polyline", _multi_pareto_svg(cross, compute_pareto_flags(cross)))
+        cross_svg = _multi_pareto_svg(cross, compute_pareto_flags(cross))
+        self.assertIn("suite-a frontier", cross_svg)
+        self.assertIn("suite-b frontier", cross_svg)
+        self.assertNotIn('stroke-dasharray="5 4"', cross_svg)
         same = [
             _sample("A", "BF16", "suite-a", 90.0, 800.0),
             _sample("B", "Q4", "suite-a", 75.0, 200.0),
         ]
-        self.assertIn("<polyline", _multi_pareto_svg(same, compute_pareto_flags(same)))
+        same_svg = _multi_pareto_svg(same, compute_pareto_flags(same))
+        self.assertIn("<path", same_svg)
+        self.assertIn('stroke-dasharray="5 4"', same_svg)
+        self.assertIn("Solid step line = Pareto frontier", same_svg)
 
-        # 2. Leaderboard JS reorders tbody rows & updates rank badges on sort
+        # Clustered points zoom tightly around the data range (not 0..100 / 0..3000)
+        clustered = [
+            _sample("M1", "W4A16", "extreme", 79.1, 2060.0),
+            _sample("M2", "IQ4R", "extreme", 79.8, 2290.0),
+            _sample("M3", "BF16", "extreme", 83.4, 2480.0),
+        ]
+        cl_svg = _multi_pareto_svg(clustered, compute_pareto_flags(clustered))
+        self.assertIn(">2000</text>", cl_svg)
+        self.assertIn(">2600</text>", cl_svg)
+        self.assertIn(">75</text>", cl_svg)
+        self.assertIn(">85</text>", cl_svg)
+        self.assertNotIn(">0</text>", cl_svg)
+
+        # 2. Leaderboard JS reorders tbody rows, updates rank badges, and re-renders Pareto on filter
         html = render_leaderboard_html(same)
         self.assertIn("tbody.appendChild(tr)", html)
         self.assertIn("badge.textContent = String(rank)", html)
+        self.assertIn("id=\"lb-pareto-box\"", html)
+        self.assertIn("renderPareto(filtered)", html)
 
         # 3. DOMAIN_GROUPS has zero duplicates and maps sycophancy -> Safety, instruction -> Tools & Agents
         seen = {}

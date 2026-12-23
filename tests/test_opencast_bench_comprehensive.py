@@ -375,6 +375,23 @@ class TestComprehensiveSuite(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("not allowed with argument", proc.stderr)
 
+    def test_default_five_runs(self):
+        import inspect
+        from opencast_bench.runner import DEFAULT_SEEDS, run
+        self.assertEqual(len(DEFAULT_SEEDS), 5)
+        self.assertEqual(len(set(DEFAULT_SEEDS)), 5)
+        self.assertIsNone(inspect.signature(run).parameters["seeds"].default)
+        # Confirm CLI help advertises 5 seeds by default
+        import subprocess
+        import sys
+        proc = subprocess.run(
+            [sys.executable, "-m", "opencast_bench", "run", "--help"],
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("5 seeds", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

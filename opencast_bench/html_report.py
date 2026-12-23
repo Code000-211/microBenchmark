@@ -643,40 +643,58 @@ def _rollup_compare_domains(domains):
 def _pareto_svg_compare(base_label, base_score, base_tok, cand_label, cand_score, cand_tok):
     if any(v is None for v in (base_score, base_tok, cand_score, cand_tok)):
         return ""
-    w, h, pad = 540, 210, 48
-    max_x = max(10.0, float(base_tok), float(cand_tok)) * 1.2
-    min_y = max(0.0, min(float(base_score), float(cand_score)) - 10.0)
-    max_y = min(100.0, max(float(base_score), float(cand_score)) + 10.0)
-    if max_y - min_y < 10.0:
-        max_y = min(100.0, min_y + 10.0)
+    w, h = 760, 300
+    pad_l, pad_r, pad_t, pad_b = 60, 48, 28, 48
+    plot_w, plot_h = w - pad_l - pad_r, h - pad_t - pad_b
+    lo_x, hi_x = min(float(base_tok), float(cand_tok)), max(float(base_tok), float(cand_tok))
+    span_x = max(40.0, hi_x - lo_x)
+    min_x = max(0.0, lo_x - span_x * 0.25)
+    max_x = hi_x + span_x * 0.25
+    lo_y, hi_y = min(float(base_score), float(cand_score)), max(float(base_score), float(cand_score))
+    span_y = max(8.0, hi_y - lo_y)
+    min_y = max(0.0, lo_y - span_y * 0.25)
+    max_y = min(100.0, hi_y + span_y * 0.25)
+    if max_y - min_y < 6.0:
+        max_y = min(100.0, min_y + 6.0)
 
     def sx(t):
-        return pad + (float(t) / max_x) * (w - 2 * pad)
+        return pad_l + ((float(t) - min_x) / (max_x - min_x)) * plot_w
 
     def sy(s):
-        return (h - pad) - ((float(s) - min_y) / (max_y - min_y)) * (h - 2 * pad)
+        return (h - pad_b) - ((float(s) - min_y) / (max_y - min_y)) * plot_h
 
     bx, by = sx(base_tok), sy(base_score)
     cx, cy = sx(cand_tok), sy(cand_score)
+    y_vals = [min_y + (max_y - min_y) * f for f in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    x_vals = [min_x + (max_x - min_x) * f for f in (0.0, 0.25, 0.5, 0.75, 1.0)]
     grid_lines = "".join(
-        f'<line x1="{pad}" y1="{sy(yv):.1f}" x2="{w - pad}" y2="{sy(yv):.1f}" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/>'
-        f'<text x="{pad - 8}" y="{sy(yv) + 4:.1f}" font-size="10" text-anchor="end" fill="var(--muted)">{yv:.0f}</text>'
-        for yv in (min_y, (min_y + max_y) / 2.0, max_y)
+        f'<line x1="{pad_l}" y1="{sy(yv):.1f}" x2="{w - pad_r}" y2="{sy(yv):.1f}" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/>'
+        f'<text x="{pad_l - 8}" y="{sy(yv) + 4:.1f}" font-size="11" text-anchor="end" fill="var(--muted)">{yv:.1f}</text>'
+        for yv in y_vals
+    ) + "".join(
+        f'<line x1="{sx(xv):.1f}" y1="{pad_t}" x2="{sx(xv):.1f}" y2="{h - pad_b}" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.6"/>'
+        f'<text x="{sx(xv):.1f}" y="{h - pad_b + 18:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)">{xv:.0f}</text>'
+        for xv in x_vals
     )
+    b_anchor = "end" if bx > w - pad_r - 150 else "start"
+    c_anchor = "end" if cx > w - pad_r - 150 else "start"
+    bdx = -12 if b_anchor == "end" else 12
+    cdx = -12 if c_anchor == "end" else 12
     return (
-        f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" role="img" aria-label="Pareto comparison chart">'
+        f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" style="max-width:860px;width:100%" role="img" aria-label="Pareto comparison chart">'
         f"{grid_lines}"
-        f'<line x1="{pad}" y1="{h - pad}" x2="{w - pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
-        f'<line x1="{pad}" y1="{pad}" x2="{pad}" y2="{h - pad}" stroke="var(--border)" stroke-width="1.5"/>'
-        f'<line x1="{bx:.1f}" y1="{by:.1f}" x2="{cx:.1f}" y2="{cy:.1f}" stroke="var(--accent)" stroke-dasharray="4 3" stroke-width="1.4" opacity="0.7"/>'
+        f'<line x1="{pad_l}" y1="{h - pad_b}" x2="{w - pad_r}" y2="{h - pad_b}" stroke="var(--border)" stroke-width="1.5"/>'
+        f'<line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" y2="{h - pad_b}" stroke="var(--border)" stroke-width="1.5"/>'
+        f'<line x1="{bx:.1f}" y1="{by:.1f}" x2="{cx:.1f}" y2="{cy:.1f}" stroke="var(--accent)" stroke-width="2.4" stroke-dasharray="6 4" opacity="0.9"/>'
         f'<g><title>{escape(str(base_label))}: score {base_score:.2f}, mean {base_tok:.1f} tok</title>'
-        f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="7" fill="var(--neu)" stroke="var(--card)" stroke-width="2"/>'
-        f'<text x="{bx + 11:.1f}" y="{by - 6:.1f}" font-size="11" fill="var(--muted)">{escape(str(base_label))} ({base_score:.1f})</text></g>'
+        f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="7.5" fill="var(--neu)" stroke="var(--card)" stroke-width="2.2"/>'
+        f'<text x="{bx + bdx:.1f}" y="{by - 6:.1f}" font-size="11.5" text-anchor="{b_anchor}" fill="var(--muted)">{escape(str(base_label))} ({base_score:.1f})</text></g>'
         f'<g><title>{escape(str(cand_label))}: score {cand_score:.2f}, mean {cand_tok:.1f} tok</title>'
-        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="8" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/>'
-        f'<text x="{cx + 11:.1f}" y="{cy + 14:.1f}" font-size="11" font-weight="700" fill="var(--fg)">{escape(str(cand_label))} ({cand_score:.1f})</text></g>'
-        f'<text x="{w / 2:.1f}" y="{h - 12}" font-size="11" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
-        f'<text x="14" y="{h / 2:.1f}" font-size="11" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 14 {h / 2:.1f})">Overall Score (↑ better)</text>'
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="14" fill="var(--accent)" opacity="0.16"/>'
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="8.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2.2"/>'
+        f'<text x="{cx + cdx:.1f}" y="{cy + 16:.1f}" font-size="11.5" font-weight="700" text-anchor="{c_anchor}" fill="var(--fg)">{escape(str(cand_label))} ({cand_score:.1f})</text></g>'
+        f'<text x="{pad_l + plot_w / 2:.1f}" y="{h - 10}" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>'
+        f'<text x="16" y="{pad_t + plot_h / 2:.1f}" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 {pad_t + plot_h / 2:.1f})">Overall Score (↑ better)</text>'
         "</svg>"
     )
 
