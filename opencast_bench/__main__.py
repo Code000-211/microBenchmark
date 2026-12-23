@@ -17,7 +17,7 @@ def positive(text):
     return n
 
 
-PRIMARY_SUITES = ("comprehensive", "hard", "extreme")
+PRIMARY_SUITES = ("comprehensive", "hard", "extreme-cal", "extreme")
 
 
 def main():

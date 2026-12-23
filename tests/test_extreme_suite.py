@@ -22,23 +22,31 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 24)
+        self.assertEqual(len(cases), 38)
         for c in cases:
             self.assertEqual(c["cap"], 32768)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
+        # Verify balanced coverage across all 6 rolled-up areas (6..8 tasks each)
+        from collections import Counter
+        area_counts = Counter(group_of(c["domain"]) for c in cases)
+        self.assertEqual(len(area_counts), 6, area_counts)
+        for area, cnt in area_counts.items():
+            self.assertTrue(6 <= cnt <= 8, f"unbalanced area {area}: {cnt}")
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
+            p_cal = Path(tmp) / "extreme_cal.jsonl"
             p_hard = Path(tmp) / "hard.jsonl"
             p_comp = Path(tmp) / "comp.jsonl"
             p_flash = Path(tmp) / "flash.jsonl"
             write(p_ext, cases)
+            write(p_cal, generate("extreme-cal", pairs=1))
             write(p_hard, generate("hard", pairs=1))
             write(p_comp, generate("comprehensive", pairs=1))
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
-            res = audit([p_ext, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 12 + 12 + 16 + 32)
+            res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
+            self.assertEqual(res["families"], 19 + 12 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "segtree_beats_full"]
@@ -72,6 +80,14 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(by_fam["poset_count_8"][1]["gold"], 80)
         self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 17)
         self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 13)
+        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 36)
+        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 29)
+        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"]["pooled_diff_pp"], 18)
+        self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"]["pooled_diff_pp"], 21)
+        self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"]["slo_ms"], 330)
+        self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"]["slo_ms"], 690)
+        self.assertEqual(by_fam["state_patch_strict"][0]["gold"]["retries"], 4)
+        self.assertEqual(by_fam["state_patch_strict"][1]["gold"]["retries"], 16)
         self.assertTrue(len(by_fam["bug_witness_set"][0]["gold"]) >= 2)
         self.assertTrue(len(by_fam["bug_witness_set"][1]["gold"]) >= 2)
 

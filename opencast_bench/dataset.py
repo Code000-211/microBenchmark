@@ -7,6 +7,7 @@ from . import learning  # noqa: F401 - register train and transfer generators
 from . import comprehensive  # noqa: F401 - register hard short comprehensive suite
 from . import hard  # noqa: F401 - register frontier-difficulty hard suite
 from . import extreme  # noqa: F401 - register 400B/frontier extreme suite
+from . import extreme_cal  # noqa: F401 - register disjoint extreme calibration suite
 from .horizon import LONG, TRAIN_LONG
 
 SUITES = {
@@ -17,6 +18,7 @@ SUITES = {
     "comprehensive": ("comprehensive", 2),
     "hard": ("hard", 1),
     "extreme": ("extreme", 1),
+    "extreme-cal": ("extreme_cal", 1),
     "code-exec": ("comprehensive", 2),
     "safety": ("comprehensive", 2),
     "multilingual": ("comprehensive", 2),
