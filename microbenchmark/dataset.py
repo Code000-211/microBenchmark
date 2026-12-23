@@ -71,7 +71,7 @@ def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, r
     bank = catalog(suite)
     names = list(families or bank)
     if not include_vision:
-        names = [n for n in names if not n.startswith("vision_")]
+        names = [n for n in names if "vision_" not in n]
     if len(set(names)) != len(names) or not set(names) <= set(bank):
         raise ValueError(f"Choose unique families from {list(bank)}")
     if difficulty not in (1, 2, 3) or not 8 <= turns <= 256:
