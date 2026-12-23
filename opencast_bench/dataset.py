@@ -65,10 +65,13 @@ def catalog(suite):
 DEFAULT_SUITE = "extreme"
 
 
-def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, records=0, families=()):
+def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, records=0, families=(),
+             include_vision=True):
     split, default = SUITES[suite]
     bank = catalog(suite)
     names = list(families or bank)
+    if not include_vision:
+        names = [n for n in names if not n.startswith("vision_")]
     if len(set(names)) != len(names) or not set(names) <= set(bank):
         raise ValueError(f"Choose unique families from {list(bank)}")
     if difficulty not in (1, 2, 3) or not 8 <= turns <= 256:
@@ -107,7 +110,7 @@ def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, r
 
 def fingerprint(c):
     return digest([c["prompt"], c.get("tools"), c.get("jobs"), c.get("ops"), c.get("files"),
-                   c.get("turns"), c.get("order")])
+                   c.get("turns"), c.get("order"), c.get("images")])
 
 
 def load_manifest(path):

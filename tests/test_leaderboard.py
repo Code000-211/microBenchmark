@@ -171,7 +171,7 @@ class TestLeaderboard(unittest.TestCase):
         import tempfile as _tf
         from opencast_bench.dataset import DEFAULT_SUITE, generate
         self.assertEqual(DEFAULT_SUITE, "extreme")
-        self.assertEqual(len(list(generate())), 42)
+        self.assertEqual(len(list(generate())), 52)
         with _tf.TemporaryDirectory() as tmp:
             out_mf = str(Path(tmp) / "default.jsonl")
             gp = subprocess.run(
@@ -182,7 +182,7 @@ class TestLeaderboard(unittest.TestCase):
             self.assertEqual(gp.returncode, 0, gp.stderr)
             meta_out = _json.loads(gp.stdout)
             self.assertEqual(meta_out["suite"], "extreme")
-            self.assertEqual(meta_out["tasks"], 42)
+            self.assertEqual(meta_out["tasks"], 52)
 
     def test_radiance_yaml_config_and_lossless_checks(self):
         import hashlib

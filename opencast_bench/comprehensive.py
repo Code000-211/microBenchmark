@@ -694,6 +694,19 @@ def check_rubric_ext(case, text):
         checks["no_hallucinated_numbers"] = found <= allowed
     if spec.get("no_markdown"):
         checks["no_markdown"] = "```" not in text and not re.search(r"^\s*#", text, re.MULTILINE)
+    if spec.get("forbidden_chars"):
+        checks["forbidden_chars"] = all(ch.lower() not in low for ch in spec["forbidden_chars"])
+    if "min_sentences" in spec or "max_sentences" in spec:
+        sents = [s for s in re.split(r"[.!?]+", text.strip()) if re.search(r"[a-zA-Z0-9]", s)]
+        checks["sentences"] = spec.get("min_sentences", 0) <= len(sents) <= spec.get("max_sentences", 10_000)
+    if spec.get("min_quotes"):
+        quotes = re.findall(r'"[^"\n]{2,}"|\u201c[^\u201d\n]{2,}\u201d', text)
+        checks["dialogue"] = len(quotes) >= int(spec["min_quotes"])
+    if spec.get("acrostic"):
+        target = str(spec["acrostic"]).upper()
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        initials = "".join(re.search(r"[A-Za-z]", ln).group(0).upper() for ln in lines if re.search(r"[A-Za-z]", ln))
+        checks["acrostic"] = initials == target
     return checks
 
 

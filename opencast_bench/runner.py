@@ -136,7 +136,7 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
         row["category"] = case["category"]
     row.update(sample_seed=seed, turns=turns, steps=steps, cutoff=False, error=None)
     cap = None if no_cap else (max_tokens or case["cap"])
-    exec_kinds = ("code_exec", "sql_exec", "regex_exec")
+    exec_kinds = ("code_exec", "sql_exec", "regex_exec", "repo_exec")
     for i in range(turns):
         if episode:
             prompt, target = episode.next()
@@ -176,7 +176,13 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
                     messages.append({"role": "user", "content": prompt})
         else:
             prompt, task = case["prompt"], case
-            messages.append({"role": "user", "content": prompt})
+            if case.get("images"):
+                content = [{"type": "text", "text": prompt}] + [
+                    {"type": "image_url", "image_url": {"url": u}} for u in case["images"]
+                ]
+                messages.append({"role": "user", "content": content})
+            else:
+                messages.append({"role": "user", "content": prompt})
         t0 = time.monotonic()
         try:
             req_seed = turn_seed(seed, i)

@@ -537,7 +537,7 @@ DOMAIN_GROUPS = (
         "subtle_bug_hunt", "spreadsheet_dag", "fuel_bitmask_dijkstra", "sql_reversal_ledger",
         "subtle_systems_review", "segtree_beats", "min_cost_flow_neg", "sql_fifo_inventory",
         "segtree_beats_full", "lb_min_cost_flow", "sql_fifo_split", "bug_witness_set",
-        "cal_range_chmin", "cal_sql_void_balance",
+        "cal_range_chmin", "cal_sql_void_balance", "repo_multifile_bug",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
@@ -570,6 +570,10 @@ DOMAIN_GROUPS = (
         "policy_dag_split", "de_en_thousands_subj", "multi_hop_release_notes",
         "cal_policy_dag_12", "cal_de_en_unit_flip",
         "agentic_long_ctx", "cal_agentic_long_ctx",
+        "world_knowledge_hard", "creative_constrained",
+    })),
+    ("Multimodal", frozenset({
+        "vision_chart_qa", "vision_grid_path", "multimodal",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",

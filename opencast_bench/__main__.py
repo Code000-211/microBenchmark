@@ -34,6 +34,8 @@ def main():
     p.add_argument("--turns", type=positive, default=16)
     p.add_argument("--records", type=positive, default=0, help="number of unique IDs, three revisions each")
     p.add_argument("--families", nargs="+", default=[])
+    p.add_argument("--text-only", action="store_true",
+                   help="exclude multimodal vision_* tasks (for text-only models)")
     commands.add_parser("audit").add_argument("paths", nargs="+")
     p = commands.add_parser("run", help="run a manifest against an OpenAI-compatible endpoint")
     p.add_argument("manifest")
@@ -97,7 +99,8 @@ def main():
                 if first not in SUITES:
                     parser.error(f"unknown suite {first!r}; choose from {', '.join(SUITES)}")
                 suite, output = first, second
-            items = list(generate(suite=suite, **args))
+            text_only = args.pop("text_only")
+            items = list(generate(suite=suite, include_vision=not text_only, **args))
             write(output, items)
             result = dict(path=output, suite=suite, tasks=len(items), requests=sum(c.get("turns", 1) for c in items),
                           max_generated_tokens=sum(c.get("turns", 1)*c["cap"] for c in items))

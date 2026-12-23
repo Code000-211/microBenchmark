@@ -27,7 +27,7 @@ class TestExtremeCalSuite(unittest.TestCase):
             write(p_ext, generate("extreme", seed=2026, pairs=1))
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 14 + 21)
+            self.assertEqual(res["families"], 14 + 26)
 
     def test_cal_sql_and_code_and_rubric(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))

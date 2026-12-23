@@ -231,10 +231,77 @@ print(json.dumps({"ok": passed == payload["total"], "passed": passed, "total": p
             return {"ok": False, "passed": 0, "total": total, "error": "malformed regex output"}
 
 
+def _eval_repo(spec: dict, raw_text: str, timeout: float = 4.0) -> dict:
+    """Apply JSON file patches to a mini Python repo and run multi-file tests in isolated python -I."""
+    body, _ = extract_code_block(raw_text, languages=("json", ""))
+    try:
+        patches = json.loads(body)
+    except ValueError as exc:
+        return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": f"invalid JSON patch: {exc}"}
+    if not isinstance(patches, dict) or not patches:
+        return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": "patch must be a non-empty JSON object {filename: source}"}
+    repo_files = spec["files"]
+    readonly = set(spec.get("readonly") or ())
+    merged = dict(repo_files)
+    for fname, content in patches.items():
+        if not isinstance(fname, str) or not isinstance(content, str):
+            return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": "patch keys and values must be strings"}
+        norm = fname.replace("\\", "/").lstrip("./")
+        if norm.startswith("/") or ".." in norm.split("/") or not norm.endswith(".py"):
+            return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": f"invalid patch path: {fname}"}
+        if norm not in repo_files or norm in readonly:
+            return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": f"cannot patch file: {norm}"}
+        ast_err = check_python_ast(content)
+        if ast_err:
+            return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": f"{norm}: {ast_err}"}
+        merged[norm] = content
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for rel, src in merged.items():
+            dest = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8") as fh:
+                fh.write(src)
+        harness = (
+            "import sys\n"
+            "try:\n"
+            "    import resource\n"
+            "    resource.setrlimit(resource.RLIMIT_CPU, (4, 4))\n"
+            "    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))\n"
+            "except Exception:\n"
+            "    pass\n"
+            f"sys.path.insert(0, {tmp!r})\n"
+            + spec["tests_code"]
+        )
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-I", "-c", harness],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=tmp,
+                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"},
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": "repo test timeout"}
+        if proc.returncode != 0:
+            err = (proc.stderr or "nonzero exit").strip().splitlines()[-1][:220]
+            return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": err}
+        try:
+            return json.loads(proc.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": "malformed repo runner output"}
+
+
 def evaluate_code(case: dict, text: str) -> dict:
-    """Evaluate a code_exec / sql_exec / regex_exec case. Returns {ok, format_ok, content_ok, passed, total, error}."""
+    """Evaluate a code_exec / sql_exec / regex_exec / repo_exec case. Returns {ok, format_ok, content_ok, passed, total, error}."""
     kind = case["kind"]
     spec = case["spec"]
+    if kind == "repo_exec":
+        _, strict = extract_code_block(text, languages=("json", ""))
+        res = _eval_repo(spec, text)
+        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
     code, strict = extract_code_block(text)
     if kind == "code_exec":
         err = check_python_ast(code)

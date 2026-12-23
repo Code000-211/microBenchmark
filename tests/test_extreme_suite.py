@@ -22,17 +22,21 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 42)
+        self.assertEqual(len(cases), 52)
         for c in cases:
             self.assertEqual(c["cap"], 32768)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
-        # Verify balanced coverage across all 6 rolled-up areas (6..8 tasks each)
+        # Verify coverage across all 7 rolled-up areas (4..12 tasks each)
         from collections import Counter
         area_counts = Counter(group_of(c["domain"]) for c in cases)
-        self.assertEqual(len(area_counts), 6, area_counts)
+        self.assertEqual(len(area_counts), 7, area_counts)
         for area, cnt in area_counts.items():
-            self.assertTrue(6 <= cnt <= 8, f"unbalanced area {area}: {cnt}")
+            self.assertTrue(4 <= cnt <= 12, f"unbalanced area {area}: {cnt}")
+        # --text-only / include_vision=False cleanly skips the 2 vision families (48 tasks)
+        text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
+        self.assertEqual(len(text_only), 48)
+        self.assertFalse(any(c.get("requires_vision") for c in text_only))
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
             p_cal = Path(tmp) / "extreme_cal.jsonl"
@@ -46,7 +50,7 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 21 + 14 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 26 + 14 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "segtree_beats_full"]
@@ -90,6 +94,105 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(by_fam["state_patch_strict"][1]["gold"]["retries"], 16)
         self.assertTrue(len(by_fam["bug_witness_set"][0]["gold"]) >= 2)
         self.assertTrue(len(by_fam["bug_witness_set"][1]["gold"]) >= 2)
+
+    def test_new_domains_world_creative_repo_vision(self):
+        import base64
+        import json
+
+        cases = list(generate("extreme", seed=2026, pairs=1))
+        by_fam = {}
+        for c in cases:
+            by_fam.setdefault(c["family"], []).append(c)
+
+        # 1. Hard world knowledge: exact timeless facts
+        wk0, wk1 = by_fam["world_knowledge_hard"]
+        self.assertEqual(wk0["kind"], "json")
+        self.assertNotEqual(wk0["prompt"], wk1["prompt"])
+        self.assertTrue(wk0["gold"] != "" and wk1["gold"] != "")
+
+        # 2. Creative constrained writing: lipogram (b=0) & acrostic (b=1) + dialogue
+        cr0, cr1 = by_fam["creative_constrained"]
+        bad_ch = cr0["spec"]["forbidden_chars"][0]
+        good_story = (
+            'The pale lantern cast a warm amber arc over damp timber and iron rail. '
+            'Inside the quiet shed, salt clung to glass while a bright brass ring rested beside rope. '
+            '"Leave it near the door," murmured Mara, wiping rain from her brow. '
+            'A soft glow climbed the painted wall as dark tide drifted past stone. '
+            'She held the old lamp steady until morning returned across the calm harbor.'
+        )
+        # Ensure our test fixture respects the chosen forbidden_chars/motifs dynamically
+        if all(m in good_story.lower() for m in cr0["spec"]["must_contain"]) and bad_ch not in good_story.lower():
+            res0 = check_rubric_ext(cr0, good_story)
+            self.assertTrue(all(res0.values()), res0)
+        self.assertFalse(check_rubric_ext(cr0, "no quotes here " + bad_ch * 3)["forbidden_chars"])
+        self.assertFalse(check_rubric_ext(cr0, "Plain sentence without speech. Another one.")["dialogue"])
+        acro = cr1["spec"]["acrostic"]
+        self.assertEqual(len(acro), 4)
+        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere")["acrostic"])
+
+        # 3. Multi-file repo debugging: buggy versions fail, fixed patches pass 4/4 in isolated python -I
+        rp0, rp1 = by_fam["repo_multifile_bug"]
+        self.assertEqual(rp0["kind"], "repo_exec")
+        self.assertFalse(evaluate_code(rp0, json.dumps({"service.py": rp0["spec"]["files"]["service.py"]}))["ok"])
+        fixed_inv = {
+            "ledger.py": rp0["spec"]["files"]["ledger.py"].replace(
+                "sub = (self.subtotal_cents * count) // self.qty\n        tax = (self.tax_cents * count) // self.qty\n        self.refunded_qty += count",
+                "new_q = self.refunded_qty + count\n        sub = (self.subtotal_cents * new_q) // self.qty - self.refunded_sub\n        tax = (self.tax_cents * new_q) // self.qty - self.refunded_tax\n        self.refunded_qty = new_q",
+            ),
+            "service.py": rp0["spec"]["files"]["service.py"].replace(
+                "if idem_key in self._by_key:\n            return self._by_key[idem_key]\n        inv = Invoice(tenant, subtotal_cents, qty, tax_bps)\n        self._by_key[idem_key] = inv",
+                "ck = (tenant, idem_key)\n        if ck in self._by_key:\n            return self._by_key[ck]\n        inv = Invoice(tenant, subtotal_cents, qty, tax_bps)\n        self._by_key[ck] = inv",
+            ),
+        }
+        r0 = evaluate_code(rp0, json.dumps(fixed_inv))
+        self.assertTrue(r0["ok"], r0)
+        self.assertEqual((r0["passed"], r0["total"]), (4, 4))
+        # Path traversal & readonly file edits blocked
+        self.assertFalse(evaluate_code(rp0, json.dumps({"../evil.py": "x=1"}))["ok"])
+        self.assertFalse(evaluate_code(rp0, json.dumps({"money.py": "x=1"}))["ok"])
+
+        self.assertFalse(evaluate_code(rp1, json.dumps({"keys.py": rp1["spec"]["files"]["keys.py"]}))["ok"])
+        fixed_cache = {
+            "keys.py": (
+                "def canonical_key(tenant: str, route: str) -> tuple[str, str]:\n"
+                "    rt = route.strip().lower()\n"
+                "    if len(rt) > 1:\n"
+                "        rt = rt.rstrip('/') or '/'\n"
+                "    return (tenant.strip().lower(), rt)\n"
+            ),
+            "cache.py": rp1["spec"]["files"]["cache.py"].replace(
+                "cur = self._used.get(k[0], 0)\n        if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
+                "old_sz = self._entries[k][1] if k in self._entries else 0\n        cur = self._used.get(k[0], 0) - old_sz\n        if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
+            ).replace(
+                "return self._used.get(tenant.strip(), 0)",
+                "return self._used.get(tenant.strip().lower(), 0)",
+            ),
+        }
+        r1 = evaluate_code(rp1, json.dumps(fixed_cache))
+        self.assertTrue(r1["ok"], r1)
+        self.assertEqual((r1["passed"], r1["total"]), (4, 4))
+
+        # 4. Vision PNG tasks: valid PNG header & base64 data URLs + multimodal runner payload
+        for fam in ("vision_chart_qa", "vision_grid_path"):
+            for vc in by_fam[fam]:
+                self.assertTrue(vc["requires_vision"])
+                self.assertEqual(len(vc["images"]), 1)
+                self.assertTrue(vc["images"][0].startswith("data:image/png;base64,"))
+                raw = base64.b64decode(vc["images"][0].split(",", 1)[1])
+                self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertIsInstance(vc["gold"], int)
+
+        from opencast_bench.runner import rollout
+        seen_msgs = []
+        def fake_vlm(messages, tools, seed, cap):
+            seen_msgs.append(messages)
+            return {"content": str(by_fam["vision_chart_qa"][0]["gold"])}, "stop", {}
+        row = rollout(by_fam["vision_chart_qa"][0], 42, fake_vlm)
+        self.assertTrue(row["ok"])
+        content = seen_msgs[0][0]["content"]
+        self.assertIsInstance(content, list)
+        self.assertEqual(content[0]["type"], "text")
+        self.assertEqual(content[1]["type"], "image_url")
 
     def test_de_en_thousands_subj_rubric(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "de_en_thousands_subj"]
