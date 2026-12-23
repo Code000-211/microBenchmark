@@ -135,6 +135,77 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("--judge-url and --judge-model", proc.stderr)
 
+    def test_radiance_yaml_config_and_lossless_checks(self):
+        import hashlib
+        import json
+        import tempfile
+        from opencast_bench.leaderboard import analyze_radiance_config
+
+        lossless_yaml = "model: demo\ndtype: bf16\nkv_cache_dtype: bf16\nlossless: true\n"
+        lossy_yaml = "model: demo\nkv_cache_dtype: fp8_e4m3\nfp8_gemm: true\n"
+        unknown_yaml = "model: demo\nmax_batch_size: 16\n"
+
+        self.assertEqual(analyze_radiance_config(lossless_yaml)["status"], "lossless")
+        la = analyze_radiance_config(lossy_yaml)
+        self.assertEqual(la["status"], "lossy")
+        self.assertTrue(any("kv_cache_dtype" in f for f in la["flags"]))
+        self.assertTrue(any("fp8_gemm" in f for f in la["flags"]))
+        self.assertEqual(analyze_radiance_config(unknown_yaml)["status"], "unknown")
+
+        # Inline valid + SHA-256 verification
+        sub_ok = _sample()
+        sub_ok["radiance_config"] = lossless_yaml
+        sub_ok["radiance_config_sha256"] = hashlib.sha256(lossless_yaml.encode("utf-8")).hexdigest()
+        sub_ok["lossless"] = True
+        validate_submission(sub_ok)
+
+        # Mismatched SHA-256 fails
+        sub_bad_sha = dict(sub_ok, radiance_config_sha256="0" * 64)
+        with self.assertRaisesRegex(ValueError, "sha256"):
+            validate_submission(sub_bad_sha)
+
+        # Claiming lossless=true with lossy flags fails
+        sub_lie = _sample()
+        sub_lie["radiance_config"] = lossy_yaml
+        sub_lie["lossless"] = True
+        with self.assertRaisesRegex(ValueError, "lossy flags"):
+            validate_submission(sub_lie)
+
+        # Providing both inline & path fails
+        sub_both = _sample()
+        sub_both["radiance_config"] = lossless_yaml
+        sub_both["radiance_config_path"] = "results/configs/a.yaml"
+        with self.assertRaisesRegex(ValueError, "not both"):
+            validate_submission(sub_both)
+
+        # Path traversal rejected
+        sub_trav = _sample()
+        sub_trav["radiance_config_path"] = "results/../secret.yaml"
+        with self.assertRaisesRegex(ValueError, "inside results/"):
+            validate_submission(sub_trav)
+
+        # File-based config loading + HTML rendering + XSS escaping
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir = root / "results"
+            cfg_dir = res_dir / "configs"
+            cfg_dir.mkdir(parents=True)
+            cfg_text = "model: demo\ndtype: bf16\nkv_cache_dtype: bf16\n# <script>alert(1)</script>\n"
+            (cfg_dir / "demo.yaml").write_text(cfg_text, encoding="utf-8")
+            rec = _sample("Demo", "BF16")
+            rec["radiance_config_path"] = "results/configs/demo.yaml"
+            rec["radiance_config_sha256"] = hashlib.sha256(cfg_text.encode("utf-8")).hexdigest()
+            (res_dir / "demo.json").write_text(json.dumps(rec), encoding="utf-8")
+            entries = load_results(res_dir)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["_config_info"]["status"], "lossless")
+            html = render_leaderboard_html(entries)
+            self.assertIn("LOSSLESS", html)
+            self.assertIn("Radiance Configs (YAML)", html)
+            self.assertIn("lb-config", html)
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
+            self.assertNotIn("<script>alert(1)</script>", html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,9 +1,11 @@
 """Community PR submission schema validator and multi-model Pareto Leaderboard HTML generator."""
 from datetime import date
+import hashlib
 from html import escape
 import json
 import math
 from pathlib import Path
+import re
 
 from .html_report import _CSS, _THEME_JS, _num, _pct, _svg_grouped_bars
 from .metrics import pareto_relation, token_efficiency
@@ -16,8 +18,161 @@ REQUIRED_FIELDS = (
 REQUIRED_OVERALL = ("n", "accuracy", "overall_score", "token_efficiency_score",
                     "mean_completion_tokens", "cutoffs")
 
+MAX_CONFIG_BYTES = 65_536
 
-def validate_submission(obj, origin="<submission>"):
+_KV_LOSSY_KEYS = frozenset({
+    "kv_cache_dtype", "kv_dtype", "kv_quant", "cache_type_k", "cache_type_v",
+    "kv_cache_quant", "k_cache_dtype", "v_cache_dtype",
+})
+_WEIGHT_DTYPE_KEYS = frozenset({
+    "quantization", "quant", "weight_dtype", "weights_dtype", "model_dtype",
+})
+_FULL_PREC_VALS = frozenset({"auto", "bf16", "bfloat16", "fp16", "f16", "float16", "fp32", "f32", "float32", "none", "off", "false", "0"})
+_LOSSY_BOOL_TRUE_KEYS = frozenset({
+    "attention_quant", "flash_attn_fp8", "fp8_kv", "fp8_gemm", "fp8_attention",
+    "lossy", "approximate", "allow_lossy", "non_lossless_spec", "early_exit", "layer_skip",
+})
+_LOSSLESS_BOOL_KEYS = frozenset({"lossless", "exact", "deterministic_kv"})
+_DTYPE_HINT_KEYS = frozenset({"dtype", "compute_dtype", "activation_dtype"}) | _KV_LOSSY_KEYS | _WEIGHT_DTYPE_KEYS | _LOSSLESS_BOOL_KEYS
+_LOSSY_TOKEN_RE = re.compile(
+    r"^(?:fp8|e4m3|e5m2|fp4|int8|int4|uint8|uint4|nf4|mxfp\d*|iq\d|q[2-8]|awq|gptq|exl2|turbo|kivi|sparse)",
+    re.IGNORECASE,
+)
+
+
+def _strip_yaml_scalar(raw: str) -> str:
+    val = raw.split("#", 1)[0].strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+        return val[1:-1].strip()
+    return val
+
+
+def analyze_radiance_config(yaml_text: str) -> dict:
+    """Stdlib-only heuristic lossless check for an attached Radiance / inference YAML config."""
+    digest = hashlib.sha256(yaml_text.encode("utf-8")).hexdigest()
+    lossy_flags = []
+    notes = []
+    saw_precision_hint = False
+    for raw_line in yaml_text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line or line.startswith("-") or ":" not in line:
+            continue
+        key_raw, val_raw = line.split(":", 1)
+        key = key_raw.strip().lower().replace("-", "_")
+        val = _strip_yaml_scalar(val_raw)
+        val_low = val.lower()
+        if not key or not val:
+            continue
+        if key in _DTYPE_HINT_KEYS:
+            saw_precision_hint = True
+        if key in _KV_LOSSY_KEYS:
+            if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
+                lossy_flags.append(f"{key}: {val}")
+            elif val_low not in _FULL_PREC_VALS:
+                notes.append(f"{key}: {val}")
+        elif key in _WEIGHT_DTYPE_KEYS:
+            if val_low not in _FULL_PREC_VALS and _LOSSY_TOKEN_RE.search(val_low):
+                lossy_flags.append(f"{key}: {val}")
+        elif key in _LOSSY_BOOL_TRUE_KEYS:
+            if val_low in ("true", "yes", "1", "on", "enabled"):
+                lossy_flags.append(f"{key}: {val}")
+        elif key in _LOSSLESS_BOOL_KEYS:
+            if val_low in ("false", "no", "0", "off", "disabled"):
+                lossy_flags.append(f"{key}: {val}")
+        elif key in ("sparsity", "pruning", "prune_ratio"):
+            try:
+                if float(val_low) > 0:
+                    lossy_flags.append(f"{key}: {val}")
+            except ValueError:
+                pass
+        elif key in ("control_vector", "ocast", "steering_vector", "lora"):
+            if val_low not in ("none", "null", "false", "0", "off", ""):
+                notes.append(f"{key}: {val}")
+    status = "lossy" if lossy_flags else ("lossless" if saw_precision_hint else "unknown")
+    return {
+        "has_config": True,
+        "sha256": digest,
+        "lines": len(yaml_text.splitlines()),
+        "status": status,
+        "flags": lossy_flags,
+        "notes": notes,
+    }
+
+
+def _resolve_radiance_config(obj, origin, base_dir):
+    """Validate optional inline/file Radiance YAML config and return (yaml_text_or_None, info_dict)."""
+    has_inline = "radiance_config" in obj and obj["radiance_config"] is not None
+    has_path = "radiance_config_path" in obj and obj["radiance_config_path"] is not None
+    if has_inline and has_path:
+        raise ValueError(f"{origin}: provide either 'radiance_config' or 'radiance_config_path', not both")
+    yaml_text = None
+    config_path = None
+    if has_inline:
+        yaml_text = obj["radiance_config"]
+        if not isinstance(yaml_text, str) or not yaml_text.strip():
+            raise ValueError(f"{origin}: 'radiance_config' must be a non-empty YAML string")
+        if len(yaml_text.encode("utf-8")) > MAX_CONFIG_BYTES:
+            raise ValueError(f"{origin}: 'radiance_config' exceeds {MAX_CONFIG_BYTES} bytes")
+    elif has_path:
+        rel = obj["radiance_config_path"]
+        if not isinstance(rel, str) or not rel.strip():
+            raise ValueError(f"{origin}: 'radiance_config_path' must be a non-empty relative path")
+        p_rel = Path(rel)
+        if p_rel.is_absolute() or ".." in p_rel.parts or not p_rel.parts or p_rel.parts[0] != "results":
+            raise ValueError(f"{origin}: 'radiance_config_path' must stay inside results/ (got {rel!r})")
+        if p_rel.suffix.lower() not in (".yaml", ".yml"):
+            raise ValueError(f"{origin}: 'radiance_config_path' must end with .yaml or .yml")
+        root = Path(base_dir).resolve() if base_dir is not None else Path.cwd().resolve()
+        full = (root / p_rel).resolve()
+        results_root = (root / "results").resolve()
+        if results_root not in full.parents:
+            raise ValueError(f"{origin}: 'radiance_config_path' escapes results/")
+        if not full.is_file():
+            raise ValueError(f"{origin}: config file not found: {rel}")
+        raw_bytes = full.read_bytes()
+        if len(raw_bytes) > MAX_CONFIG_BYTES:
+            raise ValueError(f"{origin}: config file exceeds {MAX_CONFIG_BYTES} bytes: {rel}")
+        yaml_text = raw_bytes.decode("utf-8")
+        if not yaml_text.strip():
+            raise ValueError(f"{origin}: config file is empty: {rel}")
+        config_path = rel
+
+    if "lossless" in obj and obj["lossless"] is not None and not isinstance(obj["lossless"], bool):
+        raise ValueError(f"{origin}: 'lossless' must be a boolean")
+
+    if yaml_text is None:
+        if obj.get("radiance_config_sha256") is not None:
+            raise ValueError(f"{origin}: 'radiance_config_sha256' requires a Radiance config")
+        return None, {
+            "has_config": False,
+            "path": None,
+            "sha256": None,
+            "lines": 0,
+            "status": "missing",
+            "flags": [],
+            "notes": [],
+            "claimed_lossless": obj.get("lossless"),
+        }
+
+    info = analyze_radiance_config(yaml_text)
+    info["path"] = config_path
+    info["claimed_lossless"] = obj.get("lossless")
+    expected_sha = obj.get("radiance_config_sha256")
+    if expected_sha is not None:
+        if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+            raise ValueError(f"{origin}: 'radiance_config_sha256' must be a 64-char lowercase hex SHA-256")
+        if info["sha256"] != expected_sha:
+            raise ValueError(
+                f"{origin}: 'radiance_config_sha256' mismatch (expected {expected_sha}, got {info['sha256']})"
+            )
+    if obj.get("lossless") is True and info["status"] == "lossy":
+        raise ValueError(
+            f"{origin}: 'lossless' is true but Radiance config has lossy flags: {', '.join(info['flags'])}"
+        )
+    return yaml_text, info
+
+
+def validate_submission(obj, origin="<submission>", *, base_dir=None):
     """Validate one PR result JSON object. Raises ValueError with a clear message on error."""
     if not isinstance(obj, dict):
         raise ValueError(f"{origin}: submission must be a JSON object")
@@ -64,18 +219,24 @@ def validate_submission(obj, origin="<submission>"):
             f"{origin}: 'overall.token_efficiency_score' ({ov['token_efficiency_score']}) does not match "
             f"formula result ({expected_eff}) from overall_score and mean_completion_tokens"
         )
+    _resolve_radiance_config(obj, origin, base_dir)
     return obj
 
 
 def load_results(results_dir):
     """Load and validate every *.json submission in results_dir."""
     root = Path(results_dir)
+    base_dir = root.resolve().parent
     entries = []
     for path in sorted(root.glob("*.json")):
         obj = json.loads(path.read_text(encoding="utf-8"))
-        validate_submission(obj, origin=str(path))
+        validate_submission(obj, origin=str(path), base_dir=base_dir)
+        yaml_text, cfg_info = _resolve_radiance_config(obj, str(path), base_dir)
         entry = dict(obj)
         entry["_file"] = path.name
+        entry["_config_info"] = cfg_info
+        if yaml_text is not None:
+            entry["_config_yaml"] = yaml_text
         entries.append(entry)
     return entries
 
@@ -180,6 +341,7 @@ _LB_JS = """
   const fSuite = document.getElementById('lb-suite');
   const fQuant = document.getElementById('lb-quant');
   const fBack = document.getElementById('lb-backend');
+  const fCfg = document.getElementById('lb-config');
   const fPareto = document.getElementById('lb-pareto');
   const fSort = document.getElementById('lb-sort');
   const tbl = document.getElementById('lb-table');
@@ -237,18 +399,24 @@ _LB_JS = """
 
   function apply() {
     const term = (q.value || '').trim().toLowerCase();
-    const s = fSuite.value, qt = fQuant.value, bk = fBack.value, po = fPareto.checked;
+    const s = fSuite.value, qt = fQuant.value, bk = fBack.value, cf = fCfg ? fCfg.value : '', po = fPareto.checked;
     const [sortKey, dirStr] = (fSort ? fSort.value : 'score:-1').split(':');
     const dir = parseInt(dirStr, 10) || -1;
     const getVal = e => ({
       score: e.overall.overall_score, eff: e.overall.token_efficiency_score,
       tok: e.overall.mean_completion_tokens, cut: e.overall.cutoffs, date: e.date
     }[sortKey]);
+    const cfgMatch = (status, hasCfg) => (
+      !cf
+      || (cf === 'with' && hasCfg)
+      || (cf === status)
+    );
     const filtered = allData.filter(e => {
       const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite).toLowerCase();
+      const ci = e._config_info || {status: 'missing', has_config: false};
       return (!term || hay.includes(term))
         && (!s || e.suite === s) && (!qt || e.quantization === qt)
-        && (!bk || e.backend === bk) && (!po || e._pareto);
+        && (!bk || e.backend === bk) && cfgMatch(ci.status, !!ci.has_config) && (!po || e._pareto);
     }).sort((a, b) => {
       const va = getVal(a), vb = getVal(b);
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
@@ -271,7 +439,9 @@ _LB_JS = """
         tbody.appendChild(tr);
         const ok = (!term || tr.dataset.search.includes(term))
           && (!s || tr.dataset.suite === s) && (!qt || tr.dataset.quant === qt)
-          && (!bk || tr.dataset.backend === bk) && (!po || tr.dataset.pareto === '1');
+          && (!bk || tr.dataset.backend === bk)
+          && cfgMatch(tr.dataset.cfg || 'missing', tr.dataset.hascfg === '1')
+          && (!po || tr.dataset.pareto === '1');
         tr.style.display = ok ? '' : 'none';
         if (ok) {
           const badge = tr.querySelector('.rank-badge');
@@ -285,8 +455,8 @@ _LB_JS = """
     }
   }
 
-  [q, fSuite, fQuant, fBack, fPareto, fSort].forEach(el => el && el.addEventListener('input', apply));
-  [fSuite, fQuant, fBack, fPareto, fSort].forEach(el => el && el.addEventListener('change', apply));
+  [q, fSuite, fQuant, fBack, fCfg, fPareto, fSort].forEach(el => el && el.addEventListener('input', apply));
+  [fSuite, fQuant, fBack, fCfg, fPareto, fSort].forEach(el => el && el.addEventListener('change', apply));
   apply();
 })();
 """
@@ -345,6 +515,14 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         f'<select id="lb-suite"><option value="">All Suites</option>{opts(suites)}</select>'
         f'<select id="lb-quant"><option value="">All Quants</option>{opts(quants)}</select>'
         f'<select id="lb-backend"><option value="">All Backends</option>{opts(backends)}</select>'
+        '<select id="lb-config">'
+        '<option value="">All Configs</option>'
+        '<option value="with">With YAML</option>'
+        '<option value="lossless">Lossless</option>'
+        '<option value="lossy">Lossy flags</option>'
+        '<option value="unknown">Unclassified YAML</option>'
+        '<option value="missing">No config</option>'
+        '</select>'
         '<select id="lb-sort">'
         '<option value="score:-1">Sort: Overall Score ↓</option>'
         '<option value="eff:-1">Sort: Token-Efficiency ↓</option>'
@@ -378,18 +556,49 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<th>#</th><th class="left">Model</th><th class="left">Quant</th>'
         '<th class="left">Backend / Label</th><th class="left">Suite (cap)</th>'
         '<th>Overall Score</th><th>Token-Eff.</th><th>Mean Tok</th><th>Cutoffs</th>'
-        '<th class="left">Hardware</th><th>Date</th><th>Pareto</th>'
+        '<th class="left">Hardware</th><th>Date</th><th>Config</th><th>Pareto</th>'
         '</tr></thead><tbody>',
     ])
+    cfg_blocks = []
     for i, (e, is_p) in enumerate(zip(ranked, flags), 1):
         e["_pareto"] = bool(is_p)
         ov = e["overall"]
+        ci = e.get("_config_info") or {"has_config": False, "status": "missing", "flags": [], "notes": [], "sha256": None, "path": None}
+        c_status = ci["status"]
+        if c_status == "lossless":
+            c_badge = f'<span class="pill pos" title="SHA-256: {escape(str(ci["sha256"]))}">LOSSLESS</span>'
+        elif c_status == "lossy":
+            tip_flags = "; ".join(ci.get("flags") or [])
+            c_badge = f'<span class="pill neg" title="{escape(tip_flags)}">LOSSY</span>'
+        elif c_status == "unknown":
+            c_badge = f'<span class="pill" title="SHA-256: {escape(str(ci["sha256"]))}">YAML</span>'
+        else:
+            c_badge = '<span class="muted">no cfg</span>'
+        if ci.get("has_config") and e.get("_config_yaml"):
+            src_lbl = escape(ci.get("path") or "inline")
+            sha_short = escape((ci.get("sha256") or "")[:12])
+            flags_line = (
+                f'<div class="meta" style="color:var(--neg)">Lossy flags: {escape(", ".join(ci["flags"]))}</div>'
+                if ci.get("flags") else ""
+            )
+            notes_line = (
+                f'<div class="meta">Notes: {escape(", ".join(ci["notes"]))}</div>'
+                if ci.get("notes") else ""
+            )
+            cfg_blocks.append(
+                f'<details style="margin-top:8px"><summary>{escape(e["model"])} · {escape(e["quantization"])} · {escape(e["label"])} '
+                f'({src_lbl}, <code>{sha_short}</code>) — {c_badge}</summary>'
+                f'{flags_line}{notes_line}'
+                f'<pre style="overflow-x:auto;padding:12px;border-radius:10px;background:var(--card-2);border:1px solid var(--border);font-size:0.78rem"><code>{escape(e["_config_yaml"])}</code></pre>'
+                '</details>'
+            )
         rcls = f" rank-{i}" if i <= 3 else ""
         search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         body.append(
             f'<tr data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
             f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
+            f'data-cfg="{escape(c_status)}" data-hascfg="{"1" if ci.get("has_config") else "0"}" '
             f'data-pareto="{"1" if is_p else "0"}" data-model="{escape(e["model"].lower())}" '
             f'data-score="{ov["overall_score"]}" data-eff="{ov["token_efficiency_score"]}" '
             f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
@@ -405,13 +614,17 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'<td>{ov["cutoffs"]}/{ov["n"]}</td>'
             f'<td class="left">{escape(e["hardware"])}</td>'
             f'<td>{escape(str(e["date"]))}</td>'
+            f'<td>{c_badge}</td>'
             f'<td>{p_badge}</td></tr>'
         )
     if not ranked:
-        body.append('<tr><td colspan="12" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
+        body.append('<tr><td colspan="13" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
     body.append("</tbody></table></div></details>")
+    if cfg_blocks:
+        body.append(f'<details><summary>Radiance Configs (YAML) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
 
-    raw = json.dumps(ranked, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
+    safe_json_entries = [{k: v for k, v in e.items() if k != "_config_yaml"} for e in ranked]
+    raw = json.dumps(safe_json_entries, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
     return (
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
         '<meta charset="utf-8">\n'
