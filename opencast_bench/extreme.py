@@ -1465,104 +1465,124 @@ def agentic_long_ctx(r, b, d):
 # =====================================================================
 
 _HARD_FACTS = (
-    # (key, question, exact_answer)
-    ("tcp_rfc", "What RFC number originally standardized the Transmission Control Protocol (TCP) in September 1981?", 793),
-    ("ip_rfc", "What RFC number originally standardized Internet Protocol version 4 (IPv4) in September 1981?", 791),
-    ("dns_port", "What standard TCP/UDP port number is assigned to DNS by IANA?", 53),
-    ("tls_port", "What standard TCP port number is assigned to HTTPS?", 443),
-    ("avogadro_exp", "In the 2019 SI redefinition, the exact Avogadro constant is 6.02214076 * 10^N mol^-1. What is the integer exponent N?", 23),
-    ("light_speed", "What is the exact speed of light in vacuum in meters per second (integer)?", 299792458),
-    ("element_w", "What is the chemical symbol for Tungsten (Wolfram)?", "W"),
-    ("element_au_z", "What is the atomic number of Gold (Au)?", 79),
-    ("element_pb_z", "What is the atomic number of Lead (Pb)?", 82),
-    ("element_hg_z", "What is the atomic number of Mercury (Hg)?", 80),
-    ("westphalia_yr", "In what year were the Peace of Westphalia treaties signed?", 1648),
-    ("magna_carta_yr", "In what year was Magna Carta sealed at Runnymede?", 1215),
-    ("bretton_woods_yr", "In what year was the Bretton Woods Conference held?", 1944),
-    ("au_capital", "What is the capital city of Australia?", "Canberra"),
-    ("ch_capital", "What is the federal city (de facto capital) of Switzerland?", "Bern"),
-    ("kz_capital", "What is the capital city of Kazakhstan?", "Astana"),
-    ("mm_capital", "What is the capital city of Myanmar?", "Naypyidaw"),
-    ("crc32_poly_std", "What is the IEEE 802.3 CRC-32 normal polynomial in uppercase hex without '0x' (8 hex digits)?", "04C11DB7"),
-    ("sha256_bits", "How many bits is the output digest of SHA-256?", 256),
-    ("unix_epoch_yr", "In what year does the Unix epoch begin (January 1)?", 1970),
+    # (key, question, exact_answer) — timeless, unambiguous, harder CS/standards/science/history facts
+    ("tcp_rfc", "Original RFC number that standardized TCP (September 1981)", 793),
+    ("ip_rfc", "Original RFC number that standardized IPv4 (September 1981)", 791),
+    ("udp_rfc", "Original RFC number that standardized UDP (August 1980)", 768),
+    ("icmp_rfc", "Original RFC number that standardized ICMP (September 1981)", 792),
+    ("arp_rfc", "Original RFC number that standardized Ethernet ARP (November 1982)", 826),
+    ("bgp_port", "Standard TCP port assigned to BGP by IANA", 179),
+    ("ldap_port", "Standard TCP/UDP port assigned to LDAP by IANA", 389),
+    ("crc32_poly", "IEEE 802.3 CRC-32 normal polynomial in uppercase hex without '0x' (8 hex digits)", "04C11DB7"),
+    ("crc32c_poly", "Castagnoli CRC-32C normal polynomial in uppercase hex without '0x' (8 hex digits)", "1EDC6F41"),
+    ("aes_sbox_00", "AES (FIPS 197) forward S-box output for input byte 0x00 in uppercase hex (2 digits, no '0x')", "63"),
+    ("sha256_iv0", "First 32-bit initial hash value H0 of SHA-256 (FIPS 180-4) in uppercase hex (8 digits, no '0x')", "6A09E667"),
+    ("f32_bias", "IEEE 754 binary32 (float32) exponent bias (integer)", 127),
+    ("f64_bias", "IEEE 754 binary64 (float64) exponent bias (integer)", 1023),
+    ("avogadro_exp", "Integer exponent N in the exact 2019 SI Avogadro constant 6.02214076 * 10^N mol^-1", 23),
+    ("light_speed", "Exact speed of light in vacuum in m/s (integer)", 299792458),
+    ("element_sb", "Chemical symbol for Antimony", "Sb"),
+    ("element_sn", "Chemical symbol for Tin", "Sn"),
+    ("element_nb", "Chemical symbol for Niobium", "Nb"),
+    ("element_os_z", "Atomic number of Osmium (Os)", 76),
+    ("element_pt_z", "Atomic number of Platinum (Pt)", 78),
+    ("element_hf_z", "Atomic number of Hafnium (Hf)", 72),
+    ("element_bi_z", "Atomic number of Bismuth (Bi)", 83),
+    ("augsburg_yr", "Year the Peace of Augsburg was signed", 1555),
+    ("tordesillas_yr", "Year the Treaty of Tordesillas was signed", 1494),
+    ("westphalia_yr", "Year the Peace of Westphalia treaties were signed", 1648),
+    ("utrecht_yr", "Year the Treaty of Utrecht was signed", 1713),
+    ("vienna_end_yr", "Year the Final Act of the Congress of Vienna was signed", 1815),
+    ("bretton_woods_yr", "Year the Bretton Woods Conference was held", 1944),
+    ("kz_capital", "Capital city of Kazakhstan", "Astana"),
+    ("mm_capital", "Capital city of Myanmar", "Naypyidaw"),
 )
 
 
 @_reg("world_knowledge_hard", "factual", "grounding")
 def world_knowledge_hard(r, b, d):
-    """Exact factual recall over timeless science, CS/RFC, history, and geography questions."""
+    """Exact 2-fact recall over hard timeless CS/RFC/crypto, science, history, and geography questions."""
     idx_pool = list(range(len(_HARD_FACTS)))
     r.shuffle(idx_pool)
-    pick_a, pick_b = idx_pool[0], idx_pool[1]
-    _, q, ans = _HARD_FACTS[pick_a if b == 0 else pick_b]
-    fmt = "an exact JSON integer" if isinstance(ans, int) else "a JSON string"
-    prompt = f"{q}\nRespond with ONLY {fmt} (no explanation, no markdown)."
-    return dict(kind="json", prompt=prompt, gold=ans, cap=64)
+    i1, i2 = (idx_pool[0], idx_pool[1]) if b == 0 else (idx_pool[2], idx_pool[3])
+    _, q1, a1 = _HARD_FACTS[i1]
+    _, q2, a2 = _HARD_FACTS[i2]
+    prompt = (
+        f"Answer BOTH facts precisely as a 2-element JSON array `[ans1, ans2]` "
+        f"(use exact JSON integers for numbers, exact JSON strings for hex/text; NO explanation, NO markdown):\n"
+        f"1. {q1}\n"
+        f"2. {q2}"
+    )
+    return dict(kind="json", prompt=prompt, gold=[a1, a2], cap=96)
 
 
 # =====================================================================
-# 21. Open Constrained Creative Writing (Lipogram / Acrostic + Dialogue)
+# 21. Open Constrained Creative Writing (Common-Letter Lipogram + 6-Line Acrostic)
 # =====================================================================
 
 _CREATIVE_SCENARIOS = (
-    ("A lighthouse keeper discovers a drifted brass instrument during low tide.", ["salt", "brass", "glow"], "z", "TIDE"),
-    ("Two night-shift bakers argue softly while waiting for a late tram.", ["flour", "steam", "bell"], "x", "DAWN"),
-    ("A watchmaker repairs a pocket clock belonging to an impatient astronomer.", ["gear", "velvet", "chime"], "q", "TIME"),
-    ("A courier finds an unaddressed postcard tucked under a wet bridge railing.", ["rain", "ink", "iron"], "z", "POST"),
+    ("A lighthouse keeper discovers a drifted brass instrument during low tide.", ["lamp", "brass", "salt"], "e", "HARBOR"),
+    ("Two night-shift bakers argue softly while waiting for a late tram.", ["flour", "warm", "tram"], "e", "SIGNAL"),
+    ("A watchmaker repairs a pocket clock belonging to an impatient astronomer.", ["clock", "gold", "tick"], "e", "SILVER"),
+    ("A courier finds an unaddressed postcard tucked under a wet bridge railing.", ["rain", "iron", "dark"], "e", "WINTER"),
 )
 
 
 @_reg("creative_constrained", "creative", "creative")
 def creative_constrained(r, b, d):
-    """Open micro-fiction scored objectively for motifs, dialogue, form, diversity & lipogram/acrostic."""
+    """Hard creative writing: Perec-style 'E'-lipogram (b=0) or 6-line 'Y'-less acrostic (b=1)."""
+    scene, motifs, bad_ch, acro = _CREATIVE_SCENARIOS[r.randrange(len(_CREATIVE_SCENARIOS))]
     if b == 0:
-        scene, motifs, bad_ch, _ = _CREATIVE_SCENARIOS[r.randrange(len(_CREATIVE_SCENARIOS))]
         prompt = (
-            f"Write vivid plain-text micro-fiction (55-105 words, 4-7 sentences, NO markdown, NO lists) about:\n"
+            f"Write vivid plain-text micro-fiction (55-90 words, 4-6 sentences, NO markdown, NO lists) about:\n"
             f"{scene}\n"
-            f"Constraints:\n"
-            f"- Include at least one spoken line in double quotes.\n"
-            f"- Naturally include these three words: {', '.join(motifs)}.\n"
-            f"- Do NOT use the letter '{bad_ch}' (or '{bad_ch.upper()}') anywhere.\n"
-            f"- Avoid clichés: 'suddenly', 'little did', 'tapestry', 'echoed in the silence'."
+            f"STRICT constraints:\n"
+            f"- LIPOGRAM: Do NOT use the letter '{bad_ch}' (or '{bad_ch.upper()}') anywhere in your entire response.\n"
+            f"- Include at least one spoken line in double quotes (still without '{bad_ch}'!).\n"
+            f"- Include ALL three words: {', '.join(motifs)}.\n"
+            f"- Avoid clichés: 'suddenly', 'tapestry', 'echo', 'abyss'.\n"
+            f"- High lexical variety (avoid repeating words/bigrams)."
         )
         spec = {
-            "min_words": 50, "max_words": 115,
-            "min_sentences": 4, "max_sentences": 8,
+            "min_words": 50, "max_words": 95,
+            "min_sentences": 4, "max_sentences": 7,
             "min_quotes": 1,
             "must_contain": motifs,
-            "must_not_contain": ["suddenly", "little did", "tapestry", "echoed in the silence"],
+            "must_not_contain": ["suddenly", "tapestry", "echo", "abyss"],
             "forbidden_chars": [bad_ch],
-            "min_unique_ratio": 0.62,
-            "max_repeat_bigram": 2,
+            "min_unique_ratio": 0.70,
+            "max_repeat_bigram": 1,
             "no_markdown": True,
         }
     else:
-        scene, motifs, _, acro = _CREATIVE_SCENARIOS[r.randrange(len(_CREATIVE_SCENARIOS))]
         prompt = (
-            f"Write an evocative plain-text micro-poem or 4-line vignette (NO markdown, NO titles, exactly 4 non-empty lines) about:\n"
+            f"Write an evocative plain-text 6-line vignette (NO markdown, NO title, EXACTLY 6 non-empty lines) about:\n"
             f"{scene}\n"
-            f"Constraints:\n"
-            f"- The first letter of the 4 lines must spell '{acro}' top to bottom.\n"
+            f"STRICT constraints:\n"
+            f"- ACROSTIC: The first letter of the 6 lines must spell '{acro}' top to bottom.\n"
+            f"- Each line must contain 6 to 12 words.\n"
+            f"- FORBIDDEN LETTER: Do NOT use the letter 'y' (or 'Y') anywhere in your response.\n"
             f"- Include at least one spoken quote in double quotes.\n"
-            f"- Include the words: {', '.join(motifs[:2])}.\n"
-            f"- Total length: 24-75 words. Avoid clichés: 'tapestry', 'symphony', 'whispered secrets'."
+            f"- Include these two words: {', '.join(motifs[:2])}.\n"
+            f"- Avoid clichés: 'tapestry', 'shadow', 'silence', 'whisper'."
         )
         spec = {
-            "min_words": 24, "max_words": 75,
+            "min_words": 36, "max_words": 72,
+            "min_line_words": 6, "max_line_words": 12,
             "min_quotes": 1,
             "acrostic": acro,
+            "forbidden_chars": ["y"],
             "must_contain": motifs[:2],
-            "must_not_contain": ["tapestry", "symphony", "whispered secrets"],
-            "min_unique_ratio": 0.62,
+            "must_not_contain": ["tapestry", "shadow", "silence", "whisper"],
+            "min_unique_ratio": 0.68,
+            "max_repeat_bigram": 1,
             "no_markdown": True,
         }
-    return dict(kind="rubric_ext", prompt=prompt, gold="creative", spec=spec, cap=512)
+    return dict(kind="rubric_ext", prompt=prompt, gold="creative", spec=spec, cap=1024)
 
 
 # =====================================================================
-# 22. Multi-File Repository Debugging (Isolated python -I Test Runner)
+# 22. Multi-File Repository Debugging (6-File Repos in Isolated python -I)
 # =====================================================================
 
 _REPO_INVOICE = {
@@ -1570,27 +1590,35 @@ _REPO_INVOICE = {
         "def pct_round(amount_cents: int, bps: int) -> int:\n"
         "    return (amount_cents * bps + 5000) // 10000\n"
     ),
+    "discounts.py": (
+        "def apply_discount(subtotal_cents: int, discount_cents: int) -> int:\n"
+        "    if discount_cents < 0 or discount_cents > subtotal_cents:\n"
+        "        raise ValueError('invalid discount')\n"
+        "    return subtotal_cents - discount_cents\n"
+    ),
     "tax.py": (
         "from money import pct_round\n\n"
-        "def compute_tax(subtotal_cents: int, tax_bps: int) -> int:\n"
-        "    return pct_round(subtotal_cents, tax_bps)\n"
+        "def compute_tax(net_subtotal_cents: int, tax_bps: int) -> int:\n"
+        "    return pct_round(net_subtotal_cents, tax_bps)\n"
     ),
     "ledger.py": (
+        "from discounts import apply_discount\n"
         "from tax import compute_tax\n\n"
         "class Invoice:\n"
-        "    def __init__(self, tenant: str, subtotal_cents: int, qty: int, tax_bps: int):\n"
+        "    def __init__(self, tenant: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0):\n"
         "        self.tenant = tenant\n"
-        "        self.subtotal_cents = subtotal_cents\n"
+        "        self.subtotal_cents = apply_discount(subtotal_cents, discount_cents)\n"
         "        self.qty = qty\n"
         "        self.tax_bps = tax_bps\n"
-        "        self.tax_cents = compute_tax(subtotal_cents, tax_bps)\n"
+        "        self.tax_cents = compute_tax(self.subtotal_cents, tax_bps)\n"
         "        self.refunded_qty = 0\n"
         "        self.refunded_sub = 0\n"
-        "        self.refunded_tax = 0\n\n"
+        "        self.refunded_tax = 0\n"
+        "        self.applied_credit = 0\n\n"
         "    def refund(self, count: int) -> tuple[int, int]:\n"
         "        if count <= 0 or self.refunded_qty + count > self.qty:\n"
         "            raise ValueError('invalid refund quantity')\n"
-        "        # BUG: does not track cumulative target so final split drifts from exact total\n"
+        "        # BUG: does not track cumulative rounding target\n"
         "        sub = (self.subtotal_cents * count) // self.qty\n"
         "        tax = (self.tax_cents * count) // self.qty\n"
         "        self.refunded_qty += count\n"
@@ -1598,16 +1626,24 @@ _REPO_INVOICE = {
         "        self.refunded_tax += tax\n"
         "        return sub, tax\n"
     ),
+    "credits.py": (
+        "def apply_credit(invoice, amount_cents: int) -> int:\n"
+        "    # BUG: ignores refunded amounts and applied_credit, and allows negative credits\n"
+        "    total = invoice.subtotal_cents + invoice.tax_cents\n"
+        "    applied = min(amount_cents, total)\n"
+        "    invoice.applied_credit += applied\n"
+        "    return applied\n"
+    ),
     "service.py": (
         "from ledger import Invoice\n\n"
         "class BillingService:\n"
         "    def __init__(self):\n"
         "        self._by_key = {}\n\n"
-        "    def create_invoice(self, tenant: str, idem_key: str, subtotal_cents: int, qty: int, tax_bps: int) -> Invoice:\n"
-        "        # BUG: idempotency key is not scoped to tenant\n"
+        "    def create_invoice(self, tenant: str, idem_key: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0) -> Invoice:\n"
+        "        # BUG: key not scoped to tenant, and payload conflicts are silently ignored\n"
         "        if idem_key in self._by_key:\n"
         "            return self._by_key[idem_key]\n"
-        "        inv = Invoice(tenant, subtotal_cents, qty, tax_bps)\n"
+        "        inv = Invoice(tenant, subtotal_cents, qty, tax_bps, discount_cents)\n"
         "        self._by_key[idem_key] = inv\n"
         "        return inv\n"
     ),
@@ -1615,6 +1651,7 @@ _REPO_INVOICE = {
 
 _REPO_INVOICE_TESTS = r'''
 import json
+from credits import apply_credit
 from service import BillingService
 
 passed = 0
@@ -1633,60 +1670,109 @@ def t_tenant_isolation():
     b = svc.create_invoice("globex", "req-1", 2000, 2, 700)
     assert a is not b
     assert a.tenant == "acme" and b.tenant == "globex"
-    assert svc.create_invoice("acme", "req-1", 9999, 1, 0) is a
+    assert svc.create_invoice("acme", "req-1", 1000, 3, 1900) is a
+
+def t_idempotency_conflict_raises():
+    svc = BillingService()
+    svc.create_invoice("acme", "req-x", 1000, 3, 1900)
+    try:
+        svc.create_invoice("acme", "req-x", 1500, 3, 1900)
+        raise AssertionError("expected ValueError on conflicting payload")
+    except ValueError:
+        pass
 
 def t_exact_split_refund():
     svc = BillingService()
     inv = svc.create_invoice("acme", "r2", 100, 3, 1900)
-    r1 = inv.refund(1)
-    r2 = inv.refund(1)
-    r3 = inv.refund(1)
-    assert r1[0] + r2[0] + r3[0] == inv.subtotal_cents, (r1, r2, r3, inv.subtotal_cents)
-    assert r1[1] + r2[1] + r3[1] == inv.tax_cents, (r1, r2, r3, inv.tax_cents)
+    r1 = inv.refund(1); r2 = inv.refund(1); r3 = inv.refund(1)
+    assert r1[0] + r2[0] + r3[0] == inv.subtotal_cents
+    assert r1[1] + r2[1] + r3[1] == inv.tax_cents
 
-def t_final_partial_refund():
+def t_final_partial_refund_discounted():
     svc = BillingService()
-    inv = svc.create_invoice("acme", "r3", 1001, 7, 1750)
+    inv = svc.create_invoice("acme", "r3", 1201, 7, 1750, discount_cents=200)
     tot_s = tot_t = 0
     for q in (2, 3, 2):
         s, t = inv.refund(q)
         tot_s += s; tot_t += t
     assert tot_s == inv.subtotal_cents and tot_t == inv.tax_cents
 
-def t_over_refund_raises():
+def t_credit_after_refund_caps_balance():
     svc = BillingService()
-    inv = svc.create_invoice("acme", "r4", 500, 2, 1000)
+    inv = svc.create_invoice("acme", "r4", 1000, 2, 1000)  # net 1000 + tax 100 = 1100
+    rs, rt = inv.refund(1)  # refunded 550, remaining 550
+    c1 = apply_credit(inv, 400)
+    c2 = apply_credit(inv, 400)
+    assert c1 == 400 and c2 == 150 and inv.applied_credit == 550, (c1, c2, inv.applied_credit)
+
+def t_invalid_credit_and_over_refund():
+    svc = BillingService()
+    inv = svc.create_invoice("acme", "r5", 500, 2, 1000)
+    for bad in (0, -50):
+        try:
+            apply_credit(inv, bad)
+            raise AssertionError("expected ValueError for bad credit")
+        except ValueError:
+            pass
     inv.refund(2)
     try:
         inv.refund(1)
-        raise AssertionError("expected ValueError")
+        raise AssertionError("expected ValueError for over-refund")
     except ValueError:
         pass
 
-check("tenant_isolation", t_tenant_isolation)
-check("exact_split_refund", t_exact_split_refund)
-check("final_partial_refund", t_final_partial_refund)
-check("over_refund_raises", t_over_refund_raises)
-print(json.dumps({"ok": passed == 4, "passed": passed, "total": 4, "error": "; ".join(errors[:2])}))
+for nm, fn in (
+    ("tenant_isolation", t_tenant_isolation),
+    ("idempotency_conflict_raises", t_idempotency_conflict_raises),
+    ("exact_split_refund", t_exact_split_refund),
+    ("final_partial_refund_discounted", t_final_partial_refund_discounted),
+    ("credit_after_refund_caps_balance", t_credit_after_refund_caps_balance),
+    ("invalid_credit_and_over_refund", t_invalid_credit_and_over_refund),
+):
+    check(nm, fn)
+print(json.dumps({"ok": passed == 6, "passed": passed, "total": 6, "error": "; ".join(errors[:2])}))
 '''
 
 _REPO_CACHE = {
     "policy.py": (
         "MAX_BYTES_PER_TENANT = 100\n"
         "DEFAULT_TTL = 10\n"
+        "BUCKET_CAPACITY = 5\n"
+        "REFILL_PER_SEC = 0.5\n"
+    ),
+    "metrics.py": (
+        "class Counters:\n"
+        "    def __init__(self):\n"
+        "        self.hits = 0\n"
+        "        self.rejected = 0\n"
     ),
     "keys.py": (
         "def canonical_key(tenant: str, route: str) -> tuple[str, str]:\n"
-        "    # BUG: does not normalize case or trailing slashes on route\n"
+        "    # BUG: misses lowercasing, collapsing duplicate slashes, and stripping trailing '/'\n"
         "    return (tenant.strip(), route.strip())\n"
+    ),
+    "tokens.py": (
+        "class TokenBucket:\n"
+        "    def __init__(self, capacity: int, rate_per_sec: float):\n"
+        "        self.capacity = float(capacity)\n"
+        "        self.rate = float(rate_per_sec)\n"
+        "        self.tokens = float(capacity)\n"
+        "        self.last_ts = 0.0\n\n"
+        "    def allow(self, now: float, cost: float = 1.0) -> bool:\n"
+        "        # BUG: drops fractional refill by casting int, forgets capacity clamp, drains on reject\n"
+        "        elapsed = max(0, int(now - self.last_ts))\n"
+        "        self.tokens = self.tokens + elapsed * self.rate\n"
+        "        self.last_ts = now\n"
+        "        self.tokens -= cost\n"
+        "        return self.tokens >= 0\n"
     ),
     "cache.py": (
         "from keys import canonical_key\n"
         "from policy import DEFAULT_TTL, MAX_BYTES_PER_TENANT\n\n"
         "class TenantCache:\n"
         "    def __init__(self):\n"
-        "        self._entries = {}  # key -> (val, size, exp)\n"
-        "        self._used = {}     # tenant -> bytes\n\n"
+        "        self._entries = {}\n"
+        "        self._used = {}\n\n"
         "    def _evict_expired(self, now: int):\n"
         "        dead = [k for k, (_, _, exp) in self._entries.items() if exp <= now]\n"
         "        for k in dead:\n"
@@ -1696,7 +1782,7 @@ _REPO_CACHE = {
         "        self._evict_expired(now)\n"
         "        k = canonical_key(tenant, route)\n"
         "        sz = len(val)\n"
-        "        # BUG: ignores existing entry size when overwriting an unexpired key\n"
+        "        # BUG: ignores existing entry size on overwrite\n"
         "        cur = self._used.get(k[0], 0)\n"
         "        if cur + sz > MAX_BYTES_PER_TENANT:\n"
         "            return False\n"
@@ -1712,12 +1798,30 @@ _REPO_CACHE = {
         "        return self._used.get(tenant.strip(), 0)\n"
     ),
     "router.py": (
-        "from cache import TenantCache\n\n"
+        "from cache import TenantCache\n"
+        "from metrics import Counters\n"
+        "from policy import BUCKET_CAPACITY, REFILL_PER_SEC\n"
+        "from tokens import TokenBucket\n\n"
         "class Router:\n"
         "    def __init__(self):\n"
-        "        self.cache = TenantCache()\n\n"
-        "    def handle(self, tenant: str, route: str, val: str, now: int):\n"
-        "        return self.cache.put(tenant, route, val, now)\n"
+        "        self.cache = TenantCache()\n"
+        "        self.metrics = Counters()\n"
+        "        self._buckets = {}\n\n"
+        "    def _bucket(self, tenant: str) -> TokenBucket:\n"
+        "        tk = tenant.strip().lower()\n"
+        "        if tk not in self._buckets:\n"
+        "            self._buckets[tk] = TokenBucket(BUCKET_CAPACITY, REFILL_PER_SEC)\n"
+        "        return self._buckets[tk]\n\n"
+        "    def handle(self, tenant: str, route: str, val: str, now: float) -> bool:\n"
+        "        if not self._bucket(tenant).allow(now, 1.0):\n"
+        "            self.metrics.rejected += 1\n"
+        "            return False\n"
+        "        ok = self.cache.put(tenant, route, val, int(now))\n"
+        "        if ok:\n"
+        "            self.metrics.hits += 1\n"
+        "        else:\n"
+        "            self.metrics.rejected += 1\n"
+        "        return ok\n"
     ),
 }
 
@@ -1737,96 +1841,136 @@ def check(name, fn):
 
 def t_canonical_route():
     r = Router()
-    assert r.handle("t1", "/V1/Chat/", "hello", 0)
+    assert r.handle("T1", " //V1//Chat/// ", "hello", 0.0)
     assert r.cache.get("t1", "/v1/chat", 1) == "hello"
-    assert r.cache.get("T1", " /v1/chat/ ", 1) == "hello"
+    assert r.cache.get("t1", "/v1//chat/", 1) == "hello"
 
 def t_overwrite_accounting():
     r = Router()
-    assert r.handle("t1", "/a", "x" * 60, 0)
-    assert r.handle("t1", "/a/", "y" * 60, 1), "overwrite should replace size, not double count"
-    assert r.cache.used_bytes("t1", 1) == 60
-    assert r.cache.get("t1", "/A", 1) == "y" * 60
+    assert r.handle("t1", "/a", "x" * 60, 0.0)
+    assert r.handle("t1", "/A/", "y" * 60, 1.0)
+    assert r.cache.used_bytes("T1", 1) == 60
+    assert r.cache.get("t1", "/a", 1) == "y" * 60
 
 def t_quota_reject_preserves_old():
     r = Router()
-    assert r.handle("t1", "/a", "x" * 60, 0)
-    assert not r.handle("t1", "/a", "z" * 120, 1)
+    assert r.handle("t1", "/a", "x" * 60, 0.0)
+    assert not r.handle("t1", "/a", "z" * 120, 1.0)
     assert r.cache.get("t1", "/a", 1) == "x" * 60
     assert r.cache.used_bytes("t1", 1) == 60
 
 def t_expiry_frees_quota():
     r = Router()
-    assert r.handle("t1", "/a", "x" * 80, 0)
+    assert r.handle("t1", "/a", "x" * 80, 0.0)
     assert r.cache.used_bytes("t1", 10) == 0
-    assert r.handle("t1", "/b", "w" * 90, 10)
+    assert r.handle("t1", "/b", "w" * 90, 10.0)
 
-check("canonical_route", t_canonical_route)
-check("overwrite_accounting", t_overwrite_accounting)
-check("quota_reject_preserves_old", t_quota_reject_preserves_old)
-check("expiry_frees_quota", t_expiry_frees_quota)
-print(json.dumps({"ok": passed == 4, "passed": passed, "total": 4, "error": "; ".join(errors[:2])}))
+def t_token_bucket_fractional_and_clamp():
+    r = Router()
+    b = r._bucket("t1")
+    for _ in range(5):
+        assert b.allow(0.0, 1.0)
+    assert not b.allow(0.0, 1.0)
+    # Must NOT have drained negative on reject; after 1.5s + 0.5s = 2.0s @ 0.5/s -> exactly 1 token
+    assert not b.allow(1.5, 1.0)
+    assert b.allow(2.0, 1.0)
+    assert not b.allow(2.0, 1.0)
+    # Idle 100s must clamp to capacity 5
+    assert b.allow(102.0, 5.0)
+    assert not b.allow(102.0, 0.1)
+
+def t_root_route_preserved():
+    r = Router()
+    assert r.handle("t1", "///", "root", 0.0)
+    assert r.cache.get("t1", "/", 1) == "root"
+
+for nm, fn in (
+    ("canonical_route", t_canonical_route),
+    ("overwrite_accounting", t_overwrite_accounting),
+    ("quota_reject_preserves_old", t_quota_reject_preserves_old),
+    ("expiry_frees_quota", t_expiry_frees_quota),
+    ("token_bucket_fractional_and_clamp", t_token_bucket_fractional_and_clamp),
+    ("root_route_preserved", t_root_route_preserved),
+):
+    check(nm, fn)
+print(json.dumps({"ok": passed == 6, "passed": passed, "total": 6, "error": "; ".join(errors[:2])}))
 '''
 
 
 @_reg("repo_multifile_bug", "coding_exec", "coding_exec")
 def repo_multifile_bug(r, b, d):
-    """4-file interconnected Python mini-repo with two cross-file bugs tested in isolated python -I."""
+    """6-file interconnected Python mini-repo with 3 cross-file bugs tested in isolated python -I."""
     if b == 0:
         files, tests_code = _REPO_INVOICE, _REPO_INVOICE_TESTS
+        readonly = ["money.py", "discounts.py", "tax.py"]
         desc = (
-            "Fix the cross-file bugs in this 4-file billing repository:\n"
-            "1. `BillingService.create_invoice` must scope idempotency keys per tenant (different tenants sharing `idem_key` must get separate invoices).\n"
-            "2. Partial `Invoice.refund(count)` calls must sum EXACTLY to `subtotal_cents` and `tax_cents` with zero rounding drift once all `qty` units are refunded "
-            "(use cumulative rounding: `(total * new_qty) // qty - already_refunded`).\n"
-            "3. Keep `ValueError` on invalid or over-refund quantities."
+            "Fix ALL 3 cross-file bugs in this 6-file billing & credit repository:\n"
+            "1. `service.py`: scope idempotency keys per tenant `(tenant, idem_key)` AND raise `ValueError` if an existing key is reused with a different `(subtotal_cents, qty, tax_bps, discount_cents)` payload.\n"
+            "2. `ledger.py`: partial `Invoice.refund(count)` calls must sum EXACTLY to `subtotal_cents` and `tax_cents` with zero rounding drift (cumulative rounding).\n"
+            "3. `credits.py`: `apply_credit(invoice, amount_cents)` must raise `ValueError` for `amount_cents <= 0`, and cap applied credit at the remaining unpaid balance `(subtotal_cents + tax_cents - refunded_sub - refunded_tax - applied_credit)`."
         )
     else:
         files, tests_code = _REPO_CACHE, _REPO_CACHE_TESTS
+        readonly = ["policy.py", "metrics.py", "router.py"]
         desc = (
-            "Fix the cross-file bugs in this 4-file quota cache repository:\n"
-            "1. `canonical_key(tenant, route)` must normalize both `tenant` and `route` (trim whitespace, lowercase, and strip trailing `/` on `route` while keeping root `/` intact).\n"
-            "2. `TenantCache.put` must account for an existing unexpired entry's size when overwriting (do not double-count, and do not modify/evict the old entry if the new size exceeds `MAX_BYTES_PER_TENANT`).\n"
-            "3. `used_bytes(tenant, now)` must normalize `tenant` to match the stored key."
+            "Fix ALL 3 cross-file bugs in this 6-file quota cache & token-bucket repository:\n"
+            "1. `keys.py`: `canonical_key(tenant, route)` must trim & lowercase both, collapse repeated slashes (`//` -> `/`), and strip trailing `/` while preserving root `/`.\n"
+            "2. `cache.py`: `TenantCache.put` must subtract an existing unexpired entry's size on overwrite (preserving old entry on quota reject), and `used_bytes(tenant, now)` must normalize `tenant`.\n"
+            "3. `tokens.py`: `TokenBucket.allow(now, cost)` must use floating-point elapsed time (not `int`), clamp refilled tokens to `self.capacity`, ignore backwards timestamps (`max(0.0, now - self.last_ts)`), and NOT drain `self.tokens` when rejecting."
         )
     listing = "\n\n".join(f"### {name}\n```python\n{src}```" for name, src in files.items())
     prompt = (
         f"{desc}\n\n"
         "Return ONLY a JSON object mapping ONLY the modified relative filenames to their full corrected Python source, e.g. "
-        '`{"file_a.py": "...", "file_b.py": "..."}`.\n\n'
+        '`{"file_a.py": "...", "file_b.py": "...", "file_c.py": "..."}`.\n\n'
         + listing
     )
     return dict(
         kind="repo_exec",
         prompt=prompt,
         gold="repo_pass",
-        spec={"files": files, "readonly": ["money.py", "tax.py", "policy.py", "router.py"],
-              "tests_code": tests_code, "total_tests": 4},
-        cap=2048,
+        spec={"files": files, "readonly": readonly,
+              "tests_code": tests_code, "total_tests": 6},
+        cap=3072,
     )
 
 
 # =====================================================================
-# 23 & 24. Vision / Multimodal (Pure-Stdlib Crisp PNG Generation)
+# 23 & 24. Hard Vision / Multimodal (Stacked Bar Chart + Winding 11x13 Maze)
 # =====================================================================
 
 @_reg("vision_chart_qa", "multimodal", "multimodal")
 def vision_chart_qa(r, b, d):
-    """Read exact integer bar heights from a generated PNG bar chart (no numbers in text prompt)."""
-    from .vision import render_bar_chart_png
+    """Read multi-segment heights from a 5-bar stacked PNG chart (no values printed on bars)."""
+    from .vision import render_stacked_bar_chart_png
 
-    labels = ["ALPHA", "BETA", "GAMMA", "DELTA"]
-    vals = [r.choice(range(15, 96, 5)) for _ in labels]
-    # Guarantee distinct max and min so the question is unambiguous
-    while len(set(vals)) < 4:
-        vals = [r.choice(range(15, 96, 5)) for _ in labels]
-    data_url = render_bar_chart_png(labels, vals, title="Q4 LATENCY MS", y_max=100, y_step=20)
+    labels = ["ALPHA", "BETA", "GAMMA", "DELTA", "EPSLN"]
+    series = ["DB", "API", "NET"]
+    while True:
+        segs = [[r.choice((10, 15, 20, 25, 30)) for _ in series] for _ in labels]
+        if all(sum(s) <= 95 for s in segs) and len({sum(s) for s in segs}) >= 4:
+            break
+    data_url = render_stacked_bar_chart_png(
+        labels, series, segs, title="STACKED LATENCY MS", y_max=100, y_step=20,
+    )
     if b == 0:
-        ans = max(vals) - min(vals)
-        q = "Look at the attached bar chart image. Compute (highest bar value) - (lowest bar value). Every bar lands on an exact multiple of 5. Respond with ONLY the integer."
+        # API (middle=1) of BETA + NET (top=2) of DELTA - DB (bottom=0) of ALPHA
+        ans = segs[1][1] + segs[3][2] - segs[0][0]
+        q = (
+            "Look at the attached stacked bar chart PNG (bottom=DB teal, middle=API amber, top=NET blue). "
+            "Every segment height is an exact multiple of 5. Fine ticks mark every 5 units; dashed lines mark every 10. "
+            "Compute: (API height of BETA) + (NET height of DELTA) - (DB height of ALPHA). "
+            "Respond with ONLY the integer."
+        )
     else:
-        ans = vals[0] + vals[2]
-        q = "Look at the attached bar chart image. Compute ALPHA + GAMMA. Every bar lands on an exact multiple of 5. Respond with ONLY the integer."
+        # TOTAL of GAMMA - API (middle=1) of EPSLN + DB (bottom=0) of BETA
+        ans = sum(segs[2]) - segs[4][1] + segs[1][0]
+        q = (
+            "Look at the attached stacked bar chart PNG (bottom=DB teal, middle=API amber, top=NET blue). "
+            "Every segment height is an exact multiple of 5. Fine ticks mark every 5 units; dashed lines mark every 10. "
+            "Compute: (TOTAL bar height of GAMMA) - (API height of EPSLN) + (DB height of BETA). "
+            "Respond with ONLY the integer."
+        )
     return dict(kind="json", prompt=q, gold=ans, images=[data_url], requires_vision=True, cap=64)
 
 
@@ -1856,26 +2000,35 @@ def _bfs_grid(grid):
 
 @_reg("vision_grid_path", "multimodal", "multimodal")
 def vision_grid_path(r, b, d):
-    """Find exact shortest 4-neighbor path length from green S to red G in a generated PNG maze."""
+    """Find exact shortest path in a winding 11x13 PNG maze where path >> Manhattan distance."""
     from .vision import render_color_grid_png
 
-    rows, cols = 6, 7
+    rows, cols = 11, 13
+    s = (0, 0) if b == 0 else (rows - 1, 0)
+    g = (rows - 1, cols - 1) if b == 0 else (0, cols - 1)
+    manhattan = abs(s[0] - g[0]) + abs(s[1] - g[1])
     while True:
         grid = [["." for _ in range(cols)] for _ in range(rows)]
-        s = (0, 0) if b == 0 else (rows - 1, 0)
-        g = (rows - 1, cols - 1) if b == 0 else (0, cols - 1)
         grid[s[0]][s[1]] = "S"
         grid[g[0]][g[1]] = "G"
         for rr in range(rows):
             for cc in range(cols):
-                if (rr, cc) not in (s, g) and r.random() < 0.28:
+                if (rr, cc) not in (s, g) and r.random() < 0.36:
                     grid[rr][cc] = "#"
+        # Add 2 alternating barrier walls to guarantee non-trivial detours
+        for rr in range(0, rows - 2):
+            if (rr, 4) not in (s, g):
+                grid[rr][4] = "#"
+        for rr in range(2, rows):
+            if (rr, 8) not in (s, g):
+                grid[rr][8] = "#"
         dist = _bfs_grid(grid)
-        if dist is not None and dist >= 10:
+        if dist is not None and dist >= manhattan + 8:
             break
-    data_url = render_color_grid_png(["".join(row) for row in grid], cell_px=48)
+    data_url = render_color_grid_png(["".join(row) for row in grid], cell_px=40)
     prompt = (
-        "Look at the attached grid image (dark cells = walls, white cells = open, green 'S' = start, red 'G' = goal). "
+        "Look at the attached 11x13 maze PNG (dark cells = walls, white cells = open, green 'S' = start, red 'G' = goal). "
+        "Detours make the shortest path strictly longer than Manhattan distance. "
         "Moving only up/down/left/right through open cells, what is the exact MINIMUM number of steps from S to G? "
         "Respond with ONLY the integer."
     )

@@ -104,49 +104,65 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        # 1. Hard world knowledge: exact timeless facts
+        # 1. Hard world knowledge: 2-fact JSON array over timeless niche facts
         wk0, wk1 = by_fam["world_knowledge_hard"]
         self.assertEqual(wk0["kind"], "json")
+        self.assertEqual(len(wk0["gold"]), 2)
+        self.assertEqual(len(wk1["gold"]), 2)
         self.assertNotEqual(wk0["prompt"], wk1["prompt"])
-        self.assertTrue(wk0["gold"] != "" and wk1["gold"] != "")
 
-        # 2. Creative constrained writing: lipogram (b=0) & acrostic (b=1) + dialogue
+        # 2. Creative constrained writing: 'e'-lipogram (b=0) & 6-line 'y'-less acrostic (b=1)
         cr0, cr1 = by_fam["creative_constrained"]
-        bad_ch = cr0["spec"]["forbidden_chars"][0]
-        good_story = (
-            'The pale lantern cast a warm amber arc over damp timber and iron rail. '
-            'Inside the quiet shed, salt clung to glass while a bright brass ring rested beside rope. '
-            '"Leave it near the door," murmured Mara, wiping rain from her brow. '
-            'A soft glow climbed the painted wall as dark tide drifted past stone. '
-            'She held the old lamp steady until morning returned across the calm harbor.'
-        )
-        # Ensure our test fixture respects the chosen forbidden_chars/motifs dynamically
-        if all(m in good_story.lower() for m in cr0["spec"]["must_contain"]) and bad_ch not in good_story.lower():
-            res0 = check_rubric_ext(cr0, good_story)
-            self.assertTrue(all(res0.values()), res0)
-        self.assertFalse(check_rubric_ext(cr0, "no quotes here " + bad_ch * 3)["forbidden_chars"])
-        self.assertFalse(check_rubric_ext(cr0, "Plain sentence without speech. Another one.")["dialogue"])
+        self.assertEqual(cr0["spec"]["forbidden_chars"], ["e"])
+        self.assertFalse(check_rubric_ext(cr0, "This line has forbidden vowel.")["forbidden_chars"])
+        self.assertFalse(check_rubric_ext(cr0, "No quotes around talking.")["dialogue"])
         acro = cr1["spec"]["acrostic"]
-        self.assertEqual(len(acro), 4)
-        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere")["acrostic"])
+        self.assertEqual(len(acro), 6)
+        self.assertEqual(cr1["spec"]["forbidden_chars"], ["y"])
+        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest")["acrostic"])
 
-        # 3. Multi-file repo debugging: buggy versions fail, fixed patches pass 4/4 in isolated python -I
+        # 3. 6-file repo debugging: buggy versions fail, fixed patches pass 6/6 in isolated python -I
         rp0, rp1 = by_fam["repo_multifile_bug"]
         self.assertEqual(rp0["kind"], "repo_exec")
+        self.assertEqual(len(rp0["spec"]["files"]), 6)
+        self.assertEqual(len(rp1["spec"]["files"]), 6)
         self.assertFalse(evaluate_code(rp0, json.dumps({"service.py": rp0["spec"]["files"]["service.py"]}))["ok"])
         fixed_inv = {
             "ledger.py": rp0["spec"]["files"]["ledger.py"].replace(
                 "sub = (self.subtotal_cents * count) // self.qty\n        tax = (self.tax_cents * count) // self.qty\n        self.refunded_qty += count",
                 "new_q = self.refunded_qty + count\n        sub = (self.subtotal_cents * new_q) // self.qty - self.refunded_sub\n        tax = (self.tax_cents * new_q) // self.qty - self.refunded_tax\n        self.refunded_qty = new_q",
             ),
-            "service.py": rp0["spec"]["files"]["service.py"].replace(
-                "if idem_key in self._by_key:\n            return self._by_key[idem_key]\n        inv = Invoice(tenant, subtotal_cents, qty, tax_bps)\n        self._by_key[idem_key] = inv",
-                "ck = (tenant, idem_key)\n        if ck in self._by_key:\n            return self._by_key[ck]\n        inv = Invoice(tenant, subtotal_cents, qty, tax_bps)\n        self._by_key[ck] = inv",
+            "credits.py": (
+                "def apply_credit(invoice, amount_cents: int) -> int:\n"
+                "    if amount_cents <= 0:\n"
+                "        raise ValueError('credit must be positive')\n"
+                "    remaining = invoice.subtotal_cents + invoice.tax_cents - invoice.refunded_sub - invoice.refunded_tax - invoice.applied_credit\n"
+                "    applied = min(amount_cents, max(0, remaining))\n"
+                "    invoice.applied_credit += applied\n"
+                "    return applied\n"
+            ),
+            "service.py": (
+                "from ledger import Invoice\n\n"
+                "class BillingService:\n"
+                "    def __init__(self):\n"
+                "        self._by_key = {}\n"
+                "        self._payloads = {}\n\n"
+                "    def create_invoice(self, tenant: str, idem_key: str, subtotal_cents: int, qty: int, tax_bps: int, discount_cents: int = 0) -> Invoice:\n"
+                "        ck = (tenant, idem_key)\n"
+                "        sig = (subtotal_cents, qty, tax_bps, discount_cents)\n"
+                "        if ck in self._by_key:\n"
+                "            if self._payloads[ck] != sig:\n"
+                "                raise ValueError('idempotency conflict')\n"
+                "            return self._by_key[ck]\n"
+                "        inv = Invoice(tenant, subtotal_cents, qty, tax_bps, discount_cents)\n"
+                "        self._by_key[ck] = inv\n"
+                "        self._payloads[ck] = sig\n"
+                "        return inv\n"
             ),
         }
         r0 = evaluate_code(rp0, json.dumps(fixed_inv))
         self.assertTrue(r0["ok"], r0)
-        self.assertEqual((r0["passed"], r0["total"]), (4, 4))
+        self.assertEqual((r0["passed"], r0["total"]), (6, 6))
         # Path traversal & readonly file edits blocked
         self.assertFalse(evaluate_code(rp0, json.dumps({"../evil.py": "x=1"}))["ok"])
         self.assertFalse(evaluate_code(rp0, json.dumps({"money.py": "x=1"}))["ok"])
@@ -155,10 +171,13 @@ class TestExtremeSuite(unittest.TestCase):
         fixed_cache = {
             "keys.py": (
                 "def canonical_key(tenant: str, route: str) -> tuple[str, str]:\n"
+                "    t = tenant.strip().lower()\n"
                 "    rt = route.strip().lower()\n"
+                "    while '//' in rt:\n"
+                "        rt = rt.replace('//', '/')\n"
                 "    if len(rt) > 1:\n"
                 "        rt = rt.rstrip('/') or '/'\n"
-                "    return (tenant.strip().lower(), rt)\n"
+                "    return (t, rt or '/')\n"
             ),
             "cache.py": rp1["spec"]["files"]["cache.py"].replace(
                 "cur = self._used.get(k[0], 0)\n        if cur + sz > MAX_BYTES_PER_TENANT:\n            return False\n        self._entries[k] = (val, sz, now + ttl)\n        self._used[k[0]] = cur + sz",
@@ -167,10 +186,26 @@ class TestExtremeSuite(unittest.TestCase):
                 "return self._used.get(tenant.strip(), 0)",
                 "return self._used.get(tenant.strip().lower(), 0)",
             ),
+            "tokens.py": (
+                "class TokenBucket:\n"
+                "    def __init__(self, capacity: int, rate_per_sec: float):\n"
+                "        self.capacity = float(capacity)\n"
+                "        self.rate = float(rate_per_sec)\n"
+                "        self.tokens = float(capacity)\n"
+                "        self.last_ts = 0.0\n\n"
+                "    def allow(self, now: float, cost: float = 1.0) -> bool:\n"
+                "        elapsed = max(0.0, float(now) - self.last_ts)\n"
+                "        self.tokens = min(self.capacity, self.tokens + elapsed * self.rate)\n"
+                "        self.last_ts = max(self.last_ts, float(now))\n"
+                "        if self.tokens + 1e-12 < cost:\n"
+                "            return False\n"
+                "        self.tokens = max(0.0, self.tokens - cost)\n"
+                "        return True\n"
+            ),
         }
         r1 = evaluate_code(rp1, json.dumps(fixed_cache))
         self.assertTrue(r1["ok"], r1)
-        self.assertEqual((r1["passed"], r1["total"]), (4, 4))
+        self.assertEqual((r1["passed"], r1["total"]), (6, 6))
 
         # 4. Vision PNG tasks: valid PNG header & base64 data URLs + multimodal runner payload
         for fam in ("vision_chart_qa", "vision_grid_path"):

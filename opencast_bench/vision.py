@@ -171,6 +171,70 @@ def render_bar_chart_png(labels, values, *, title="METRICS", y_max=None, y_step=
     return cv.to_data_url()
 
 
+def render_stacked_bar_chart_png(labels, series_names, segments, *, title="LATENCY BREAKDOWN", y_max=100, y_step=20) -> str:
+    """Render a crisp stacked bar chart PNG. Segment heights encode exact multiples of 5 visually (no numbers drawn inside bars).
+
+    segments: list of tuples/lists aligned with labels, each containing len(series_names) integer heights.
+    """
+    w, h = 720, 420
+    pad_l, pad_r, pad_t, pad_b = 76, 36, 82, 62
+    plot_w = w - pad_l - pad_r
+    plot_h = h - pad_t - pad_b
+    cv = _Canvas(w, h, bg=(252, 252, 250))
+
+    cv.text(w // 2, 16, title, color=(24, 24, 22), scale=2, align="center")
+    # Legend row below title
+    lx = pad_l + 40
+    for si, sname in enumerate(series_names):
+        col = _BAR_PALETTE[si % len(_BAR_PALETTE)]
+        cv.rect(lx, 46, lx + 18, 62, col)
+        cv.text(lx + 26, 47, sname, color=(24, 24, 22), scale=2, align="left")
+        lx += 26 + len(sname) * 12 + 44
+
+    top_val = int(y_max)
+    # Major gridlines
+    for yv in range(0, top_val + 1, y_step):
+        yy = pad_t + plot_h - int(round((yv / top_val) * plot_h))
+        cv.rect(pad_l, yy, w - pad_r, yy + (2 if yv == 0 else 1),
+                (40, 40, 36) if yv == 0 else (206, 202, 194))
+        cv.text(pad_l - 10, yy - 7, str(yv), color=(70, 68, 62), scale=2, align="right")
+
+    # Fine dashed ticks every 5 units so every segment boundary is unambiguously readable
+    for yv in range(5, top_val, 5):
+        if yv % y_step == 0:
+            continue
+        yy = pad_t + plot_h - int(round((yv / top_val) * plot_h))
+        is_10 = (yv % 10 == 0)
+        cv.rect(pad_l - (6 if is_10 else 3), yy, pad_l, yy + 1, (110, 106, 98) if is_10 else (180, 176, 168))
+        if is_10:
+            for xx in range(pad_l, w - pad_r, 8):
+                cv.rect(xx, yy, min(xx + 4, w - pad_r), yy + 1, (226, 222, 214))
+
+    cv.rect(pad_l, pad_t, pad_l + 2, pad_t + plot_h + 1, (40, 40, 36))
+
+    n = len(labels)
+    slot_w = plot_w / max(1, n)
+    bar_w = int(slot_w * 0.56)
+    for i, (lbl, segs) in enumerate(zip(labels, segments)):
+        cx = int(pad_l + (i + 0.5) * slot_w)
+        x0 = cx - bar_w // 2
+        x1 = x0 + bar_w
+        cum = 0
+        for si, val in enumerate(segs):
+            if val <= 0:
+                continue
+            y_bot = pad_t + plot_h - int(round((cum / top_val) * plot_h))
+            cum += int(val)
+            y_top = pad_t + plot_h - int(round((cum / top_val) * plot_h))
+            col = _BAR_PALETTE[si % len(_BAR_PALETTE)]
+            cv.rect(x0, y_top, x1, y_bot, col)
+            # Crisp 2px separator border between segments
+            cv.rect(x0, y_top, x1, min(y_top + 2, y_bot), (252, 252, 250))
+        cv.text(cx, pad_t + plot_h + 16, lbl, color=(24, 24, 22), scale=2, align="center")
+
+    return cv.to_data_url()
+
+
 def render_color_grid_png(grid, *, cell_px=48) -> str:
     """Render a grid PNG: '#' wall (dark), 'S' start (green), 'G' goal (red), '.' open (white)."""
     rows = len(grid)

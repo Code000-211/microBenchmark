@@ -707,6 +707,12 @@ def check_rubric_ext(case, text):
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         initials = "".join(re.search(r"[A-Za-z]", ln).group(0).upper() for ln in lines if re.search(r"[A-Za-z]", ln))
         checks["acrostic"] = initials == target
+        if "min_line_words" in spec or "max_line_words" in spec:
+            lo_lw = spec.get("min_line_words", 0)
+            hi_lw = spec.get("max_line_words", 10_000)
+            checks["line_length"] = len(lines) == len(target) and all(
+                lo_lw <= len(re.findall(r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*", ln)) <= hi_lw for ln in lines
+            )
     return checks
 
 
