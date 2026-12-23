@@ -729,6 +729,136 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
     return obj
 
 
+DEFAULT_REPO_URL = "https://github.com/Code000-211/microBenchmark"
+
+
+def _slug_part(text, fallback="unknown"):
+    """Convert free text into a safe lowercase filename segment."""
+    s = re.sub(r"[^a-z0-9._-]+", "-", str(text or "").strip().lower()).strip("-._")
+    return s or fallback
+
+
+def submission_filename(entry):
+    """Return canonical PR filename under results/ for a submission dict."""
+    parts = (
+        _slug_part(entry.get("submitter"), "community"),
+        _slug_part(entry.get("model"), "model"),
+        _slug_part(entry.get("quantization"), "quant"),
+        _slug_part(entry.get("suite"), "suite"),
+        _slug_part(entry.get("label"), "run"),
+        _slug_part(entry.get("date"), date.today().isoformat()),
+    )
+    return "__".join(parts) + ".json"
+
+
+def _compact_metrics_map(raw_map):
+    out = {}
+    for key, m in sorted((raw_map or {}).items()):
+        if not isinstance(m, dict) or "n" not in m or "accuracy" not in m:
+            continue
+        item = {
+            "n": int(m["n"]),
+            "accuracy": round(float(m["accuracy"]), 6),
+            "cutoffs": int(m.get("cutoffs", 0)),
+        }
+        if m.get("content_accuracy") is not None:
+            item["content_accuracy"] = round(float(m["content_accuracy"]), 6)
+        out[str(key)] = item
+    return out
+
+
+def build_submission(rep_data, *, model=None, quantization=None, suite=None, backend=None,
+                     hardware=None, label=None, submitter=None, notes=None, run_date=None,
+                     config_text=None, config_filename=None, config_path=None, lossless=None,
+                     base_dir=None, validate=True):
+    """Build a schema_version=1 PR submission dict from a `report()` result."""
+    cfg = rep_data.get("config") or {}
+    ov = rep_data.get("overall") or {}
+    cfg_info = None
+    if config_text is not None:
+        cfg_info = analyze_engine_config(config_text, filename=config_path or config_filename)
+
+    resolved_model = model or (cfg_info or {}).get("inferred_model") or cfg.get("model")
+    resolved_quant = quantization or (cfg_info or {}).get("inferred_quantization")
+    det_engine = (cfg_info or {}).get("engine")
+    resolved_backend = backend or (det_engine if det_engine not in (None, "unknown") else None)
+    resolved_label = label or cfg.get("label") or "run"
+    resolved_date = str(run_date or date.today().isoformat())
+
+    mean_tok = ov.get("mean_completion_tokens")
+    if mean_tok is None:
+        n_val = int(ov["n"])
+        mean_tok = float(ov.get("completion_tokens", 0)) / max(1, n_val)
+    mean_tok = round(float(mean_tok), 2)
+    overall_score = ov.get("overall_score")
+    if overall_score is None:
+        overall_score = round(100.0 * float(ov.get("domain_macro", ov["accuracy"])), 2)
+    overall_score = round(float(overall_score), 2)
+    eff_score = ov.get("token_efficiency_score")
+    if eff_score is None:
+        eff_score = token_efficiency(overall_score, mean_tok)
+    eff_score = round(float(eff_score), 2)
+
+    overall = {
+        "n": int(ov["n"]),
+        "accuracy": round(float(ov["accuracy"]), 6),
+        "overall_score": overall_score,
+        "token_efficiency_score": eff_score,
+        "mean_completion_tokens": mean_tok,
+        "cutoffs": int(ov.get("cutoffs", 0)),
+    }
+    for opt_k in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "mean_wall_s"):
+        if ov.get(opt_k) is not None:
+            overall[opt_k] = round(float(ov[opt_k]), 6 if opt_k.endswith("accuracy") else 3)
+
+    max_tokens = None if cfg.get("no_cap") else cfg.get("max_tokens")
+    entry = {
+        "schema_version": 1,
+        "model": resolved_model or "",
+        "quantization": resolved_quant or "",
+        "suite": suite or "",
+        "max_tokens": max_tokens,
+        "label": str(resolved_label),
+        "backend": resolved_backend or "",
+        "hardware": hardware or "",
+        "date": resolved_date,
+        "overall": overall,
+    }
+    if submitter:
+        entry["submitter"] = str(submitter).strip()
+    if notes:
+        entry["notes"] = str(notes).strip()
+    if lossless is not None:
+        entry["lossless"] = bool(lossless)
+    if config_path:
+        entry["config_path"] = str(config_path)
+        if cfg_info is not None:
+            entry["config_sha256"] = cfg_info["sha256"]
+    elif config_text is not None:
+        entry["config"] = config_text
+        entry["config_sha256"] = cfg_info["sha256"]
+
+    cats = _compact_metrics_map(rep_data.get("categories"))
+    if cats:
+        entry["categories"] = cats
+    doms = _compact_metrics_map(rep_data.get("domains"))
+    if doms:
+        entry["domains"] = doms
+
+    if validate:
+        if config_path and config_text is None:
+            validate_submission(entry, origin="<submission>", base_dir=base_dir)
+        elif config_path and config_text is not None:
+            # Validate metadata & inline config text without requiring the repo file path to exist yet.
+            tmp = dict(entry)
+            tmp.pop("config_path", None)
+            tmp["config"] = config_text
+            validate_submission(tmp, origin="<submission>", base_dir=base_dir)
+        else:
+            validate_submission(entry, origin="<submission>", base_dir=base_dir)
+    return entry
+
+
 def load_results(results_dir):
     """Load and validate every *.json submission in results_dir."""
     root = Path(results_dir)

@@ -10,11 +10,14 @@ Submit verified microBenchmark runs via Pull Request so we keep an open, reprodu
    python -m opencast_bench run tasks.jsonl run.jsonl --label stock --allow-exec --workers 16
    python -m opencast_bench report run.jsonl --json-out rep.json --html-out rep.html --config your-run.yaml
    ```
-2. **Add one JSON file under `results/`** following `results/SCHEMA.md`, named:
-   ```text
-   results/<github-user>__<model>__<quant>__<suite>__<label>__<YYYY-MM-DD>.json
+2. **Generate a submission JSON under `results/`** following `results/SCHEMA.md` (either click **Submit Result (PR)** inside the generated `rep.html` to fill, preview, download, or open the pre-filled GitHub editor directly — or run):
+   ```bash
+   python -m opencast_bench report run.jsonl \
+     --submission-out results/<github-user>__<model>__<quant>__<suite>__<label>__<YYYY-MM-DD>.json \
+     --model <model> --quant <quant> --suite extreme --backend radiance \
+     --hardware "<gpu>" --submitter <github-user> --config your-run.yaml
    ```
-   *(Recommended)* Also attach your exact serving/build config under `results/configs/<same-stem>.<yaml|toml|env>` (**Radiance** YAML, **Saber** TOML, or **Xenithium** `.env`) and set `"config_path": "results/configs/<same-stem>.<ext>"` (or embed it inline via `"config"`). CI verifies its optional SHA-256, auto-detects `model` / `quantization` when omitted, and inspects it for lossy KV/wire/attention/quant flags so reviewers can confirm whether the build was lossless.
+   *(Recommended)* Also attach your exact serving/build config under `results/configs/<same-stem>.<yaml|toml|env>` (**Radiance** YAML, **Saber** TOML, or **Xenithium** `.env`) and set `"config_path": "results/configs/<same-stem>.<ext>"` (or embed it inline via `"config"`, which `--submission-out --config ...` does automatically). CI verifies its optional SHA-256, auto-detects `model` / `quantization` when omitted, and inspects it for lossy KV/wire/attention/quant flags so reviewers can confirm whether the build was lossless.
 3. **Open a Pull Request.** GitHub Actions automatically validates the JSON schema, checks that `token_efficiency_score` matches the exact formula, checks any attached engine config (YAML / TOML / ENV) for lossless consistency, runs unit tests, and rebuilds the static Leaderboard (`docs/index.html`) on merge.
 
 ## Rules

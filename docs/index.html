@@ -292,9 +292,60 @@ summary { cursor: pointer; font-weight: 680; font-size: 0.92rem; }
 footer { margin-top: 44px; color: var(--muted); font-size: 0.8rem; text-align: center; }
 footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 @media print {
-  .topnav, .filters, .cta { display: none !important; }
+  .topnav, .filters, .cta, .pr-backdrop { display: none !important; }
   .card, .chart-card, .table-wrap, .hero { box-shadow: none !important; break-inside: avoid; }
 }
+.cta { border: none; cursor: pointer; font-family: inherit; }
+.cta-secondary {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 680;
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  cursor: pointer; text-decoration: none; font-family: inherit;
+  transition: border-color .15s, color .15s;
+}
+.cta-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.pr-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: none;
+  align-items: center; justify-content: center; padding: 20px;
+  background: rgba(5, 10, 9, 0.62); backdrop-filter: blur(4px);
+}
+.pr-backdrop.open { display: flex; }
+.pr-dialog {
+  width: min(820px, 100%); max-height: 90vh; overflow-y: auto;
+  background: var(--card); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 18px; padding: 24px 26px; box-shadow: var(--shadow-lg);
+}
+.pr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.pr-head h3 { margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+.pr-close {
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 1.1rem; line-height: 1;
+}
+.pr-close:hover { border-color: var(--accent); color: var(--accent); }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 11px; margin: 14px 0; }
+.pr-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); font-weight: 650; }
+.pr-field.full { grid-column: 1 / -1; }
+.pr-field input, .pr-field textarea {
+  font-family: inherit; font-size: 0.86rem; font-weight: 500; color: var(--fg);
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px;
+}
+.pr-field input:focus, .pr-field textarea:focus { outline: none; border-color: var(--accent); }
+.pr-check { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--fg); margin: 8px 0 4px; }
+.pr-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 10px; color: var(--accent); word-break: break-all; margin: 8px 0;
+}
+.pr-preview {
+  max-height: 220px; overflow: auto; margin: 8px 0 12px; padding: 11px 12px;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+  font-size: 0.75rem; line-height: 1.45;
+}
+.pr-status { font-size: 0.8rem; margin: 6px 0 12px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--card-2); }
+.pr-status.ok { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 35%, transparent); background: var(--pos-bg); }
+.pr-status.err { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 35%, transparent); background: var(--neg-bg); }
+.pr-status.warn { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 35%, transparent); background: var(--accent-2-bg); }
+.pr-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
 </style>
 </head>
 <body>

@@ -64,7 +64,24 @@ def main():
     p.add_argument("path")
     p.add_argument("--json-out", help="write machine-readable JSON report to path")
     p.add_argument("--html-out", help="write self-contained human-readable HTML report to path")
-    p.add_argument("--config", help="optional Radiance YAML / Saber TOML / Xenithium .env config to embed in HTML report")
+    p.add_argument("--submission-out", help="write validated schema_version=1 PR submission JSON for results/")
+    p.add_argument("--config", help="optional Radiance YAML / Saber TOML / Xenithium .env config to embed")
+    p.add_argument("--config-path", help="repo-relative results/configs/... path to reference in submission JSON")
+    p.add_argument("--no-embed-config", action="store_true",
+                   help="do not embed --config inline in --submission-out JSON")
+    p.add_argument("--model", help="model name for HTML report / submission JSON (auto-detected from --config if omitted)")
+    p.add_argument("--quant", "--quantization", dest="quantization",
+                   help="quantization tag (e.g. BF16, FP8, IQ4R; auto-detected from --config if omitted)")
+    p.add_argument("--suite", help="benchmark suite name (e.g. extreme, hard, comprehensive)")
+    p.add_argument("--backend", help="serving engine/backend (e.g. radiance, vllm, saber, xenithium)")
+    p.add_argument("--hardware", help="hardware description (e.g. '2x R9700 32GB')")
+    p.add_argument("--label", help="override run label in submission JSON")
+    p.add_argument("--submitter", help="GitHub handle for submission JSON")
+    p.add_argument("--notes", help="optional notes for HTML report / submission JSON")
+    p.add_argument("--date", dest="run_date", help="run date YYYY-MM-DD (default: today)")
+    loss_grp = p.add_mutually_exclusive_group()
+    loss_grp.add_argument("--lossless", action="store_true", help="set lossless=true in submission JSON")
+    loss_grp.add_argument("--lossy", action="store_true", help="set lossless=false in submission JSON")
     p = commands.add_parser("matrix", help="compare multiple control-vector runs by domain")
     p.add_argument("baseline")
     p.add_argument("candidates", nargs="+")
@@ -118,25 +135,75 @@ def main():
         elif action == "report":
             json_out = args.pop("json_out")
             html_out = args.pop("html_out")
+            sub_out = args.pop("submission_out")
             cfg_path = args.pop("config")
+            cfg_rel_path = args.pop("config_path")
+            no_embed_cfg = args.pop("no_embed_config")
+            meta_model = args.pop("model")
+            meta_quant = args.pop("quantization")
+            meta_suite = args.pop("suite")
+            meta_backend = args.pop("backend")
+            meta_hardware = args.pop("hardware")
+            meta_label = args.pop("label")
+            meta_submitter = args.pop("submitter")
+            meta_notes = args.pop("notes")
+            meta_date = args.pop("run_date")
+            lossless_true = args.pop("lossless")
+            lossless_false = args.pop("lossy")
+            lossless_claim = True if lossless_true else (False if lossless_false else None)
             result = report(**args)
+            cfg_info, cfg_text = None, None
+            if cfg_path:
+                from pathlib import Path
+                from .leaderboard import analyze_engine_config
+                cp = Path(cfg_path)
+                cfg_text = cp.read_text(encoding="utf-8")
+                cfg_info = analyze_engine_config(cfg_text, filename=cp.name)
+                cfg_info["path"] = cfg_path
             if json_out:
                 with open(json_out, "w", encoding="utf-8") as fh:
                     fh.write(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
+            if sub_out:
+                from .leaderboard import build_submission
+                sub_entry = build_submission(
+                    result,
+                    model=meta_model,
+                    quantization=meta_quant,
+                    suite=meta_suite,
+                    backend=meta_backend,
+                    hardware=meta_hardware,
+                    label=meta_label,
+                    submitter=meta_submitter,
+                    notes=meta_notes,
+                    run_date=meta_date,
+                    config_text=None if (no_embed_cfg and not cfg_rel_path) else cfg_text,
+                    config_filename=cfg_path,
+                    config_path=cfg_rel_path,
+                    lossless=lossless_claim,
+                )
+                with open(sub_out, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps(sub_entry, indent=2, ensure_ascii=False) + "\n")
             if html_out:
-                cfg_info, cfg_text = None, None
-                if cfg_path:
-                    from pathlib import Path
-                    from .leaderboard import analyze_engine_config
-                    cp = Path(cfg_path)
-                    cfg_text = cp.read_text(encoding="utf-8")
-                    cfg_info = analyze_engine_config(cfg_text, filename=cp.name)
-                    cfg_info["path"] = cfg_path
+                meta = {
+                    k: v for k, v in (
+                        ("model", meta_model or (cfg_info or {}).get("inferred_model")),
+                        ("quantization", meta_quant or (cfg_info or {}).get("inferred_quantization")),
+                        ("suite", meta_suite),
+                        ("backend", meta_backend),
+                        ("hardware", meta_hardware),
+                        ("submitter", meta_submitter),
+                        ("notes", meta_notes),
+                        ("date", meta_date),
+                    ) if v is not None
+                }
+                if meta_label:
+                    meta["label"] = meta_label
                 with open(html_out, "w", encoding="utf-8") as fh:
                     fh.write(render_report_html(
                         result,
-                        model=(cfg_info or {}).get("inferred_model"),
-                        quantization=(cfg_info or {}).get("inferred_quantization"),
+                        model=meta.get("model"),
+                        quantization=meta.get("quantization"),
+                        meta=meta,
                         config_info=cfg_info,
                         config_text=cfg_text,
                     ))

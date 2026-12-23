@@ -336,9 +336,60 @@ summary { cursor: pointer; font-weight: 680; font-size: 0.92rem; }
 footer { margin-top: 44px; color: var(--muted); font-size: 0.8rem; text-align: center; }
 footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 @media print {
-  .topnav, .filters, .cta { display: none !important; }
+  .topnav, .filters, .cta, .pr-backdrop { display: none !important; }
   .card, .chart-card, .table-wrap, .hero { box-shadow: none !important; break-inside: avoid; }
 }
+.cta { border: none; cursor: pointer; font-family: inherit; }
+.cta-secondary {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 680;
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  cursor: pointer; text-decoration: none; font-family: inherit;
+  transition: border-color .15s, color .15s;
+}
+.cta-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.pr-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: none;
+  align-items: center; justify-content: center; padding: 20px;
+  background: rgba(5, 10, 9, 0.62); backdrop-filter: blur(4px);
+}
+.pr-backdrop.open { display: flex; }
+.pr-dialog {
+  width: min(820px, 100%); max-height: 90vh; overflow-y: auto;
+  background: var(--card); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 18px; padding: 24px 26px; box-shadow: var(--shadow-lg);
+}
+.pr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.pr-head h3 { margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+.pr-close {
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 1.1rem; line-height: 1;
+}
+.pr-close:hover { border-color: var(--accent); color: var(--accent); }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 11px; margin: 14px 0; }
+.pr-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); font-weight: 650; }
+.pr-field.full { grid-column: 1 / -1; }
+.pr-field input, .pr-field textarea {
+  font-family: inherit; font-size: 0.86rem; font-weight: 500; color: var(--fg);
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px;
+}
+.pr-field input:focus, .pr-field textarea:focus { outline: none; border-color: var(--accent); }
+.pr-check { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--fg); margin: 8px 0 4px; }
+.pr-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 10px; color: var(--accent); word-break: break-all; margin: 8px 0;
+}
+.pr-preview {
+  max-height: 220px; overflow: auto; margin: 8px 0 12px; padding: 11px 12px;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+  font-size: 0.75rem; line-height: 1.45;
+}
+.pr-status { font-size: 0.8rem; margin: 6px 0 12px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--card-2); }
+.pr-status.ok { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 35%, transparent); background: var(--pos-bg); }
+.pr-status.err { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 35%, transparent); background: var(--neg-bg); }
+.pr-status.warn { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 35%, transparent); background: var(--accent-2-bg); }
+.pr-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
 """
 
 _THEME_JS = """
@@ -370,6 +421,170 @@ _DOMAIN_FILTER_JS = """
     tbl.querySelectorAll('tbody tr').forEach(tr => {
       tr.style.display = !term || tr.textContent.toLowerCase().includes(term) ? '' : 'none';
     });
+  });
+})();
+"""
+
+_PR_MODAL_JS = """
+(function(){
+  const openBtn = document.getElementById('oc-pr-btn');
+  const backdrop = document.getElementById('oc-pr-backdrop');
+  const dataEl = document.getElementById('opencast-pr-prefill');
+  if (!openBtn || !backdrop || !dataEl) return;
+  const prefill = JSON.parse(dataEl.textContent);
+  const closeBtn = document.getElementById('oc-pr-close');
+  const pathEl = document.getElementById('oc-pr-path');
+  const previewEl = document.getElementById('oc-pr-preview');
+  const statusEl = document.getElementById('oc-pr-status');
+  const dlBtn = document.getElementById('oc-pr-download');
+  const copyBtn = document.getElementById('oc-pr-copy');
+  const ghBtn = document.getElementById('oc-pr-github');
+  const cfgChk = document.getElementById('oc-pr-include-cfg');
+  const fieldIds = ['model','quantization','suite','label','backend','hardware','max_tokens','date','submitter','notes'];
+  const getEl = (k) => document.getElementById('oc-pr-' + k);
+  const slug = (s, fb) => (String(s || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '')) || fb;
+  const setStatus = (cls, msg) => { statusEl.className = 'pr-status ' + cls; statusEl.textContent = msg; };
+
+  function buildPayload() {
+    const mtRaw = getEl('max_tokens').value.trim();
+    const maxTokens = (mtRaw === '' || mtRaw.toLowerCase() === 'null' || mtRaw.toLowerCase() === 'none') ? null : Number(mtRaw);
+    const obj = {
+      schema_version: 1,
+      model: getEl('model').value.trim(),
+      quantization: getEl('quantization').value.trim(),
+      suite: getEl('suite').value.trim(),
+      max_tokens: maxTokens,
+      label: getEl('label').value.trim(),
+      backend: getEl('backend').value.trim(),
+      hardware: getEl('hardware').value.trim(),
+      date: getEl('date').value.trim(),
+    };
+    const sub = getEl('submitter').value.trim();
+    const notes = getEl('notes').value.trim();
+    if (sub) obj.submitter = sub;
+    if (notes) obj.notes = notes;
+    if (prefill.config && cfgChk && cfgChk.checked) {
+      obj.config = prefill.config;
+      if (prefill.config_sha256) obj.config_sha256 = prefill.config_sha256;
+    }
+    obj.overall = prefill.overall;
+    if (prefill.categories && Object.keys(prefill.categories).length) obj.categories = prefill.categories;
+    if (prefill.domains && Object.keys(prefill.domains).length) obj.domains = prefill.domains;
+    const filename = [
+      slug(sub, 'community'),
+      slug(obj.model, 'model'),
+      slug(obj.quantization, 'quant'),
+      slug(obj.suite, 'suite'),
+      slug(obj.label, 'run'),
+      slug(obj.date, prefill.default_date),
+    ].join('__') + '.json';
+    const errs = [];
+    for (const k of ['model','quantization','suite','label','backend','hardware']) {
+      if (!obj[k]) errs.push(k);
+    }
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(obj.date)) errs.push('date (YYYY-MM-DD)');
+    if (obj.max_tokens !== null && (!Number.isInteger(obj.max_tokens) || obj.max_tokens < 1)) {
+      errs.push('max_tokens (positive integer or empty for no cap)');
+    }
+    const text = JSON.stringify(obj, null, 2) + '\\n';
+    if (obj.config && new TextEncoder().encode(obj.config).length > 65536) errs.push('config (>64 KiB)');
+    return { obj, text, filename, errs };
+  }
+
+  function refresh() {
+    const { text, filename, errs } = buildPayload();
+    pathEl.textContent = 'results/' + filename;
+    previewEl.textContent = text;
+    if (errs.length) {
+      setStatus('err', 'Fill required fields before submitting: ' + errs.join(', '));
+    } else {
+      const repoUrl = (prefill.repo_url || 'https://github.com/Code000-211/microBenchmark').replace(/\\/+$/, '');
+      const fullUrl = repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename) + '&value=' + encodeURIComponent(text);
+      if (fullUrl.length <= 7000) {
+        setStatus('ok', 'Valid schema_version=1 JSON. Clicking "Open GitHub Editor" pre-fills the file in results/.');
+      } else {
+        setStatus('warn', 'Valid JSON, but too large for URL prefill (' + fullUrl.length + ' chars). "Open GitHub Editor" will copy JSON to clipboard first.');
+      }
+    }
+    return { text, filename, errs };
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function hydrate() {
+    const defaults = {
+      model: prefill.model || '',
+      quantization: prefill.quantization || '',
+      suite: prefill.suite || 'extreme',
+      label: prefill.label || 'run',
+      backend: prefill.backend || '',
+      hardware: prefill.hardware || '',
+      max_tokens: prefill.max_tokens == null ? '' : String(prefill.max_tokens),
+      date: prefill.date || prefill.default_date,
+      submitter: prefill.submitter || '',
+      notes: prefill.notes || '',
+    };
+    fieldIds.forEach(k => { const el = getEl(k); if (el && !el.dataset.touched) el.value = defaults[k]; });
+    refresh();
+  }
+
+  fieldIds.forEach(k => {
+    const el = getEl(k);
+    if (!el) return;
+    el.addEventListener('input', () => { el.dataset.touched = '1'; refresh(); });
+  });
+  if (cfgChk) cfgChk.addEventListener('change', refresh);
+
+  const openModal = () => { hydrate(); backdrop.classList.add('open'); backdrop.setAttribute('aria-hidden', 'false'); };
+  const closeModal = () => { backdrop.classList.remove('open'); backdrop.setAttribute('aria-hidden', 'true'); };
+  openBtn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && backdrop.classList.contains('open')) closeModal(); });
+
+  dlBtn.addEventListener('click', () => {
+    const { text, filename, errs } = refresh();
+    if (errs.length) return;
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setStatus('ok', 'Downloaded ' + filename + '. Place it under results/ and open a PR.');
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const { text } = refresh();
+    const ok = await copyText(text);
+    setStatus(ok ? 'ok' : 'err', ok ? 'Copied submission JSON to clipboard.' : 'Clipboard copy blocked — select and copy from preview below.');
+  });
+
+  ghBtn.addEventListener('click', async () => {
+    const { text, filename, errs } = refresh();
+    if (errs.length) return;
+    const repoUrl = (prefill.repo_url || 'https://github.com/Code000-211/microBenchmark').replace(/\\/+$/, '');
+    const fullUrl = repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename) + '&value=' + encodeURIComponent(text);
+    if (fullUrl.length <= 7000) {
+      window.open(fullUrl, '_blank', 'noopener,noreferrer');
+      setStatus('ok', 'Opened GitHub editor with ' + filename + ' pre-filled. Choose "Propose changes" to open a PR.');
+    } else {
+      const ok = await copyText(text);
+      window.open(repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename), '_blank', 'noopener,noreferrer');
+      setStatus(ok ? 'warn' : 'err', ok
+        ? 'JSON copied to clipboard (too large for URL prefill). Paste into the GitHub editor and propose changes.'
+        : 'Too large for URL prefill and clipboard blocked. Copy from preview below or use Download JSON.');
+    }
   });
 })();
 """
@@ -923,8 +1138,10 @@ def render_config_block(title, ci, config_text, *, open_by_default=False):
 
 
 def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_href=None,
-                       meta=None, config_info=None, config_text=None):
+                       meta=None, config_info=None, config_text=None,
+                       repo_url="https://github.com/Code000-211/microBenchmark"):
     """Render a single-run `report()` result as a polished, self-contained HTML report."""
+    from datetime import date as _date
     ov = rep_data["overall"]
     cfg = rep_data.get("config") or {}
     meta = dict(meta or {})
@@ -946,7 +1163,9 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         f'<div class="sub"><span class="pill accent">{model_lbl}</span>{quant_badge}'
         f'<span class="pill">n = {ov["n"]}</span>'
         f'<span class="pill">domain macro = {_pct(ov.get("domain_macro"))}</span>{cfg_pill}</div>',
-        "</div></header>",
+        '</div>'
+        '<button type="button" class="cta" id="oc-pr-btn">Submit Result (PR)</button>'
+        '</header>',
         '<div class="grid">',
         f'<div class="card highlight"><div class="label">Overall Score</div>'
         f'<div class="value">{os_r}</div>'
@@ -1065,6 +1284,112 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
     elif config_info and not config_info.get("has_config") and (meta.get("backend") or meta.get("suite")):
         parts.append('<div class="meta" style="margin-top:8px">Engine config: <em>not attached for this run</em>.</div>')
 
+    # Build PR submission prefill payload & interactive modal
+    mean_tok = ov.get("mean_completion_tokens")
+    if mean_tok is None:
+        mean_tok = float(ov.get("completion_tokens", 0)) / max(1, int(ov["n"]))
+    ov_score = ov.get("overall_score")
+    if ov_score is None:
+        ov_score = round(100.0 * float(ov.get("domain_macro", ov["accuracy"])), 2)
+    eff_val = ov.get("token_efficiency_score")
+    if eff_val is None:
+        eff_val = round(float(ov_score) / (1.0 + float(mean_tok) / 1024.0), 2)
+    pr_overall = {
+        "n": int(ov["n"]),
+        "accuracy": round(float(ov["accuracy"]), 6),
+        "overall_score": round(float(ov_score), 2),
+        "token_efficiency_score": round(float(eff_val), 2),
+        "mean_completion_tokens": round(float(mean_tok), 2),
+        "cutoffs": int(ov.get("cutoffs", 0)),
+    }
+    for opt_k in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "mean_wall_s"):
+        if ov.get(opt_k) is not None:
+            pr_overall[opt_k] = round(float(ov[opt_k]), 6 if opt_k.endswith("accuracy") else 3)
+    pr_cats = {
+        str(c): {
+            "n": int(m["n"]),
+            "accuracy": round(float(m["accuracy"]), 6),
+            "cutoffs": int(m.get("cutoffs", 0)),
+            **({"content_accuracy": round(float(m["content_accuracy"]), 6)} if m.get("content_accuracy") is not None else {}),
+        }
+        for c, m in sorted((cats or {}).items())
+        if isinstance(m, dict) and "n" in m and "accuracy" in m
+    }
+    pr_doms = {
+        str(d): {
+            "n": int(m["n"]),
+            "accuracy": round(float(m["accuracy"]), 6),
+            "cutoffs": int(m.get("cutoffs", 0)),
+            **({"content_accuracy": round(float(m["content_accuracy"]), 6)} if m.get("content_accuracy") is not None else {}),
+        }
+        for d, m in sorted((domains or {}).items())
+        if isinstance(m, dict) and "n" in m and "accuracy" in m
+    }
+    det_engine = (config_info or {}).get("engine")
+    pr_backend = meta.get("backend") or (det_engine if det_engine not in (None, "unknown") else "")
+    pr_max_tokens = None if cfg.get("no_cap") else meta.get("max_tokens", cfg.get("max_tokens"))
+    today_iso = _date.today().isoformat()
+    prefill = {
+        "repo_url": repo_url,
+        "model": model_str,
+        "quantization": quant_str,
+        "suite": str(meta.get("suite") or ""),
+        "label": str(meta.get("label") or cfg.get("label", "run")),
+        "backend": str(pr_backend or ""),
+        "hardware": str(meta.get("hardware") or ""),
+        "max_tokens": pr_max_tokens,
+        "date": str(meta.get("date") or today_iso),
+        "default_date": today_iso,
+        "submitter": str(meta.get("submitter") or ""),
+        "notes": str(meta.get("notes") or ""),
+        "overall": pr_overall,
+        "categories": pr_cats,
+        "domains": pr_doms,
+    }
+    if config_info and config_info.get("has_config") and config_text:
+        prefill["config"] = config_text
+        if config_info.get("sha256"):
+            prefill["config_sha256"] = config_info["sha256"]
+    prefill_raw = json.dumps(prefill, ensure_ascii=False).replace("</", "<\\/")
+    cfg_toggle = ""
+    if prefill.get("config"):
+        c_status = str((config_info or {}).get("status") or "unknown").upper()
+        c_eng = str((config_info or {}).get("engine") or "unknown")
+        cfg_toggle = (
+            f'<label class="pr-check"><input type="checkbox" id="oc-pr-include-cfg" checked>'
+            f'Include attached engine config inline ({escape(c_eng)}, {escape(c_status)})</label>'
+        )
+    parts.append(
+        '<div class="pr-backdrop" id="oc-pr-backdrop" aria-hidden="true">'
+        '<div class="pr-dialog" role="dialog" aria-modal="true" aria-labelledby="oc-pr-title">'
+        '<div class="pr-head"><h3 id="oc-pr-title">Submit Result via Pull Request</h3>'
+        '<button type="button" class="pr-close" id="oc-pr-close" aria-label="Close">&times;</button></div>'
+        '<div class="meta">Generates a validated <code>schema_version: 1</code> JSON file for <code>results/</code>. '
+        'No data leaves your browser until you commit on GitHub.</div>'
+        '<div class="pr-grid">'
+        '<label class="pr-field">Model *<input type="text" id="oc-pr-model" placeholder="e.g. Muse-Glimmer-1.5-30B"></label>'
+        '<label class="pr-field">Quantization *<input type="text" id="oc-pr-quantization" placeholder="e.g. BF16, FP8, IQ4R"></label>'
+        '<label class="pr-field">Suite *<input type="text" id="oc-pr-suite" placeholder="e.g. extreme"></label>'
+        '<label class="pr-field">Label *<input type="text" id="oc-pr-label" placeholder="e.g. stock"></label>'
+        '<label class="pr-field">Backend / Engine *<input type="text" id="oc-pr-backend" placeholder="e.g. radiance, vllm, saber"></label>'
+        '<label class="pr-field">Hardware *<input type="text" id="oc-pr-hardware" placeholder="e.g. 2x R9700 32GB"></label>'
+        '<label class="pr-field">Max Tokens (empty = no cap)<input type="text" id="oc-pr-max_tokens" placeholder="32768"></label>'
+        '<label class="pr-field">Date (YYYY-MM-DD) *<input type="text" id="oc-pr-date" placeholder="2026-12-23"></label>'
+        '<label class="pr-field">GitHub Handle<input type="text" id="oc-pr-submitter" placeholder="your-github-handle"></label>'
+        '<label class="pr-field full">Notes<textarea id="oc-pr-notes" rows="2" placeholder="Sampling settings, KV cache, control vector notes..."></textarea></label>'
+        '</div>'
+        f'{cfg_toggle}'
+        '<div class="pr-path" id="oc-pr-path">results/</div>'
+        '<div class="pr-status" id="oc-pr-status"></div>'
+        '<pre class="pr-preview"><code id="oc-pr-preview"></code></pre>'
+        '<div class="pr-actions">'
+        '<button type="button" class="cta" id="oc-pr-github">Open GitHub Editor</button>'
+        '<button type="button" class="cta-secondary" id="oc-pr-download">Download JSON</button>'
+        '<button type="button" class="cta-secondary" id="oc-pr-copy">Copy JSON</button>'
+        '</div></div></div>'
+        f'<script type="application/json" id="opencast-pr-prefill">{prefill_raw}</script>'
+    )
+
     return _page(f"microBenchmark Report: {cfg.get('label', 'run')}",
                  "\n".join(parts), rep_data, active="report",
-                 leaderboard_href=leaderboard_href, extra_js=_DOMAIN_FILTER_JS)
+                 leaderboard_href=leaderboard_href, extra_js=_DOMAIN_FILTER_JS + _PR_MODAL_JS)

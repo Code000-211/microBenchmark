@@ -292,9 +292,60 @@ summary { cursor: pointer; font-weight: 680; font-size: 0.92rem; }
 footer { margin-top: 44px; color: var(--muted); font-size: 0.8rem; text-align: center; }
 footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 @media print {
-  .topnav, .filters, .cta { display: none !important; }
+  .topnav, .filters, .cta, .pr-backdrop { display: none !important; }
   .card, .chart-card, .table-wrap, .hero { box-shadow: none !important; break-inside: avoid; }
 }
+.cta { border: none; cursor: pointer; font-family: inherit; }
+.cta-secondary {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 680;
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  cursor: pointer; text-decoration: none; font-family: inherit;
+  transition: border-color .15s, color .15s;
+}
+.cta-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.pr-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: none;
+  align-items: center; justify-content: center; padding: 20px;
+  background: rgba(5, 10, 9, 0.62); backdrop-filter: blur(4px);
+}
+.pr-backdrop.open { display: flex; }
+.pr-dialog {
+  width: min(820px, 100%); max-height: 90vh; overflow-y: auto;
+  background: var(--card); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 18px; padding: 24px 26px; box-shadow: var(--shadow-lg);
+}
+.pr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.pr-head h3 { margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+.pr-close {
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 1.1rem; line-height: 1;
+}
+.pr-close:hover { border-color: var(--accent); color: var(--accent); }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 11px; margin: 14px 0; }
+.pr-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); font-weight: 650; }
+.pr-field.full { grid-column: 1 / -1; }
+.pr-field input, .pr-field textarea {
+  font-family: inherit; font-size: 0.86rem; font-weight: 500; color: var(--fg);
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px;
+}
+.pr-field input:focus, .pr-field textarea:focus { outline: none; border-color: var(--accent); }
+.pr-check { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--fg); margin: 8px 0 4px; }
+.pr-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 10px; color: var(--accent); word-break: break-all; margin: 8px 0;
+}
+.pr-preview {
+  max-height: 220px; overflow: auto; margin: 8px 0 12px; padding: 11px 12px;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+  font-size: 0.75rem; line-height: 1.45;
+}
+.pr-status { font-size: 0.8rem; margin: 6px 0 12px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--card-2); }
+.pr-status.ok { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 35%, transparent); background: var(--pos-bg); }
+.pr-status.err { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 35%, transparent); background: var(--neg-bg); }
+.pr-status.warn { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 35%, transparent); background: var(--accent-2-bg); }
+.pr-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -303,7 +354,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 <header class="hero"><div>
 <h1>stock (flash-wide-64, cap=96)</h1>
 <div class="sub"><span class="pill accent">Muse-Glimmer-1.5-30B</span><span class="quant-tag">IQ4R</span><span class="pill">n = 64</span><span class="pill">domain macro = 14.06%</span></div>
-</div></header>
+</div><button type="button" class="cta" id="oc-pr-btn">Submit Result (PR)</button></header>
 <div class="grid">
 <div class="card highlight"><div class="label">Overall Score</div><div class="value">14.06</div><div class="meta">category/domain macro (0–100)</div></div>
 <div class="card gold-card"><div class="label">Token-Efficiency</div><div class="value">13.63</div><div class="meta">mean 32.52 tok/item</div></div>
@@ -319,6 +370,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 <h2>Run Details &amp; Engine Config</h2>
 <div class="table-wrap" style="box-shadow:none"><table><tbody><tr><th class="left" style="width:200px">Model</th><td class="left">Muse-Glimmer-1.5-30B</td></tr><tr><th class="left" style="width:200px">Quantization</th><td class="left">IQ4R</td></tr><tr><th class="left" style="width:200px">Backend</th><td class="left">radiance-ocn2</td></tr><tr><th class="left" style="width:200px">Hardware</th><td class="left">1x Radeon AI PRO R9700 32GB</td></tr><tr><th class="left" style="width:200px">Suite</th><td class="left">flash-wide-64</td></tr><tr><th class="left" style="width:200px">Date</th><td class="left">2026-12-21</td></tr><tr><th class="left" style="width:200px">Submitter</th><td class="left">Code000-211</td></tr><tr><th class="left" style="width:200px">Token Cap</th><td class="left">96 tokens</td></tr><tr><th class="left" style="width:200px">Notes</th><td class="left">Baseline stock run from OpenCAST autocalibrate wide panel (i8 KV, native chat template, enable_thinking=false).</td></tr></tbody></table></div>
 <div class="meta" style="margin-top:8px">Engine config: <em>not attached for this run</em>.</div>
+<div class="pr-backdrop" id="oc-pr-backdrop" aria-hidden="true"><div class="pr-dialog" role="dialog" aria-modal="true" aria-labelledby="oc-pr-title"><div class="pr-head"><h3 id="oc-pr-title">Submit Result via Pull Request</h3><button type="button" class="pr-close" id="oc-pr-close" aria-label="Close">&times;</button></div><div class="meta">Generates a validated <code>schema_version: 1</code> JSON file for <code>results/</code>. No data leaves your browser until you commit on GitHub.</div><div class="pr-grid"><label class="pr-field">Model *<input type="text" id="oc-pr-model" placeholder="e.g. Muse-Glimmer-1.5-30B"></label><label class="pr-field">Quantization *<input type="text" id="oc-pr-quantization" placeholder="e.g. BF16, FP8, IQ4R"></label><label class="pr-field">Suite *<input type="text" id="oc-pr-suite" placeholder="e.g. extreme"></label><label class="pr-field">Label *<input type="text" id="oc-pr-label" placeholder="e.g. stock"></label><label class="pr-field">Backend / Engine *<input type="text" id="oc-pr-backend" placeholder="e.g. radiance, vllm, saber"></label><label class="pr-field">Hardware *<input type="text" id="oc-pr-hardware" placeholder="e.g. 2x R9700 32GB"></label><label class="pr-field">Max Tokens (empty = no cap)<input type="text" id="oc-pr-max_tokens" placeholder="32768"></label><label class="pr-field">Date (YYYY-MM-DD) *<input type="text" id="oc-pr-date" placeholder="2026-12-23"></label><label class="pr-field">GitHub Handle<input type="text" id="oc-pr-submitter" placeholder="your-github-handle"></label><label class="pr-field full">Notes<textarea id="oc-pr-notes" rows="2" placeholder="Sampling settings, KV cache, control vector notes..."></textarea></label></div><div class="pr-path" id="oc-pr-path">results/</div><div class="pr-status" id="oc-pr-status"></div><pre class="pr-preview"><code id="oc-pr-preview"></code></pre><div class="pr-actions"><button type="button" class="cta" id="oc-pr-github">Open GitHub Editor</button><button type="button" class="cta-secondary" id="oc-pr-download">Download JSON</button><button type="button" class="cta-secondary" id="oc-pr-copy">Copy JSON</button></div></div></div><script type="application/json" id="opencast-pr-prefill">{"repo_url": "https://github.com/Code000-211/microBenchmark", "model": "Muse-Glimmer-1.5-30B", "quantization": "IQ4R", "suite": "flash-wide-64", "label": "stock (flash-wide-64, cap=96)", "backend": "radiance-ocn2", "hardware": "1x Radeon AI PRO R9700 32GB", "max_tokens": 96, "date": "2026-12-21", "default_date": "2026-12-23", "submitter": "Code000-211", "notes": "Baseline stock run from OpenCAST autocalibrate wide panel (i8 KV, native chat template, enable_thinking=false).", "overall": {"n": 64, "accuracy": 0.140625, "overall_score": 14.06, "token_efficiency_score": 13.63, "mean_completion_tokens": 32.52, "cutoffs": 1, "completed_accuracy": 0.142857}, "categories": {}, "domains": {"abstention": {"n": 2, "accuracy": 1.0, "cutoffs": 0}, "algebra": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "api": {"n": 2, "accuracy": 1.0, "cutoffs": 0}, "causal": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "chemistry": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "combinatorics": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "constraints": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "cpp": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "creative": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "debugging": {"n": 2, "accuracy": 0.5, "cutoffs": 0}, "discrete_math": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "experiment": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "factual": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "grounding": {"n": 2, "accuracy": 0.5, "cutoffs": 0}, "instructions": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "logic": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "performance": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "physics": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "planning": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "probability": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "professional": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "python": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "reconciliation": {"n": 2, "accuracy": 0.0, "cutoffs": 1}, "recovery": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "retrieval": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "review": {"n": 2, "accuracy": 0.5, "cutoffs": 0}, "spatial": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "sql": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "state": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "statistics": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "translation": {"n": 2, "accuracy": 0.0, "cutoffs": 0}, "typescript": {"n": 2, "accuracy": 1.0, "cutoffs": 0}}}</script>
 <footer>Generated by <strong>microBenchmark</strong> · self-contained report (raw JSON embedded as <code>#opencast-bench-data</code>)</footer>
 </div>
 <script type="application/json" id="opencast-bench-data">{"categories": null, "config": {"label": "stock (flash-wide-64, cap=96)", "max_tokens": 96, "model": "Muse-Glimmer-1.5-30B", "no_cap": false}, "domains": {"abstention": {"accuracy": 1.0, "cutoffs": 0, "n": 2}, "algebra": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "api": {"accuracy": 1.0, "cutoffs": 0, "n": 2}, "causal": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "chemistry": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "combinatorics": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "constraints": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "cpp": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "creative": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "debugging": {"accuracy": 0.5, "cutoffs": 0, "n": 2}, "discrete_math": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "experiment": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "factual": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "grounding": {"accuracy": 0.5, "cutoffs": 0, "n": 2}, "instructions": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "logic": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "performance": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "physics": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "planning": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "probability": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "professional": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "python": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "reconciliation": {"accuracy": 0.0, "cutoffs": 1, "n": 2}, "recovery": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "retrieval": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "review": {"accuracy": 0.5, "cutoffs": 0, "n": 2}, "spatial": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "sql": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "state": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "statistics": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "translation": {"accuracy": 0.0, "cutoffs": 0, "n": 2}, "typescript": {"accuracy": 1.0, "cutoffs": 0, "n": 2}}, "overall": {"accuracy": 0.140625, "completed_accuracy": 0.142857, "completed_n": 63, "completion_tokens": 2081, "content_accuracy": null, "cutoffs": 1, "domain_macro": 0.1406, "format_accuracy": null, "mean_completion_tokens": 32.52, "mean_wall_s": null, "n": 64, "overall_score": 14.06, "pair_accuracy": null, "token_efficiency_score": 13.63}}</script>
@@ -349,6 +401,168 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
     tbl.querySelectorAll('tbody tr').forEach(tr => {
       tr.style.display = !term || tr.textContent.toLowerCase().includes(term) ? '' : 'none';
     });
+  });
+})();
+
+(function(){
+  const openBtn = document.getElementById('oc-pr-btn');
+  const backdrop = document.getElementById('oc-pr-backdrop');
+  const dataEl = document.getElementById('opencast-pr-prefill');
+  if (!openBtn || !backdrop || !dataEl) return;
+  const prefill = JSON.parse(dataEl.textContent);
+  const closeBtn = document.getElementById('oc-pr-close');
+  const pathEl = document.getElementById('oc-pr-path');
+  const previewEl = document.getElementById('oc-pr-preview');
+  const statusEl = document.getElementById('oc-pr-status');
+  const dlBtn = document.getElementById('oc-pr-download');
+  const copyBtn = document.getElementById('oc-pr-copy');
+  const ghBtn = document.getElementById('oc-pr-github');
+  const cfgChk = document.getElementById('oc-pr-include-cfg');
+  const fieldIds = ['model','quantization','suite','label','backend','hardware','max_tokens','date','submitter','notes'];
+  const getEl = (k) => document.getElementById('oc-pr-' + k);
+  const slug = (s, fb) => (String(s || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '')) || fb;
+  const setStatus = (cls, msg) => { statusEl.className = 'pr-status ' + cls; statusEl.textContent = msg; };
+
+  function buildPayload() {
+    const mtRaw = getEl('max_tokens').value.trim();
+    const maxTokens = (mtRaw === '' || mtRaw.toLowerCase() === 'null' || mtRaw.toLowerCase() === 'none') ? null : Number(mtRaw);
+    const obj = {
+      schema_version: 1,
+      model: getEl('model').value.trim(),
+      quantization: getEl('quantization').value.trim(),
+      suite: getEl('suite').value.trim(),
+      max_tokens: maxTokens,
+      label: getEl('label').value.trim(),
+      backend: getEl('backend').value.trim(),
+      hardware: getEl('hardware').value.trim(),
+      date: getEl('date').value.trim(),
+    };
+    const sub = getEl('submitter').value.trim();
+    const notes = getEl('notes').value.trim();
+    if (sub) obj.submitter = sub;
+    if (notes) obj.notes = notes;
+    if (prefill.config && cfgChk && cfgChk.checked) {
+      obj.config = prefill.config;
+      if (prefill.config_sha256) obj.config_sha256 = prefill.config_sha256;
+    }
+    obj.overall = prefill.overall;
+    if (prefill.categories && Object.keys(prefill.categories).length) obj.categories = prefill.categories;
+    if (prefill.domains && Object.keys(prefill.domains).length) obj.domains = prefill.domains;
+    const filename = [
+      slug(sub, 'community'),
+      slug(obj.model, 'model'),
+      slug(obj.quantization, 'quant'),
+      slug(obj.suite, 'suite'),
+      slug(obj.label, 'run'),
+      slug(obj.date, prefill.default_date),
+    ].join('__') + '.json';
+    const errs = [];
+    for (const k of ['model','quantization','suite','label','backend','hardware']) {
+      if (!obj[k]) errs.push(k);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(obj.date)) errs.push('date (YYYY-MM-DD)');
+    if (obj.max_tokens !== null && (!Number.isInteger(obj.max_tokens) || obj.max_tokens < 1)) {
+      errs.push('max_tokens (positive integer or empty for no cap)');
+    }
+    const text = JSON.stringify(obj, null, 2) + '\n';
+    if (obj.config && new TextEncoder().encode(obj.config).length > 65536) errs.push('config (>64 KiB)');
+    return { obj, text, filename, errs };
+  }
+
+  function refresh() {
+    const { text, filename, errs } = buildPayload();
+    pathEl.textContent = 'results/' + filename;
+    previewEl.textContent = text;
+    if (errs.length) {
+      setStatus('err', 'Fill required fields before submitting: ' + errs.join(', '));
+    } else {
+      const repoUrl = (prefill.repo_url || 'https://github.com/Code000-211/microBenchmark').replace(/\/+$/, '');
+      const fullUrl = repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename) + '&value=' + encodeURIComponent(text);
+      if (fullUrl.length <= 7000) {
+        setStatus('ok', 'Valid schema_version=1 JSON. Clicking "Open GitHub Editor" pre-fills the file in results/.');
+      } else {
+        setStatus('warn', 'Valid JSON, but too large for URL prefill (' + fullUrl.length + ' chars). "Open GitHub Editor" will copy JSON to clipboard first.');
+      }
+    }
+    return { text, filename, errs };
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function hydrate() {
+    const defaults = {
+      model: prefill.model || '',
+      quantization: prefill.quantization || '',
+      suite: prefill.suite || 'extreme',
+      label: prefill.label || 'run',
+      backend: prefill.backend || '',
+      hardware: prefill.hardware || '',
+      max_tokens: prefill.max_tokens == null ? '' : String(prefill.max_tokens),
+      date: prefill.date || prefill.default_date,
+      submitter: prefill.submitter || '',
+      notes: prefill.notes || '',
+    };
+    fieldIds.forEach(k => { const el = getEl(k); if (el && !el.dataset.touched) el.value = defaults[k]; });
+    refresh();
+  }
+
+  fieldIds.forEach(k => {
+    const el = getEl(k);
+    if (!el) return;
+    el.addEventListener('input', () => { el.dataset.touched = '1'; refresh(); });
+  });
+  if (cfgChk) cfgChk.addEventListener('change', refresh);
+
+  const openModal = () => { hydrate(); backdrop.classList.add('open'); backdrop.setAttribute('aria-hidden', 'false'); };
+  const closeModal = () => { backdrop.classList.remove('open'); backdrop.setAttribute('aria-hidden', 'true'); };
+  openBtn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && backdrop.classList.contains('open')) closeModal(); });
+
+  dlBtn.addEventListener('click', () => {
+    const { text, filename, errs } = refresh();
+    if (errs.length) return;
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setStatus('ok', 'Downloaded ' + filename + '. Place it under results/ and open a PR.');
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const { text } = refresh();
+    const ok = await copyText(text);
+    setStatus(ok ? 'ok' : 'err', ok ? 'Copied submission JSON to clipboard.' : 'Clipboard copy blocked — select and copy from preview below.');
+  });
+
+  ghBtn.addEventListener('click', async () => {
+    const { text, filename, errs } = refresh();
+    if (errs.length) return;
+    const repoUrl = (prefill.repo_url || 'https://github.com/Code000-211/microBenchmark').replace(/\/+$/, '');
+    const fullUrl = repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename) + '&value=' + encodeURIComponent(text);
+    if (fullUrl.length <= 7000) {
+      window.open(fullUrl, '_blank', 'noopener,noreferrer');
+      setStatus('ok', 'Opened GitHub editor with ' + filename + ' pre-filled. Choose "Propose changes" to open a PR.');
+    } else {
+      const ok = await copyText(text);
+      window.open(repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename), '_blank', 'noopener,noreferrer');
+      setStatus(ok ? 'warn' : 'err', ok
+        ? 'JSON copied to clipboard (too large for URL prefill). Paste into the GitHub editor and propose changes.'
+        : 'Too large for URL prefill and clipboard blocked. Copy from preview below or use Download JSON.');
+    }
   });
 })();
 </script>

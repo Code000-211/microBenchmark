@@ -525,6 +525,115 @@ class TestLeaderboard(unittest.TestCase):
             self.assertIn("&lt;script&gt;x&lt;/script&gt;", rep_html)
             self.assertNotIn("<script>x</script>", rep_html)
 
+    def test_build_submission_and_report_pr_modal(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        from opencast_bench.html_report import render_report_html
+        from opencast_bench.leaderboard import build_submission, submission_filename
+        from opencast_bench.metrics import digest
+
+        rep = {
+            "config": {"label": "stock run", "model": "Muse-30B", "max_tokens": 32768},
+            "overall": {
+                "n": 4, "accuracy": 0.75, "domain_macro": 0.75,
+                "overall_score": 75.0, "token_efficiency_score": 50.0,
+                "mean_completion_tokens": 512.0, "completion_tokens": 2048,
+                "cutoffs": 0, "completed_n": 4, "completed_accuracy": 0.75,
+            },
+            "categories": {"coding_exec": {"n": 2, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}},
+            "domains": {"tsptw": {"n": 2, "accuracy": 0.5, "cutoffs": 0}},
+        }
+        rad_yaml = "model: /models/Muse-30B-IQ4R\nkv-cache-dtype: f16\ntp-wire: exact\n"
+        sub = build_submission(
+            rep,
+            suite="extreme",
+            hardware="2x R9700 32GB",
+            submitter="Code000-211",
+            notes="test </script><script>bad()</script>",
+            run_date="2026-12-23",
+            config_text=rad_yaml,
+            config_filename="muse.yaml",
+            lossless=True,
+        )
+        validate_submission(sub)
+        self.assertEqual(sub["quantization"], "IQ4R")
+        self.assertEqual(sub["backend"], "radiance")
+        self.assertIn("config_sha256", sub)
+        self.assertEqual(
+            submission_filename(sub),
+            "code000-211__muse-30b__iq4r__extreme__stock-run__2026-12-23.json",
+        )
+
+        # Reject missing required metadata and inconsistent lossless claim
+        with self.assertRaisesRegex(ValueError, "hardware"):
+            build_submission(rep, suite="extreme", quantization="BF16", backend="vllm", run_date="2026-12-23")
+        with self.assertRaisesRegex(ValueError, "lossy"):
+            build_submission(
+                rep, suite="extreme", quantization="IQ4R", backend="radiance", hardware="1x R9700",
+                run_date="2026-12-23", config_text="kv-cache-dtype: i8\n", config_filename="lossy.yaml",
+                lossless=True,
+            )
+
+        # HTML report includes interactive PR modal, action buttons, and escaped JSON payload
+        html = render_report_html(
+            rep,
+            model="Muse-30B",
+            quantization="IQ4R",
+            meta={"suite": "extreme", "backend": "radiance", "hardware": "2x R9700",
+                  "submitter": "alice", "notes": "safe </script><script>evil()</script>",
+                  "date": "2026-12-23"},
+            config_info={"has_config": True, "engine": "radiance", "status": "lossless",
+                         "sha256": sub["config_sha256"], "lines": 3, "flags": [], "notes": []},
+            config_text=rad_yaml,
+        )
+        for token in (
+            'id="oc-pr-btn"', "Submit Result (PR)", 'id="oc-pr-backdrop"',
+            'id="oc-pr-github"', 'id="oc-pr-download"', 'id="oc-pr-copy"',
+            'id="oc-pr-include-cfg"', 'id="opencast-pr-prefill"',
+            "/new/main/results?filename=",
+        ):
+            self.assertIn(token, html)
+        self.assertNotIn("<script>evil()</script>", html)
+        self.assertIn(r"<\/script><script>evil()<\/script>", html)
+
+        # End-to-end CLI `report --submission-out --html-out --config`
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            run_path = td / "run.jsonl"
+            cfg_path = td / "muse.yaml"
+            sub_out = td / "sub.json"
+            html_out = td / "rep.html"
+            cfg_path.write_text(rad_yaml, encoding="utf-8")
+            cfg = {"manifest": "m1", "seeds": [42], "temperature": 1.0, "max_tokens": 32768,
+                   "extra": {}, "model": "Muse-30B", "label": "cli-test", "total": 1, "version": 1}
+            row = {
+                "run_id": digest(cfg), "config": cfg, "id": "t1", "pair": "p1",
+                "variant": 0, "family": "f1", "domain": "tsptw", "route": "eval",
+                "split": "extreme", "kind": "exact", "category": "coding_exec",
+                "sample_seed": 42, "turns": 1, "cutoff": False, "error": None,
+                "ok": True, "content_ok": True, "format_ok": True,
+                "wall_s": 1.2,
+                "steps": [{"ok": True, "format_ok": True, "content_ok": True,
+                           "finish": "stop", "usage": {"completion_tokens": 512}}],
+            }
+            run_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-m", "opencast_bench", "report", str(run_path),
+                 "--submission-out", str(sub_out), "--html-out", str(html_out),
+                 "--config", str(cfg_path), "--suite", "extreme",
+                 "--hardware", "2x R9700", "--submitter", "tester", "--date", "2026-12-23"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            written = json.loads(sub_out.read_text(encoding="utf-8"))
+            validate_submission(written)
+            self.assertEqual(written["quantization"], "IQ4R")
+            self.assertEqual(written["backend"], "radiance")
+            self.assertEqual(written["config_sha256"], sub["config_sha256"])
+            self.assertIn('id="oc-pr-btn"', html_out.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
