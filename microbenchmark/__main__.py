@@ -43,7 +43,7 @@ def main():
     p.add_argument("--base-url", default="http://127.0.0.1:8098/v1")
     p.add_argument("--model", default="target")
     p.add_argument("--label", required=True, help="unique model/bundle revision")
-    p.add_argument("--workers", type=positive, default=8)
+    p.add_argument("--workers", type=positive, default=4)
     p.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS),
                    help="sampling seeds per task (default: 5 seeds for stabler results; pass --seeds 42 for 1x)")
     p.add_argument("--temperature", type=float, default=1.0,

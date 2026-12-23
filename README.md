@@ -78,10 +78,10 @@ python scripts/build_site.py
 Match `--workers` to your server's parallel slots (`max_slots`). Bump `--timeout` up from the `120s` default if your model spends a long time inside `<think>…</think>`.
 
 ```bash
-# Standard run (5 seeds, temp=1.0, 32k cap, 8 parallel requests)
+# Standard run (5 seeds, temp=1.0, 32k cap, 4 parallel requests)
 python -m microbenchmark run tasks.jsonl run.jsonl \
   --base-url http://127.0.0.1:8098/v1 --model your-model \
-  --label stock --allow-exec --workers 8 --timeout 600
+  --label stock --allow-exec --workers 4 --timeout 600
 
 # Slow / single-request server (1 request at a time, 1x seed, resumable)
 python -m microbenchmark run tasks.jsonl run.jsonl \

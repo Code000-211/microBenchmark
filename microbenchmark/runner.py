@@ -267,7 +267,7 @@ def load_runs(path, allow_errors=False):
     return runs
 
 
-def run(manifest, output, label, base_url, model, seeds=None, workers=8, temperature=1.0,
+def run(manifest, output, label, base_url, model, seeds=None, workers=4, temperature=1.0,
         timeout=120, max_tokens=None, extra=None, resume=False, minutes=None,
         allow_exec=False, judge_url=None, judge_model=None, no_cap=False):
     if no_cap and max_tokens is not None:
