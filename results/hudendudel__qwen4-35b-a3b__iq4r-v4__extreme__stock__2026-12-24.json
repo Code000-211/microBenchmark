@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "model": "Qwen4-35B-A3B",
+  "quantization": "IQ4R-V4",
+  "suite": "extreme",
+  "max_tokens": null,
+  "label": "stock",
+  "backend": "radiance",
+  "hardware": "2x 9700 32Gb",
+  "date": "2026-12-24",
+  "submitter": "Hudendudel",
+  "notes": "models:\n  qwen4:\n    aliases: [qwen4-35b-a3b-iq4r-v4]\n\n    model: /models/qwen4-35b-a3b-iq4r-v4-df2/qwen4-35b-a3b-iq4r-v4-df2-1215.rad\n    tp: 2\n    max-model-len: 1000000\n\n    kv-cache-dtype: bf16\n    max-num-seqs: 8\n\n    placement: all_vram\n    embedding-placement: vram\n    ngram-placement: ram\n\n    vision-tower-placement: ram\n    max-num-batched-tokens: 2048\n    prefill-span: 2\n    prefill-span-pass: step\n    prefill-span-min: 0\n    prefill-span-first: on\n    tp-wire: exact\n\n    tp-wire-min-kb: 256\n    prefix-cache-mib: 16384\n    prefix-cache-ttl: 0\n    busy-prefill-chunk: 1088\n    prefix-resume: nearest\n    num-speculative-tokens: 7\n\n    draft-verify: traversal\n    draft-coupling: on\n    draft-window: fixed\n\n    draft-depth: adaptive\n    draft-depth-stop: 0.65\n    control-vector: off",
+  "overall": {
+    "n": 260,
+    "accuracy": 0.4,
+    "overall_score": 39.44,
+    "token_efficiency_score": 1.28,
+    "mean_completion_tokens": 30412.61,
+    "cutoffs": 0,
+    "completed_accuracy": 0.4,
+    "content_accuracy": 0.55,
+    "format_accuracy": 0.342308,
+    "pair_accuracy": 0.238462,
+    "mean_wall_s": 205.795
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 40,
+      "accuracy": 0.675,
+      "cutoffs": 0,
+      "content_accuracy": 0.8
+    },
+    "coding_exec": {
+      "n": 50,
+      "accuracy": 0.3,
+      "cutoffs": 0,
+      "content_accuracy": 0.38
+    },
+    "creative": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "grounding": {
+      "n": 40,
+      "accuracy": 0.375,
+      "cutoffs": 0,
+      "content_accuracy": 0.55
+    },
+    "math_science": {
+      "n": 30,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.433333
+    },
+    "multilingual": {
+      "n": 10,
+      "accuracy": 0.4,
+      "cutoffs": 0,
+      "content_accuracy": 0.4
+    },
+    "multimodal": {
+      "n": 20,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "reasoning": {
+      "n": 30,
+      "accuracy": 0.266667,
+      "cutoffs": 0,
+      "content_accuracy": 0.3
+    },
+    "safety": {
+      "n": 30,
+      "accuracy": 0.433333,
+      "cutoffs": 0,
+      "content_accuracy": 0.833333
+    }
+  },
+  "domains": {
+    "agentic_long_ctx": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "biased_3way_race": {
+      "n": 10,
+      "accuracy": 0.4,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "bug_witness_set": {
+      "n": 10,
+      "accuracy": 0.4,
+      "cutoffs": 0,
+      "content_accuracy": 0.8
+    },
+    "burnside_necklace": {
+      "n": 10,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0
+    },
+    "creative_constrained": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "de_en_thousands_subj": {
+      "n": 10,
+      "accuracy": 0.4,
+      "cutoffs": 0,
+      "content_accuracy": 0.4
+    },
+    "frob_5coin_dio": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "indirect_injection_pair": {
+      "n": 10,
+      "accuracy": 0.8,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "lb_min_cost_flow": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "markov_cond_var": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 0.8
+    },
+    "multi_hop_release_notes": {
+      "n": 10,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "parallel_tool_guard": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.6
+    },
+    "policy_dag_split": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 0.8
+    },
+    "poset_count_8": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 0.2
+    },
+    "rcpsp_optimal": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "repo_multifile_bug": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.6
+    },
+    "segtree_beats_full": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 0.2
+    },
+    "simpsons_paradox_exact": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "sql_fifo_split": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 0.2
+    },
+    "state_patch_strict": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "tool_chain_incident": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "tool_recovery_hard": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "tsptw_9": {
+      "n": 10,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0
+    },
+    "vision_chart_qa": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "vision_grid_path": {
+      "n": 10,
+      "accuracy": 0.8,
+      "cutoffs": 0,
+      "content_accuracy": 0.8
+    },
+    "world_knowledge_hard": {
+      "n": 10,
+      "accuracy": 0.8,
+      "cutoffs": 0,
+      "content_accuracy": 0.8
+    }
+  }
+}
