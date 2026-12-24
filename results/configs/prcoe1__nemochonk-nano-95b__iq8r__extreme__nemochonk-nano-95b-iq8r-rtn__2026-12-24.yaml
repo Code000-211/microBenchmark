@@ -1,0 +1,68 @@
+# radiance 2.11.0 server configuration — 2x R9700 (gfx1201), 60 GiB RAM.
+#
+# MODEL: StillDeadcode/mistral-5-nano-iq8r-rtn.rad (Mistral 5 Nano / NemoChonk-Nano-95B-A7B
+# Preview, 95B-A7B MoE, 55.16 GiB = 59,231,729,872 B, sha256
+# be890654dc21d9ca4970650c10ec5e19ca51053cc3f8bfa77937a3f72ff30073). Official radiance
+# 2.11.0+ container built with data/recipes/nemochonk-nano-iq8r-head.recipe:
+# rotated-int8 trunk + MTP linears, int8 lm_head, native OCP MXFP4 routed experts, coupled
+# 2-bit MTP draft head, bf16 Pixtral vision tower, FP8 KV, 1M context.
+# Source: https://huggingface.co/StillDeadcode/mistral-5-nano-iq8r-rtn
+#
+# Engine: stilldeadcode/radiance:2.11.0 (sha256:b56da29bb34220667a785a6f0c576ab4ba8d5a371dfea884c1f62b3f79502c51)
+# The model block is the upstream README's 2x R9700 serve block, plus box pins:
+#   - model id kept as NemoChonk-Nano-95B (the OpenCode provider's current id) and legacy
+#     consumer aliases preserved: default, qwen4-35b-a3b, qwen4exp (+ mistral-5-nano)
+#   - medium=high, xhigh=max effort shim (OpenCode sends OpenAI effort names)
+#   - server on :8180 dual-stack as for the prior rungs
+#   - sampling values from the 2.11.0 ARCHITECTURES.md mistrallarge5 section
+#   - gpu-headroom-mib 512, host-headroom-mib 2048, scheduler warm-up off (box pins)
+
+server:
+  host: "::"
+  port: 8180
+
+cards: all
+
+memory:
+  gpu-headroom-mib: 512
+  host-headroom-mib: 2048
+
+scheduler:
+  warm-up: false
+
+models:
+  NemoChonk-Nano-95B:
+    aliases: [default, qwen4-35b-a3b, qwen4exp, mistral-5-nano]
+    model: /model.rad
+    tp: 2
+    tp-wire: exact
+    placement: expert_tiered
+    host-pool-mib: 6144
+    kv-cache-dtype: fp8
+    vision-tower-placement: ram
+    embedding-placement: ram
+    max-model-len: 1048576
+    max-num-seqs: 4
+    max-num-batched-tokens: 4096
+    reasoning-effort: high
+    reasoning-effort-map: medium=high,xhigh=max
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    prefill-span: 4
+    prefill-span-min: 0
+    prefill-interleave: "auto:1"
+    prefill-span-pass: step
+    prefill-span-first: on
+    prefill-tail-snapshot: off
+    checkpoint-dtype: bf16
+    num-speculative-tokens: 7
+    draft-coupling: on
+    draft-verify: traversal
+    draft-window: fixed
+    draft-depth: adaptive
+    draft-depth-stop: 0.90
+    draft-depth-lag: 1
+    draft-depth-load: on
+    draft-depth-load-from: 4
+    draft-hybrid: on
