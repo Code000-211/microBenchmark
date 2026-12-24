@@ -78,6 +78,17 @@ class TestLeaderboard(unittest.TestCase):
         self.assertNotIn("Submit Result (PR)", html)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
         self.assertNotIn("<script>alert(1)</script>", html)
+        # Detail modal wiring + XSS-safe config text embedding
+        evil_cfg = _sample("CfgModel", "IQ8R")
+        evil_cfg["_config_yaml"] = "note: </script><script>alert(2)</script>"
+        evil_cfg["categories"] = {"coding_exec": {"n": 10, "accuracy": 0.6, "cutoffs": 1}}
+        evil_cfg["domains"] = {"py_algo": {"n": 2, "accuracy": 0.5, "cutoffs": 0}}
+        html_det = render_leaderboard_html([evil_cfg])
+        self.assertIn('id="lb-detail-backdrop"', html_det)
+        self.assertIn('class="lb-row-click" data-idx="0"', html_det)
+        self.assertIn('class="lb-click" data-idx="', html_det)
+        self.assertIn('"_config_text": "note: <\\/script><script>alert(2)<\\/script>"', html_det)
+        self.assertNotIn("</script><script>alert(2)", html_det)
 
     def test_repo_results_all_valid(self):
         results_dir = Path(__file__).resolve().parent.parent / "results"

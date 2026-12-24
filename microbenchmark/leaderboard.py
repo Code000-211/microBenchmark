@@ -1216,11 +1216,11 @@ _LB_JS = """
       const e = p.e, ov = e.overall;
       const col = p.isP ? (colMap[e.suite] || 'var(--accent)') : 'var(--neu)';
       const r = p.isP ? 8.5 : 6.0;
-      const tip = e.model + ' (' + e.quantization + ') · ' + e.label + ' | ' + e.suite + ' | Score ' + ov.overall_score.toFixed(2) + ' | Eff ' + ov.token_efficiency_score.toFixed(2) + ' | ' + ov.mean_completion_tokens.toFixed(1) + ' tok';
-      svg += '<g><title>' + esc(tip) + '</title>';
+      const tip = e.model + ' (' + e.quantization + ') · ' + e.label + ' | ' + e.suite + ' | Score ' + ov.overall_score.toFixed(2) + ' | Eff ' + ov.token_efficiency_score.toFixed(2) + ' | ' + ov.mean_completion_tokens.toFixed(1) + ' tok (click for details)';
+      svg += '<g class="lb-click" data-idx="' + e._idx + '" role="button" tabindex="0" aria-label="' + esc(e.model + ' ' + e.quantization + ' details') + '"><title>' + esc(tip) + '</title>';
       if (p.isP) svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="15" fill="' + col + '" opacity="0.16"/>';
       if (Math.abs((p.ly - 4) - p.y) > 8) svg += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + (p.lx + (p.anchor === 'end' ? 4 : -4)).toFixed(1) + '" y2="' + (p.ly - 4).toFixed(1) + '" stroke="var(--muted)" stroke-width="1" opacity="0.55"/>';
-      svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
+      svg += '<circle class="lb-dot" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
       svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11.5" font-weight="' + (p.isP ? 720 : 560) + '" text-anchor="' + p.anchor + '" fill="' + (p.isP ? 'var(--fg)' : 'var(--muted)') + '">' + esc(p.lbl) + '</text></g>';
     });
     svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 12) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>';
@@ -1228,7 +1228,7 @@ _LB_JS = """
     svg += '</svg><div class="legend">';
     suites.forEach(s => { svg += '<span class="legend-item"><span class="legend-dot" style="background:' + colMap[s] + '"></span>' + esc(s) + ' frontier</span>'; });
     svg += '<span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span>';
-    svg += '<span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span></div>';
+    svg += '<span class="legend-item">Solid step line = Pareto frontier · click any point for details</span></div>';
     paretoBox.innerHTML = svg;
   }
 
@@ -1262,7 +1262,8 @@ _LB_JS = """
       const tip = lbl + ' | ' + sub + ' | Score ' + e.overall.overall_score.toFixed(2) + ' | Eff ' + e.overall.token_efficiency_score.toFixed(2);
       const sw = Math.max(e.overall.overall_score > 0 ? 3 : 0, sx(e.overall.overall_score) - labelW);
       const ew = Math.max(e.overall.token_efficiency_score > 0 ? 3 : 0, sx(e.overall.token_efficiency_score) - labelW);
-      svg += '<g><title>' + esc(tip) + '</title>';
+      svg += '<g class="lb-click" data-idx="' + e._idx + '" role="button" tabindex="0" aria-label="' + esc(lbl + ' details') + '"><title>' + esc(tip + ' (click for details)') + '</title>';
+      svg += '<rect class="lb-hit" x="0" y="' + y0 + '" width="' + w + '" height="' + rowH + '" rx="6" fill="transparent"/>';
       svg += '<text x="' + (labelW - 14) + '" y="' + (ym - 3).toFixed(1) + '" font-size="11.8" font-weight="720" text-anchor="end" fill="var(--fg)">' + esc(short) + '</text>';
       svg += '<text x="' + (labelW - 14) + '" y="' + (ym + 11).toFixed(1) + '" font-size="9.6" text-anchor="end" fill="var(--muted)">' + esc(sub) + '</text>';
       svg += '<rect x="' + labelW + '" y="' + (ym - 14).toFixed(1) + '" width="' + sw.toFixed(1) + '" height="12" rx="4" fill="var(--accent)"/>';
@@ -1336,6 +1337,126 @@ _LB_JS = """
 
   [q, fSuite, fQuant, fBack, fCfg, fPareto, fSort].forEach(el => el && el.addEventListener('input', apply));
   [fSuite, fQuant, fBack, fCfg, fPareto, fSort].forEach(el => el && el.addEventListener('change', apply));
+
+  const dBack = document.getElementById('lb-detail-backdrop');
+  const dClose = document.getElementById('lb-detail-close');
+  const dTitle = document.getElementById('lb-detail-title');
+  const dBadges = document.getElementById('lb-detail-badges');
+  const dBody = document.getElementById('lb-detail-body');
+
+  function pctStr(v) { return (typeof v === 'number' && isFinite(v)) ? (v * 100).toFixed(2) + '%' : '—'; }
+  function numStr(v, d) { return (typeof v === 'number' && isFinite(v)) ? v.toFixed(d === undefined ? 2 : d) : '—'; }
+  function cfgBadgeHtml(ci) {
+    if (!ci || !ci.has_config) return '<span class="muted">no cfg</span>';
+    if (ci.status === 'lossless') return '<span class="pill pos">LOSSLESS</span>';
+    if (ci.status === 'lossy') return '<span class="pill neg">LOSSY</span>';
+    return '<span class="pill">CONFIG</span>';
+  }
+  function openDetail(idx) {
+    const e = allData[idx];
+    if (!e || !dBack || !dTitle || !dBody) return;
+    const ov = e.overall || {};
+    const ci = e._config_info || {has_config: false, status: 'missing', flags: [], notes: []};
+    const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
+    dTitle.textContent = e.model + ' · ' + e.quantization;
+    dBadges.innerHTML =
+      '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
+      (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
+      cfgBadgeHtml(ci);
+
+    const metaParts = [
+      '<strong>Backend:</strong> ' + esc(e.backend),
+      '<strong>Label:</strong> ' + esc(e.label),
+      '<strong>Hardware:</strong> ' + esc(e.hardware),
+      '<strong>Date:</strong> ' + esc(e.date),
+    ];
+    if (e.submitter) metaParts.push('<strong>Submitter:</strong> ' + esc(e.submitter));
+    let html = '<div class="lb-detail-meta">' + metaParts.map(x => '<span>' + x + '</span>').join('') + '</div>';
+    if (e.notes) html += '<div class="lb-detail-notes">' + esc(e.notes) + '</div>';
+
+    const kpis = [
+      ['Overall Score', numStr(ov.overall_score), 'Acc ' + pctStr(ov.accuracy)],
+      ['Token-Efficiency', numStr(ov.token_efficiency_score), numStr(ov.mean_completion_tokens, 1) + ' tok avg'],
+      ['Cutoffs', String(ov.cutoffs != null ? ov.cutoffs : 0) + '/' + String(ov.n != null ? ov.n : '?'), ov.completed_accuracy != null ? ('Completed ' + pctStr(ov.completed_accuracy)) : ''],
+    ];
+    if (ov.content_accuracy != null) kpis.push(['Content Acc', pctStr(ov.content_accuracy), ov.format_accuracy != null ? ('Format ' + pctStr(ov.format_accuracy)) : '']);
+    if (ov.pair_accuracy != null) kpis.push(['Pair Acc', pctStr(ov.pair_accuracy), 'both variants correct']);
+    if (ov.mean_wall_s != null) kpis.push(['Mean Wall', numStr(ov.mean_wall_s, 1) + ' s', 'per task']);
+    html += '<div class="lb-detail-kpis">' + kpis.map(([k, v, s]) =>
+      '<div class="lb-kpi"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div>' + (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</div>'
+    ).join('') + '</div>';
+
+    const cats = e.categories && typeof e.categories === 'object' ? Object.entries(e.categories) : [];
+    if (cats.length) {
+      cats.sort((a, b) => (a[1].accuracy - b[1].accuracy) || a[0].localeCompare(b[0]));
+      html += '<div class="lb-detail-h">Categories (' + cats.length + ')</div><div class="lb-cat-list">' + cats.map(([name, c]) => {
+        const p = Math.max(0, Math.min(100, (c.accuracy || 0) * 100));
+        const sub = [];
+        if (c.n != null) sub.push('n=' + c.n);
+        if (c.content_accuracy != null) sub.push('content ' + pctStr(c.content_accuracy));
+        if (c.cutoffs != null) sub.push('cut ' + c.cutoffs);
+        return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(name) + '</span><span>' + esc(pctStr(c.accuracy)) + '</span></div>' +
+          '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
+          (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
+
+    const doms = e.domains && typeof e.domains === 'object' ? Object.entries(e.domains) : [];
+    if (doms.length) {
+      doms.sort((a, b) => (a[1].accuracy - b[1].accuracy) || a[0].localeCompare(b[0]));
+      const hasContent = doms.some(([, d]) => d.content_accuracy != null);
+      html += '<div class="lb-detail-h">Tasks / Domains (' + doms.length + ')</div><div class="lb-dom-wrap"><table><thead><tr>' +
+        '<th class="left">Task</th><th>n</th><th>Accuracy</th>' + (hasContent ? '<th>Content</th>' : '') + '<th>Cutoffs</th></tr></thead><tbody>' +
+        doms.map(([name, d]) =>
+          '<tr><td class="left"><code>' + esc(name) + '</code></td><td>' + esc(d.n != null ? d.n : '—') + '</td>' +
+          '<td><strong>' + esc(pctStr(d.accuracy)) + '</strong></td>' +
+          (hasContent ? '<td>' + esc(pctStr(d.content_accuracy)) + '</td>' : '') +
+          '<td>' + esc(d.cutoffs != null ? d.cutoffs : '—') + '</td></tr>'
+        ).join('') + '</tbody></table></div>';
+    }
+
+    if (ci && ci.has_config) {
+      html += '<div class="lb-detail-h">Engine Config Audit</div>';
+      if (ci.flags && ci.flags.length) {
+        html += '<div class="meta" style="color:var(--neg);margin-bottom:4px">Lossy flags: ' + esc(ci.flags.join('; ')) + '</div>';
+      }
+      if (ci.notes && ci.notes.length) {
+        html += '<div class="meta" style="margin-bottom:4px">Notes: ' + esc(ci.notes.join('; ')) + '</div>';
+      }
+      if (ci.path || ci.sha256) {
+        html += '<div class="pr-path">' + esc(ci.path || '') + (ci.sha256 ? (' · sha256 ' + esc(String(ci.sha256).slice(0, 12))) : '') + '</div>';
+      }
+      if (e._config_text) {
+        html += '<details><summary>View raw config</summary><pre class="lb-cfg-pre"><code>' + esc(e._config_text) + '</code></pre></details>';
+      }
+    }
+
+    dBody.innerHTML = html;
+    dBack.classList.add('open');
+    dBack.setAttribute('aria-hidden', 'false');
+    if (dClose) dClose.focus();
+  }
+  function closeDetail() {
+    if (!dBack) return;
+    dBack.classList.remove('open');
+    dBack.setAttribute('aria-hidden', 'true');
+  }
+  function handleActivate(ev) {
+    const tgt = ev.target && ev.target.closest ? ev.target.closest('[data-idx]') : null;
+    if (!tgt) return;
+    if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+    if (ev.type === 'keydown') ev.preventDefault();
+    const idx = parseInt(tgt.getAttribute('data-idx'), 10);
+    if (!isNaN(idx)) openDetail(idx);
+  }
+  [paretoBox, chartBox, tbody].forEach(el => {
+    if (!el) return;
+    el.addEventListener('click', handleActivate);
+    el.addEventListener('keydown', handleActivate);
+  });
+  if (dClose) dClose.addEventListener('click', closeDetail);
+  if (dBack) dBack.addEventListener('click', ev => { if (ev.target === dBack) closeDetail(); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && dBack && dBack.classList.contains('open')) closeDetail(); });
   apply();
 })();
 """
@@ -1438,6 +1559,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
     ])
     cfg_blocks = []
     for i, (e, is_p) in enumerate(zip(ranked, flags), 1):
+        e["_idx"] = i - 1
         e["_pareto"] = bool(is_p)
         ov = e["overall"]
         ci = e.get("_config_info") or {"has_config": False, "status": "missing", "flags": [], "notes": [], "sha256": None, "path": None}
@@ -1450,7 +1572,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         body.append(
-            f'<tr data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
+            f'<tr class="lb-row-click" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
             f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
             f'data-cfg="{escape(c_status)}" data-hascfg="{"1" if ci.get("has_config") else "0"}" '
             f'data-pareto="{"1" if is_p else "0"}" data-model="{escape(e["model"].lower())}" '
@@ -1477,8 +1599,22 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
     if cfg_blocks:
         body.append(f'<details><summary>Engine Configs (YAML / TOML / ENV) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
 
-    safe_json_entries = [{k: v for k, v in e.items() if k != "_config_yaml"} for e in ranked]
+    safe_json_entries = []
+    for e in ranked:
+        item = {k: v for k, v in e.items() if k != "_config_yaml"}
+        if e.get("_config_yaml"):
+            item["_config_text"] = e["_config_yaml"]
+        safe_json_entries.append(item)
     raw = json.dumps(safe_json_entries, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
+    detail_modal = (
+        '<div class="pr-backdrop" id="lb-detail-backdrop" aria-hidden="true">'
+        '<div class="pr-dialog lb-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="lb-detail-title">'
+        '<div class="pr-head"><div><h3 id="lb-detail-title">Benchmark Details</h3>'
+        '<div class="lb-detail-badges" id="lb-detail-badges"></div></div>'
+        '<button type="button" class="pr-close" id="lb-detail-close" aria-label="Close">&times;</button></div>'
+        '<div id="lb-detail-body"></div>'
+        '</div></div>'
+    )
     return (
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
         '<meta charset="utf-8">\n'
@@ -1486,8 +1622,8 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<title>microBenchmark Leaderboard</title>\n'
         f"<style>{_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
         + "\n".join(body) +
-        f'\n<footer>microBenchmark Leaderboard · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
-        "</div>\n"
+        f'\n<footer>microBenchmark Leaderboard · Click any entry for full details · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
+        f"</div>\n{detail_modal}\n"
         f'<script type="application/json" id="opencast-leaderboard-data">{raw}</script>\n'
         f"<script>{_THEME_JS}{_LB_JS}</script>\n"
         "</body>\n</html>\n"
