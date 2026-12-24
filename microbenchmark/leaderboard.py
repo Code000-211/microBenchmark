@@ -763,6 +763,8 @@ def _compact_metrics_map(raw_map):
         }
         if m.get("content_accuracy") is not None:
             item["content_accuracy"] = round(float(m["content_accuracy"]), 6)
+        if m.get("format_accuracy") is not None:
+            item["format_accuracy"] = round(float(m["format_accuracy"]), 6)
         out[str(key)] = item
     return out
 
@@ -1258,7 +1260,8 @@ _LB_JS = """
       const lbl = e.model + ' · ' + e.quantization;
       const short = lbl.length <= 32 ? lbl : lbl.slice(0, 31) + '…';
       const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
-      const sub = e.backend + ' · ' + e.suite + ' (' + capLbl + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok';
+      const fmtTxt = e.overall.format_accuracy != null ? (' · fmt ' + (e.overall.format_accuracy * 100).toFixed(1) + '%') : '';
+      const sub = e.backend + ' · ' + e.suite + ' (' + capLbl + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok' + fmtTxt;
       const tip = lbl + ' | ' + sub + ' | Score ' + e.overall.overall_score.toFixed(2) + ' | Eff ' + e.overall.token_efficiency_score.toFixed(2);
       const sw = Math.max(e.overall.overall_score > 0 ? 3 : 0, sx(e.overall.overall_score) - labelW);
       const ew = Math.max(e.overall.token_efficiency_score > 0 ? 3 : 0, sx(e.overall.token_efficiency_score) - labelW);
@@ -1283,6 +1286,7 @@ _LB_JS = """
     const dir = parseInt(dirStr, 10) || -1;
     const getVal = e => ({
       score: e.overall.overall_score, eff: e.overall.token_efficiency_score,
+      fmt: e.overall.format_accuracy != null ? e.overall.format_accuracy : -1,
       tok: e.overall.mean_completion_tokens, cut: e.overall.cutoffs, date: e.date
     }[sortKey]);
     const cfgMatch = (status, hasCfg) => (
@@ -1307,6 +1311,7 @@ _LB_JS = """
       const trs = Array.from(tbody.querySelectorAll('tr'));
       const rowVal = tr => ({
         score: parseFloat(tr.dataset.score), eff: parseFloat(tr.dataset.eff),
+        fmt: parseFloat(tr.dataset.fmt),
         tok: parseFloat(tr.dataset.tok), cut: parseFloat(tr.dataset.cut), date: tr.dataset.date
       }[sortKey]);
       trs.sort((a, b) => {
@@ -1379,7 +1384,8 @@ _LB_JS = """
       ['Token-Efficiency', numStr(ov.token_efficiency_score), numStr(ov.mean_completion_tokens, 1) + ' tok avg'],
       ['Cutoffs', String(ov.cutoffs != null ? ov.cutoffs : 0) + '/' + String(ov.n != null ? ov.n : '?'), ov.completed_accuracy != null ? ('Completed ' + pctStr(ov.completed_accuracy)) : ''],
     ];
-    if (ov.content_accuracy != null) kpis.push(['Content Acc', pctStr(ov.content_accuracy), ov.format_accuracy != null ? ('Format ' + pctStr(ov.format_accuracy)) : '']);
+    if (ov.content_accuracy != null) kpis.push(['Content Acc', pctStr(ov.content_accuracy), 'answer correctness']);
+    if (ov.format_accuracy != null) kpis.push(['Format Acc', pctStr(ov.format_accuracy), 'strict output format']);
     if (ov.pair_accuracy != null) kpis.push(['Pair Acc', pctStr(ov.pair_accuracy), 'both variants correct']);
     if (ov.mean_wall_s != null) kpis.push(['Mean Wall', numStr(ov.mean_wall_s, 1) + ' s', 'per task']);
     html += '<div class="lb-detail-kpis">' + kpis.map(([k, v, s]) =>
@@ -1394,6 +1400,7 @@ _LB_JS = """
         const sub = [];
         if (c.n != null) sub.push('n=' + c.n);
         if (c.content_accuracy != null) sub.push('content ' + pctStr(c.content_accuracy));
+        if (c.format_accuracy != null) sub.push('fmt ' + pctStr(c.format_accuracy));
         if (c.cutoffs != null) sub.push('cut ' + c.cutoffs);
         return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(name) + '</span><span>' + esc(pctStr(c.accuracy)) + '</span></div>' +
           '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
@@ -1524,6 +1531,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<select id="lb-sort">'
         '<option value="score:-1">Sort: Overall Score ↓</option>'
         '<option value="eff:-1">Sort: Token-Efficiency ↓</option>'
+        '<option value="fmt:-1">Sort: Format Accuracy ↓</option>'
         '<option value="tok:1">Sort: Mean Tokens ↑</option>'
         '<option value="cut:1">Sort: Cutoffs ↑</option>'
         '<option value="date:-1">Sort: Newest ↓</option>'
@@ -1553,7 +1561,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<div class="table-wrap" style="margin-top:10px;box-shadow:none"><table id="lb-table"><thead><tr>'
         '<th>#</th><th class="left">Model</th><th class="left">Quant</th>'
         '<th class="left">Backend / Label</th><th class="left">Suite (cap)</th>'
-        '<th>Overall Score</th><th>Token-Eff.</th><th>Mean Tok</th><th>Cutoffs</th>'
+        '<th>Overall Score</th><th>Format</th><th>Token-Eff.</th><th>Mean Tok</th><th>Cutoffs</th>'
         '<th class="left">Hardware</th><th>Date</th><th>Config</th><th>Pareto</th>'
         '</tr></thead><tbody>',
     ])
@@ -1577,6 +1585,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'data-cfg="{escape(c_status)}" data-hascfg="{"1" if ci.get("has_config") else "0"}" '
             f'data-pareto="{"1" if is_p else "0"}" data-model="{escape(e["model"].lower())}" '
             f'data-score="{ov["overall_score"]}" data-eff="{ov["token_efficiency_score"]}" '
+            f'data-fmt="{ov["format_accuracy"] if ov.get("format_accuracy") is not None else -1}" '
             f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
             f'data-date="{escape(str(e["date"]))}">'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
@@ -1585,6 +1594,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
             f'<td class="left">{escape(e["suite"])} <span class="muted">({escape(str(e["max_tokens"]) if e["max_tokens"] else "no cap")})</span></td>'
             f'<td><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></td>'
+            f'<td>{_pct(ov["format_accuracy"]) if ov.get("format_accuracy") is not None else "—"}</td>'
             f'<td>{_num(ov["token_efficiency_score"])}</td>'
             f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'
             f'<td>{ov["cutoffs"]}/{ov["n"]}</td>'
@@ -1594,7 +1604,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'<td>{p_badge}</td></tr>'
         )
     if not ranked:
-        body.append('<tr><td colspan="13" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
+        body.append('<tr><td colspan="14" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
     body.append("</tbody></table></div></details>")
     if cfg_blocks:
         body.append(f'<details><summary>Engine Configs (YAML / TOML / ENV) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
