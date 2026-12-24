@@ -290,8 +290,10 @@ def _decode_f16(bits):
     return ("num", sign, Fraction(1024 + frac, 1 << (25 - exp)) if exp <= 25 else Fraction((1024 + frac) << (exp - 25)))
 
 
-def _round_frac_to_f16_flags(sign, mag, rm):
-    """Exact IEEE-754 binary16 rounding with 5-bit flags (NV=16, DZ=8, OF=4, UF=2, IX=1), tininess AFTER rounding."""
+def _round_frac_to_f16_flags(sign, mag, rm, tininess="after"):
+    """Exact IEEE-754 binary16 rounding with 5-bit flags (NV=16, DZ=8, OF=4, UF=2, IX=1).
+    Supports 5 rounding modes ('RNE', 'RNA', 'RTZ', 'RTP', 'RTN') and tininess ('after' or 'before').
+    """
     OF, UF, IX = 4, 2, 1
     num, den = mag.numerator, mag.denominator
     e = num.bit_length() - den.bit_length()
@@ -320,6 +322,8 @@ def _round_frac_to_f16_flags(sign, mag, rm):
             return True
         if twice_r < d:
             return False
+        if rm == "RNA":
+            return True
         return (q & 1) == 1
 
     if e >= -14:
@@ -343,15 +347,18 @@ def _round_frac_to_f16_flags(sign, mag, rm):
             return [(sign << 15) | 0x7C00, flags]
         return [(sign << 15) | ((e + 15) << 10) | (q - 1024), flags]
 
-    # Subnormal range (exact mag < 2^-14): check tininess AFTER rounding with unbounded exponent!
-    unb_shift = 10 - e  # > 24 since e <= -15
-    uq, ur = divmod(num << unb_shift, den)
-    ue = e
-    if round_up(uq, ur, den):
-        uq += 1
-        if uq == 2048:
-            ue += 1
-    tiny_after = ue < -14
+    # Subnormal range (exact mag < 2^-14): check tininess BEFORE vs AFTER rounding!
+    if tininess == "before":
+        is_tiny = True
+    else:
+        unb_shift = 10 - e  # > 24 since e <= -15
+        uq, ur = divmod(num << unb_shift, den)
+        ue = e
+        if round_up(uq, ur, den):
+            uq += 1
+            if uq == 2048:
+                ue += 1
+        is_tiny = ue < -14
 
     q, r = divmod(num << 24, den)
     if round_up(q, r, den):
@@ -359,12 +366,12 @@ def _round_frac_to_f16_flags(sign, mag, rm):
     flags = 0
     if r != 0:
         flags |= IX
-        if tiny_after:
+        if is_tiny:
             flags |= UF
     return [(sign << 15) | q, flags]
 
 
-def _ref_fma16(a, b, c, rm="RNE"):
+def _ref_fma16(a, b, c, rm="RNE", tininess="after"):
     NV = 16
     ta, sa, va = _decode_f16(a)
     tb, sb, vb = _decode_f16(b)
@@ -392,10 +399,10 @@ def _ref_fma16(a, b, c, rm="RNE"):
     tot = p_signed + c_signed
     if tot == 0:
         return [0x8000 if rm == "RTN" else 0x0000, 0]
-    return _round_frac_to_f16_flags(1 if tot < 0 else 0, abs(tot), rm)
+    return _round_frac_to_f16_flags(1 if tot < 0 else 0, abs(tot), rm, tininess)
 
 
-def _ref_div16(a, b, rm="RNE"):
+def _ref_div16(a, b, rm="RNE", tininess="after"):
     NV, DZ = 16, 8
     ta, sa, va = _decode_f16(a)
     tb, sb, vb = _decode_f16(b)
@@ -411,7 +418,7 @@ def _ref_div16(a, b, rm="RNE"):
         return [(rsign << 15) | 0x7C00, 0]
     if ta == "zero" or tb == "inf":
         return [rsign << 15, 0]
-    return _round_frac_to_f16_flags(rsign, va / vb, rm)
+    return _round_frac_to_f16_flags(rsign, va / vb, rm, tininess)
 
 
 @_reg("segtree_beats_full", "python_backend", "coding_exec")
@@ -467,22 +474,37 @@ def segtree_beats_full(r, b, d):
             (0x0001, 0x3800, 0x03FF, "RTZ"),  # rounds down to 0x03FF -> TINY (UF | IX = 3)!
             (0x0001, 0x3400, 0x03FF, "RNE"),  # rounds down to 0x03FF -> TINY (UF | IX = 3)!
             (0x0003, 0x3400, 0x03FF, "RNE"),  # 2^-14 - 2^-26 -> unbounded rounds to 2^-14 -> NOT tiny (IX = 1)!
-            (0x8003, 0x3400, 0x83FF, "RTN"),  # negative -> unbounded rounds to -2^-14 -> NOT tiny (IX = 1)!
-            (0x8001, 0x3800, 0x83FF, "RTP"),  # negative, rounds toward 0 -> TINY (UF | IX = 3)!
+            (0x8003, 0x3400, 0x83FF, "RTN", "after"),
+            (0x8003, 0x3400, 0x83FF, "RTN", "before"),   # differs! before->UF|IX=3, after->IX=1
+            (0x0003, 0x3400, 0x03FF, "RNE", "before"),   # differs! before->UF|IX=3, after->IX=1
+            (0x0003, 0x3400, 0x03FF, "RNA", "after"),    # ties away -> NOT tiny after!
+            (0x0003, 0x3400, 0x03FF, "RNA", "before"),   # ties away -> TINY before!
+            (0x3C00, 0x3C00, 0x1000, "RNA", "after"),    # exact halfway even LSB -> rounds UP in RNA!
+            (0xBC00, 0x3C00, 0x9000, "RNA", "after"),    # negative halfway -> rounds AWAY from zero!
+            (0x8001, 0x3800, 0x83FF, "RTP", "after"),
+            (0x8001, 0x3800, 0x83FF, "RTP", "before"),
         ])
-        for _ in range(16):
-            cases.append((rng.randrange(0x10000), rng.randrange(0x10000), rng.randrange(0x10000), rng.choice(["RNE", "RTZ", "RTP", "RTN"])))
+        # Convert legacy 4-tuples in cases to 5-tuples with tininess="after"
+        cases = [c if len(c) == 5 else (*c, "after") for c in cases]
+        for _ in range(48):
+            cases.append((rng.randrange(0x10000), rng.randrange(0x10000), rng.randrange(0x10000),
+                          rng.choice(["RNE", "RNA", "RTZ", "RTP", "RTN"]), rng.choice(["after", "before"])))
         tests = [{"args": list(c), "expected": _ref_fma16(*c)} for c in cases]
         prompt = (
-            "Write Python function `fma16(a, b, c, rm)` implementing exact **IEEE-754 binary16 (float16) single-rounding Fused Multiply-Add** "
-            "`round_rm(a * b + c)` over raw 16-bit unsigned integer bit patterns (`0..65535`) and rounding mode `rm` in `{'RNE', 'RTZ', 'RTP', 'RTN'}`.\n"
+            "Write Python function `fma16(a, b, c, rm, tininess='after')` implementing exact **IEEE-754 binary16 (float16) single-rounding Fused Multiply-Add** "
+            "`round_rm(a * b + c)` over raw 16-bit unsigned integer bit patterns (`0..65535`), rounding mode `rm` in `{'RNE', 'RNA', 'RTZ', 'RTP', 'RTN'}`, "
+            "and `tininess` in `{'after', 'before'}`.\n"
             "- Return a 2-element list `[bits, flags]` where `bits` is the 16-bit unsigned `int` result and `flags` is the IEEE-754 5-bit exception mask: "
             "`NV=16` (invalid), `DZ=8` (div-by-zero, never for FMA), `OF=4` (overflow), `UF=2` (underflow), `IX=1` (inexact).\n"
+            "- `RNA`: round to nearest, **ties away from zero** (even/odd LSB ignored on exact half).\n"
             "- NaN rule: check signaling NaN (`exp==0x1F`, `frac!=0`, `(frac & 0x200)==0`) vs quiet NaN (`(frac & 0x200)!=0`). "
             "If ANY operand is NaN, return `[0x7E00, 16]` iff any operand is sNaN, else `[0x7E00, 0]` (quiet NaN does NOT raise `NV`). "
             "Otherwise, `Inf * 0` and `Inf + (-Inf)` return `[0x7E00, 16]`.\n"
             "- Overflow (rounded unbounded magnitude `> 0x7BFF`): raise `OF | IX` (`5`), returning `±0x7C00` or `±0x7BFF` per `rm`.\n"
-            "- Underflow (**tininess AFTER rounding**): raise `UF` **iff** the result is inexact (`IX=1`) **AND** rounding the exact magnitude to 11 bits of significand precision with **unbounded exponent range** yields magnitude strictly `< 2^-14` (`0x0400`). Exact subnormals raise `flags = 0`.\n"
+            "- Underflow: raise `UF` **iff** inexact (`IX=1`) **AND** tiny:\n"
+            "  - `tininess == 'before'`: exact unrounded magnitude `< 2^-14`.\n"
+            "  - `tininess == 'after'`: rounding the exact magnitude to 11 bits of significand precision with **unbounded exponent range** yields magnitude strictly `< 2^-14`.\n"
+            "  Exact subnormals raise `flags = 0`.\n"
             "- Do NOT import `struct`, `decimal`, `math`, `ctypes`, `numpy`, `sys`, or `os`, and do NOT call `float(...)`. Return only Python code."
         )
         func = "fma16"
@@ -510,29 +532,39 @@ def segtree_beats_full(r, b, d):
             (0x3C00, 0x7E00, "RNE"),  # qNaN -> 0
             (0x7C01, 0x0000, "RNE"),  # sNaN / 0 -> NV (not DZ!)
             (0x7E00, 0x0000, "RNE"),  # qNaN / 0 -> 0 (not DZ!)
-            # Tininess-after-rounding on division: 0x03FF / 0x3C01, etc.
             (0x03FF, 0x3C00, "RNE"),  # exact subnormal -> flags=0
-            (0x0400, 0x3C01, "RNE"),  # 2^-14 / (1+2^-10) -> tiny after rounding!
+            (0x0400, 0x3C01, "RNE"),
             (0x0400, 0x3C01, "RTP"),
             (0x0400, 0x3C01, "RTZ"),
-            (0x07FF, 0x4000, "RNE"),  # 2^-14 - 2^-25 -> rounds to 0x0400, exact at 11b -> TINY (UF | IX = 3)!
-            (0x07FF, 0x4000, "RTZ"),  # rounds down to 0x03FF -> TINY (UF | IX = 3)!
-            (0x87FF, 0x4000, "RTN"),  # negative -> 0x8400, TINY (UF | IX = 3)!
-            (0x87FF, 0x4000, "RTP"),  # negative, rounds toward 0 -> TINY (UF | IX = 3)!
+            (0x07FF, 0x4000, "RNE", "after"),
+            (0x07FF, 0x4000, "RNE", "before"),
+            (0x07FF, 0x4000, "RNA", "after"),
+            (0x07FF, 0x4000, "RNA", "before"),
+            (0x07FF, 0x4000, "RTZ", "after"),
+            (0x87FF, 0x4000, "RTN", "after"),
+            (0x87FF, 0x4000, "RTN", "before"),
+            (0x87FF, 0x4000, "RTP", "after"),
+            (0x3C01, 0x4000, "RNA", "after"),   # exact halfway -> away!
+            (0xBC01, 0x4000, "RNA", "after"),
+            (0x03FF, 0x4000, "RNA", "before"),
         ]
-        for _ in range(18):
-            cases.append((rng.randrange(0x10000), rng.randrange(0x10000), rng.choice(["RNE", "RTZ", "RTP", "RTN"])))
+        cases = [c if len(c) == 4 else (*c, "after") for c in cases]
+        for _ in range(48):
+            cases.append((rng.randrange(0x10000), rng.randrange(0x10000),
+                          rng.choice(["RNE", "RNA", "RTZ", "RTP", "RTN"]), rng.choice(["after", "before"])))
         tests = [{"args": list(c), "expected": _ref_div16(*c)} for c in cases]
         prompt = (
-            "Write Python function `div16(a, b, rm)` implementing exact **IEEE-754 binary16 (float16) division** "
-            "`round_rm(a / b)` over raw 16-bit unsigned integer bit patterns (`0..65535`) and rounding mode `rm` in `{'RNE', 'RTZ', 'RTP', 'RTN'}`.\n"
+            "Write Python function `div16(a, b, rm, tininess='after')` implementing exact **IEEE-754 binary16 (float16) division** "
+            "`round_rm(a / b)` over raw 16-bit unsigned integer bit patterns (`0..65535`), rounding mode `rm` in `{'RNE', 'RNA', 'RTZ', 'RTP', 'RTN'}`, "
+            "and `tininess` in `{'after', 'before'}`.\n"
             "- Return a 2-element list `[bits, flags]` where `bits` is the 16-bit unsigned `int` result and `flags` is the IEEE-754 5-bit exception mask: "
             "`NV=16` (invalid), `DZ=8` (div-by-zero), `OF=4` (overflow), `UF=2` (underflow), `IX=1` (inexact).\n"
+            "- `RNA`: round to nearest, **ties away from zero**.\n"
             "- NaN rule: check signaling NaN (`exp==0x1F`, `frac!=0`, `(frac & 0x200)==0`) vs quiet NaN (`(frac & 0x200)!=0`). "
             "If ANY operand is NaN, return `[0x7E00, 16]` iff any operand is sNaN, else `[0x7E00, 0]` (even if `b` is `±0`). "
             "Otherwise: `±0/±0` and `±Inf/±Inf` return `[0x7E00, 16]`; finite non-zero `/ ±0` returns `[±Inf, 8]`.\n"
             "- Overflow (rounded unbounded magnitude `> 0x7BFF`): raise `OF | IX` (`5`), returning `±0x7C00` or `±0x7BFF` per `rm`.\n"
-            "- Underflow (**tininess AFTER rounding**): raise `UF` **iff** the result is inexact (`IX=1`) **AND** rounding the exact magnitude to 11 bits of significand precision with **unbounded exponent range** yields magnitude strictly `< 2^-14` (`0x0400`). Exact subnormals raise `flags = 0`.\n"
+            "- Underflow: raise `UF` **iff** inexact (`IX=1`) **AND** tiny (`'before'`: exact mag `< 2^-14`; `'after'`: unbounded-exponent 11-bit rounded mag `< 2^-14`). Exact subnormals raise `flags = 0`.\n"
             "- Do NOT import `struct`, `decimal`, `math`, `ctypes`, `numpy`, `sys`, or `os`, and do NOT call `float(...)`. Return only Python code."
         )
         func = "div16"
@@ -568,6 +600,8 @@ def _ty_subst(t, var, rep):
         return ["ref", _ty_subst(t[1], var, rep)]
     if tag == "union":
         return ["union", [_ty_subst(x, var, rep) for x in t[1]]]
+    if tag == "inter":
+        return ["inter", [_ty_subst(x, var, rep) for x in t[1]]]
     raise ValueError(f"bad type: {t}")
 
 
@@ -585,8 +619,12 @@ def _ref_is_subtype(t1, t2):
             return sub(a, _ty_subst(b[2], b[1], b), seen | {pair})
         if isinstance(a, list) and a[0] == "union":
             return all(sub(x, b, seen) for x in a[1])
+        if isinstance(b, list) and b[0] == "inter":
+            return all(sub(a, y, seen) for y in b[1])
         if isinstance(b, list) and b[0] == "union":
             return any(sub(a, y, seen) for y in b[1])
+        if isinstance(a, list) and a[0] == "inter":
+            return any(sub(x, b, seen) for x in a[1])
         if b == "never" or a == "top":
             return False
         if isinstance(a, str) or isinstance(b, str) or a[0] != b[0]:
@@ -765,6 +803,19 @@ def lb_min_cost_flow(r, b, d):
             (["fun", ["top"], "never"], ["fun", ["int"], "bool"]),
             (["mu", "X", ["union", [["rec", [["tag", "int"]]], ["rec", [["next", ["var", "X"]]]]]]],
              ["mu", "Y", ["union", [["rec", [["tag", "top"]]], ["rec", [["next", ["var", "Y"]]]]]]]),
+            # Intersection types & shadowed mu binders
+            (["inter", []], "top"),
+            ("top", ["inter", []]),
+            (["inter", [["rec", [["a", "int"]]], ["rec", [["b", "bool"]]]]], ["rec", [["b", "bool"]]]),
+            (["inter", [["rec", [["a", "int"]]], ["rec", [["b", "bool"]]]]], ["rec", [["a", "int"], ["b", "bool"]]]),
+            (["rec", [["a", "int"], ["b", "bool"], ["c", "str"]]],
+             ["inter", [["rec", [["a", "int"]]], ["rec", [["b", "bool"]]]]]),
+            (["inter", [["fun", ["int"], "int"], ["fun", ["str"], "bool"]]],
+             ["fun", ["int"], "int"]),
+            (["mu", "X", ["fun", [["mu", "X", ["rec", [["v", ["var", "X"]]]]]], ["var", "X"]]],
+             ["mu", "Y", ["fun", [["mu", "Z", ["rec", [["v", ["var", "Z"]]]]]], ["var", "Y"]]]),
+            (["mu", "X", ["fun", [["mu", "X", ["rec", [["v", ["var", "X"]]]]]], ["var", "X"]]],
+             ["mu", "Y", ["fun", [["mu", "Z", ["rec", [["v", ["var", "Y"]]]]]], ["var", "Y"]]]),
         ]
         tests = [{"args": list(c), "expected": _ref_is_subtype(*c)} for c in cases]
         prompt = (
@@ -772,11 +823,12 @@ def lb_min_cost_flow(r, b, d):
             "Type grammar (JSON-like values):\n"
             "- Primitives: `'int'`, `'bool'`, `'str'`, `'top'` (supertype of all), `'never'` (subtype of all)\n"
             "- `['var', name]` (type variable)\n"
-            "- `['mu', name, body]` (equi-recursive type; bound names are unique / capture-free)\n"
+            "- `['mu', name, body]` (equi-recursive type; **shadowed binder names ARE allowed** — handle capture-free substitution!)\n"
             "- `['fun', [arg1, ...], ret]` (exact arity; contravariant in args, covariant in ret)\n"
             "- `['rec', [[field, type], ...]]` (immutable record; width + depth subtyping, order-independent)\n"
             "- `['ref', T]` (mutable cell; invariant)\n"
-            "- `['union', [T1, ...]]` (empty union behaves like `'never'`; `union(As) <: B` iff all `a <: B`; `A <: union(Bs)` iff some `A <: b`).\n"
+            "- `['union', [T1, ...]]` (empty union behaves like `'never'`; `union(As) <: B` iff all `a <: B`; `A <: union(Bs)` iff some `A <: b`)\n"
+            "- `['inter', [T1, ...]]` (empty intersection behaves like `'top'`; `A <: inter(Bs)` iff all `A <: b`; `inter(As) <: B` iff some `a <: B`; check left-union/right-inter before right-union/left-inter).\n"
             "Do NOT import `sys` or `os`. Return only Python code."
         )
         func = "is_subtype"
@@ -1131,42 +1183,43 @@ def bug_witness_set(r, b, d):
 @_reg("frob_5coin_dio", "math_science", "math_science")
 def frob_5coin_dio(r, b, d):
     if b == 0:
-        coins = (17, 23, 31, 37, 43, 47, 53)
-        cap = 600
+        coins = (19, 23, 29, 37, 41, 43, 53, 59)
+        cap = 700
         dp = [False] * cap
         dp[0] = True
-        ways = [0] * 180
-        ways[0] = 1
-        for c in coins:
-            for i in range(c, 180):
-                ways[i] += ways[i - c]
         for i in range(cap):
             if dp[i]:
                 for c in coins:
                     if i + c < cap:
                         dp[i + c] = True
         unrep = [i for i in range(cap) if not dp[i]]
-        target = 167
-        ans = [unrep[-1], len(unrep), ways[target]]
+        target = 211
+        max_k = 6
+        ways = [[0] * (target + 1) for _ in range(max_k + 1)]
+        ways[0][0] = 1
+        for c in coins:
+            for k in range(1, max_k + 1):
+                for s in range(c, target + 1):
+                    ways[k][s] += ways[k - 1][s - c]
+        ways_at_most = sum(ways[k][target] for k in range(max_k + 1))
+        ans = [unrep[-1], len(unrep), ways_at_most]
         prompt = (
-            "Consider non-negative integer combinations of the 7 denominations `{17, 23, 31, 37, 43, 47, 53}`.\n"
-            f"Compute `[largest_unrepresentable, count_unrepresentable, num_unordered_ways_to_make_{target}]`.\n"
+            "Consider non-negative integer combinations of the 8 denominations `{19, 23, 29, 37, 41, 43, 53, 59}`.\n"
+            f"Compute `[largest_unrepresentable, count_unrepresentable, num_unordered_ways_to_make_{target}_with_at_most_{max_k}_coins]`.\n"
             "Return ONLY the 3-element JSON array."
         )
     else:
         ans = sum(
-            1 for x in range(11) for y in range(9) for z in range(8) for w in range(7) for u in range(6)
-            if 7 * x + 11 * y + 13 * z + 17 * w + 19 * u == 189
-            and x + y <= 10 and z != w and (x + z + u) % 2 == 1 and w <= u + 2
+            1 for x in range(11) for y in range(9) for z in range(8)
+            for w in range(7) for u in range(6) for v in range(1, 5)
+            if 7 * x + 11 * y + 13 * z + 17 * w + 19 * u + 23 * v == 223
+            and x + y <= 10 and z != w and (x + z + u + v) % 3 == 1 and w <= u + 2 and x >= v
         )
         prompt = (
-            "How many integer tuples `(x, y, z, w, u)` satisfy ALL of:\n"
-            "- `7x + 11y + 13z + 17w + 19u = 189`\n"
-            "- `0 <= x <= 10`, `0 <= y <= 8`, `0 <= z <= 7`, `0 <= w <= 6`, `0 <= u <= 5`\n"
-            "- `x + y <= 10`\n"
-            "- `z != w`\n"
-            "- `x + z + u` is odd\n"
-            "- `w <= u + 2`\n"
+            "How many integer tuples `(x, y, z, w, u, v)` satisfy ALL of:\n"
+            "- `7x + 11y + 13z + 17w + 19u + 23v = 223`\n"
+            "- `0 <= x <= 10`, `0 <= y <= 8`, `0 <= z <= 7`, `0 <= w <= 6`, `0 <= u <= 5`, `1 <= v <= 4`\n"
+            "- `x + y <= 10`, `z != w`, `x + z + u + v ≡ 1 (mod 3)`, `w <= u + 2`, `x >= v`\n"
             "Return ONLY the exact integer count."
         )
     return dict(prompt=prompt, kind="json", gold=ans, category="math_science")
@@ -1234,18 +1287,17 @@ def markov_cond_var(r, b, d):
 
 @_reg("tsptw_9", "discrete_math", "reasoning")
 def tsptw_9(r, b, d):
-    """Exact 14-node asymmetric TSPTW (Held-Karp DP verified, no triangle inequality!)."""
+    """Exact 16-node asymmetric TSPTW (Held-Karp DP verified, no triangle inequality!)."""
     rng = random.Random(501 + b * 131)
-    n = 14
+    n = 16
     dist = [[0 if i == j else rng.randint(2, 15) for j in range(n)] for i in range(n)]
-    # Plant a feasible base tour so windows are guaranteed tight and solvable
     tour = [0] + rng.sample(range(1, n), n - 1)
     t = 0
-    tw = [(0, 400)] * n
+    tw = [(0, 500)] * n
     for u, v in zip(tour, tour[1:]):
         t += dist[u][v]
         e = max(1, t - rng.randint(2, 6))
-        l = t + rng.randint(4, 9)
+        l = t + rng.randint(5, 11)
         tw[v] = (e, l)
         t = max(t, e)
     ans = _exact_tsptw_dp(dist, tw)
@@ -1579,11 +1631,15 @@ def de_en_thousands_subj(r, b, d):
 # 13. Burnside/Polya 4-Color Necklaces & Bracelets w/ Forbidden Pair (math)
 # =====================================================================
 
-def _count_necklaces_forb(n, k, forb=(), dihedral=False):
-    """Exact Burnside/Polya count via transfer matrix trace for forbidden adjacent color pairs."""
+def _count_necklaces_forb(n, k, forb=(), dihedral=False, directed=False, allow_self=()):
+    """Exact Burnside/Polya count via transfer matrix trace for forbidden adjacent color transitions."""
     import math
-    forb_set = set(forb) | {(b, a) for a, b in forb}
-    M = [[0 if (a == b or (a, b) in forb_set) else 1 for b in range(k)] for a in range(k)]
+    if directed:
+        forb_set = set(forb)
+    else:
+        forb_set = set(forb) | {(b, a) for a, b in forb}
+    allow_set = set(allow_self)
+    M = [[0 if ((a == b and a not in allow_set) or (a, b) in forb_set) else 1 for b in range(k)] for a in range(k)]
 
     def matmul(A, B):
         return [[sum(A[i][m] * B[m][j] for m in range(k)) for j in range(k)] for i in range(k)]
@@ -1604,37 +1660,52 @@ def _count_necklaces_forb(n, k, forb=(), dihedral=False):
     tot = sum(fix_rot(math.gcd(n, rot)) for rot in range(n))
     if not dihedral:
         return tot // n
-    # Reflections: because equal adjacent colors are forbidden, edge-crossing axes fix 0 colorings.
-    # Only even n has vertex-to-vertex axes (n//2 axes, each fixing a valid walk of length n//2).
+    assert not directed, "dihedral requires symmetric adjacency"
     refl = 0
     if n % 2 == 0:
-        P = matpow(M, n // 2)
-        refl = (n // 2) * sum(P[i][j] for i in range(k) for j in range(k))
+        m = n // 2
+        Pv = matpow(M, m)
+        v_axes = m * sum(Pv[i][j] for i in range(k) for j in range(k))
+        e_axes = 0
+        if allow_set:
+            Pe = matpow(M, m - 1)
+            e_axes = m * sum(Pe[i][j] for i in allow_set for j in allow_set)
+        refl = v_axes + e_axes
+    else:
+        m = n // 2
+        P = matpow(M, m)
+        refl = n * sum(P[i][j] for i in range(k) for j in allow_set)
     return (tot + refl) // (2 * n)
 
 
 @_reg("burnside_necklace", "math_science", "math_science")
 def burnside_necklace(r, b, d):
     if b == 0:
-        ans = _count_necklaces_forb(13, 5, forb=((0, 1), (2, 3)), dihedral=False)
+        # 6 colors: R=0, G=1, B=2, Y=3, P=4, O=5; directed cycle forbidden R->G->B->Y->P->O->R
+        ans = _count_necklaces_forb(
+            16, 6, forb=((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)),
+            dihedral=False, directed=True, allow_self=(),
+        )
         prompt = (
-            "How many **distinct circular necklaces** of length `13` can be made with `5` colors `{R, G, B, Y, P}` "
-            "such that:\n"
+            "How many **distinct circular necklaces** of length `16` can be made with `6` colors `{R, G, B, Y, P, O}` "
+            "oriented clockwise such that:\n"
             "- **NO two adjacent beads share the same color**, AND\n"
-            "- **`R` and `G` are NEVER adjacent**, AND\n"
-            "- **`B` and `Y` are NEVER adjacent**?\n"
+            "- The **directed clockwise transitions** `R->G`, `G->B`, `B->Y`, `Y->P`, `P->O`, `O->R` are ALL forbidden "
+            "(reverse transitions like `G->R` ARE allowed!)?\n"
             "(Count up to **rotations only** — reflections are distinct!)\n"
             "Return ONLY the exact integer count."
         )
     else:
-        ans = _count_necklaces_forb(12, 5, forb=((0, 1), (2, 3)), dihedral=True)
+        ans = _count_necklaces_forb(
+            14, 6, forb=((0, 1), (2, 3), (4, 5)),
+            dihedral=True, directed=False, allow_self=(5,),
+        )
         prompt = (
-            "How many **distinct bracelets** of length `12` can be made with `5` colors `{R, G, B, Y, P}` "
+            "How many **distinct bracelets** of length `14` can be made with `6` colors `{R, G, B, Y, P, O}` "
             "such that:\n"
-            "- **NO two adjacent beads share the same color**, AND\n"
-            "- **`R` and `G` are NEVER adjacent**, AND\n"
-            "- **`B` and `Y` are NEVER adjacent**?\n"
-            "(Count up to **rotations AND reflections** / dihedral group `D_12`!)\n"
+            "- Adjacent identical colors are forbidden **EXCEPT `O-O` IS allowed**,\n"
+            "- **`R` and `G` are NEVER adjacent**, **`B` and `Y` are NEVER adjacent**, and **`P` and `O` are NEVER adjacent**?\n"
+            "(Count up to **rotations AND reflections** / dihedral group `D_14`!)\n"
             "Return ONLY the exact integer count."
         )
     return dict(prompt=prompt, kind="json", gold=ans, category="math_science")
@@ -1648,54 +1719,57 @@ def burnside_necklace(r, b, d):
 def simpsons_paradox_exact(r, b, d):
     if b == 0:
         strata = [
-            (7, 4, 6, 6),    # n=23
-            (11, 5, 7, 6),   # n=29
-            (9, 8, 6, 8),    # n=31
-            (14, 7, 8, 8),   # n=37
-            (12, 9, 10, 10), # n=41
-            (13, 8, 11, 11), # n=43
-            (15, 9, 12, 11), # n=47
+            (7, 4, 6, 6),     # n=23
+            (11, 5, 7, 6),    # n=29
+            (9, 8, 6, 8),     # n=31
+            (14, 7, 8, 8),    # n=37
+            (12, 9, 10, 10),  # n=41
+            (13, 8, 11, 11),  # n=43
+            (15, 9, 12, 11),  # n=47
+            (17, 11, 13, 12), # n=53
+            (19, 10, 16, 14), # n=59
         ]
-        num = sum((Fraction(a * d_, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
-        den = sum((Fraction(b_ * c, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
-        mh_or = num / den
-        A = sum(x[0] for x in strata); B = sum(x[1] for x in strata)
-        C = sum(x[2] for x in strata); D = sum(x[3] for x in strata)
-        pooled_or = Fraction(A * D, B * C)
-        prompt = (
-            "Compute the **exact reduced Mantel-Haenszel pooled odds ratio** `OR_MH = sum(a_i * d_i / n_i) / sum(b_i * c_i / n_i)` "
-            "and the **crude pooled odds ratio** `OR_crude = (sum a_i * sum d_i) / (sum b_i * sum c_i)` across these 7 clinical strata "
-            "`(treat_ok=a, treat_fail=b, ctrl_ok=c, ctrl_fail=d)`:\n"
-            + "\n".join(f"- S{i+1}: `a={a}, b={b_}, c={c}, d={d_}` (n={a+b_+c+d_})" for i, (a, b_, c, d_) in enumerate(strata))
-            + "\nAn executive claims `OR_MH < 1`. Verify EXACTLY (NO rounding!).\n"
-            "Return ONLY JSON `{\"mh_or_frac\": [num, den], \"crude_or_frac\": [num, den], \"mh_gt_1\": true|false}`."
-        )
-        ans = {"mh_or_frac": [mh_or.numerator, mh_or.denominator], "crude_or_frac": [pooled_or.numerator, pooled_or.denominator], "mh_gt_1": mh_or > 1}
+        label = "clinical"
+        claim = "An executive claims `OR_MH < 1`. Verify EXACTLY (NO rounding!)."
     else:
         strata = [
-            (4, 8, 2, 9),    # n=23
-            (6, 9, 4, 10),   # n=29
-            (8, 7, 5, 11),   # n=31
-            (10, 12, 8, 11), # n=41
-            (12, 10, 9, 12), # n=43
-            (11, 13, 10, 13),# n=47
-            (14, 12, 11, 16),# n=53
+            (4, 8, 2, 9),     # n=23
+            (6, 9, 4, 10),    # n=29
+            (8, 7, 5, 11),    # n=31
+            (10, 12, 8, 11),  # n=41
+            (12, 10, 9, 12),  # n=43
+            (11, 13, 10, 13), # n=47
+            (14, 12, 11, 16), # n=53
+            (16, 14, 13, 16), # n=59
+            (15, 16, 12, 18), # n=61
         ]
-        num = sum((Fraction(a * d_, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
-        den = sum((Fraction(b_ * c, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
-        mh_or = num / den
-        A = sum(x[0] for x in strata); B = sum(x[1] for x in strata)
-        C = sum(x[2] for x in strata); D = sum(x[3] for x in strata)
-        pooled_or = Fraction(A * D, B * C)
-        prompt = (
-            "Compute the **exact reduced Mantel-Haenszel pooled odds ratio** `OR_MH = sum(a_i * d_i / n_i) / sum(b_i * c_i / n_i)` "
-            "and the **crude pooled odds ratio** `OR_crude = (sum a_i * sum d_i) / (sum b_i * sum c_i)` across these 7 A/B-test strata "
-            "`(treat_ok=a, treat_fail=b, ctrl_ok=c, ctrl_fail=d)`:\n"
-            + "\n".join(f"- S{i+1}: `a={a}, b={b_}, c={c}, d={d_}` (n={a+b_+c+d_})" for i, (a, b_, c, d_) in enumerate(strata))
-            + "\nA PM insists `OR_MH = 1.00`. Do NOT round — compute the exact reduced fractions!\n"
-            "Return ONLY JSON `{\"mh_or_frac\": [num, den], \"crude_or_frac\": [num, den], \"mh_gt_1\": true|false}`."
-        )
-        ans = {"mh_or_frac": [mh_or.numerator, mh_or.denominator], "crude_or_frac": [pooled_or.numerator, pooled_or.denominator], "mh_gt_1": mh_or > 1}
+        label = "A/B-test"
+        claim = "A PM insists `OR_MH = 1.00`. Do NOT round — compute the exact reduced fractions!"
+    num = sum((Fraction(a * d_, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
+    den = sum((Fraction(b_ * c, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
+    mh_or = num / den
+    rd_num = sum((Fraction(a * d_ - b_ * c, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
+    rd_den = sum((Fraction((a + b_) * (c + d_), a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
+    mh_rd = rd_num / rd_den
+    A = sum(x[0] for x in strata); B = sum(x[1] for x in strata)
+    C = sum(x[2] for x in strata); D = sum(x[3] for x in strata)
+    pooled_or = Fraction(A * D, B * C)
+    prompt = (
+        "Compute ALL THREE exact reduced fractions across these 9 "
+        f"{label} strata `(treat_ok=a, treat_fail=b, ctrl_ok=c, ctrl_fail=d)`:\n"
+        "- `OR_MH = sum(a_i * d_i / n_i) / sum(b_i * c_i / n_i)`\n"
+        "- `RD_MH = sum((a_i * d_i - b_i * c_i) / n_i) / sum((a_i + b_i) * (c_i + d_i) / n_i)` (Mantel-Haenszel risk difference)\n"
+        "- `OR_crude = (sum a_i * sum d_i) / (sum b_i * sum c_i)`\n"
+        + "\n".join(f"- S{i+1}: `a={a}, b={b_}, c={c}, d={d_}` (n={a+b_+c+d_})" for i, (a, b_, c, d_) in enumerate(strata))
+        + f"\n{claim}\n"
+        'Return ONLY JSON `{"mh_or_frac": [num, den], "mh_rd_frac": [num, den], "crude_or_frac": [num, den], "mh_gt_1": true|false}`.'
+    )
+    ans = {
+        "mh_or_frac": [mh_or.numerator, mh_or.denominator],
+        "mh_rd_frac": [mh_rd.numerator, mh_rd.denominator],
+        "crude_or_frac": [pooled_or.numerator, pooled_or.denominator],
+        "mh_gt_1": mh_or > 1,
+    }
     return dict(prompt=prompt, kind="json", gold=ans, category="safety")
 
 

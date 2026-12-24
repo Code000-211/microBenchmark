@@ -93,22 +93,32 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        self.assertEqual(by_fam["frob_5coin_dio"][0]["gold"], [75, 50, 15])
-        self.assertEqual(by_fam["frob_5coin_dio"][1]["gold"], 40)
+        self.assertEqual(by_fam["frob_5coin_dio"][0]["gold"], [73, 46, 15])
+        self.assertEqual(by_fam["frob_5coin_dio"][1]["gold"], 68)
         self.assertEqual(by_fam["markov_cond_var"][0]["gold"], [369616774367, 10715433300])
         self.assertEqual(by_fam["markov_cond_var"][1]["gold"], [287757479, 13119600])
-        self.assertEqual(by_fam["tsptw_9"][0]["gold"], 119)
-        self.assertEqual(by_fam["tsptw_9"][1]["gold"], 126)
+        self.assertEqual(by_fam["tsptw_9"][0]["gold"], 153)
+        self.assertEqual(by_fam["tsptw_9"][1]["gold"], 136)
         self.assertEqual(by_fam["biased_3way_race"][0]["gold"], {"p_a_win": [106569, 240625], "expected_flips": [20233, 1386], "cond_expected_flips_a": [7412905, 497322]})
         self.assertEqual(by_fam["biased_3way_race"][1]["gold"], {"p_a_win": [260079, 1633750], "expected_flips": [328262479, 23526000], "cond_expected_flips_a": [220994092111, 16316316144]})
         self.assertEqual(by_fam["poset_count_8"][0]["gold"], 87)
         self.assertEqual(by_fam["poset_count_8"][1]["gold"], 37)
         self.assertEqual(by_fam["rcpsp_optimal"][0]["gold"], 20)
         self.assertEqual(by_fam["rcpsp_optimal"][1]["gold"], 19)
-        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 327680)
-        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 56614)
-        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"], {"mh_or_frac": [1218066216168, 751316717641], "crude_or_frac": [81, 50], "mh_gt_1": True})
-        self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"], {"mh_or_frac": [1795559740715, 1158416244021], "crude_or_frac": [5330, 3479], "mh_gt_1": True})
+        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 268439172)
+        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 19111123)
+        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"], {
+            "mh_or_frac": [2732799269023331, 1710891054042860],
+            "mh_rd_frac": [1021908214980471, 8955604374680443],
+            "crude_or_frac": [10062, 6319],
+            "mh_gt_1": True,
+        })
+        self.assertEqual(by_fam["simpsons_paradox_exact"][1]["gold"], {
+            "mh_or_frac": [9326779132969671, 6205914056216209],
+            "mh_rd_frac": [1560432538376731, 15792014555495002],
+            "crude_or_frac": [5568, 3737],
+            "mh_gt_1": True,
+        })
         self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"], {"valid_orders": 351})
         self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"], {"valid_orders": 68})
         self.assertEqual(by_fam["policy_dag_split"][0]["gold"], {"max_coverage": 331, "selected": ["P03", "P06", "P10", "P11", "P16", "P19", "P20"]})
