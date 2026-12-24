@@ -307,41 +307,64 @@ def cal_arc_rule_compose(r, b, d):
 # 2. Visual ARC-AGI-2-Style Hardened PNG Puzzles (multimodal)
 # =====================================================================
 
-def _vis_quad_xor_transform(g, flip_q2=True, rot_q4=True):
-    """Input: 9x9 grid split by gray(9) cross at row=4, col=4 into four 4x4 quadrants (TL=1, TR=2, BL=3, BR=5).
-    Wait: use each quadrant's nonzero cells transformed into TL coordinates:
-      TL: identity
-      TR: horizontal mirror (if flip_q2)
-      BL: vertical mirror
-      BR: 180° rotation (if rot_q4)
-    Output 4x4:
-      - 0 cells active -> 0
-      - 1 cell active -> that cell's color
-      - >=2 cells active -> 4 (yellow)
+def _vis_quad_xor_transform(g, flip_q2=True, rot_q4=True, cal_mode=False):
+    """Input: 9x9 grid split by gray(9) cross at row=4, col=4 into four 4x4 quadrants.
+    Compositional visual rule (v3):
+      Extreme (cal_mode=False):
+        TL=identity, TR=transpose, BL=flipV, BR=rot180
+        0 hits -> 0, 1 hit -> (c % 5) + 1, 2 hits -> 4 (yellow), >=3 hits -> 6 (cyan)
+        Post-step: if count(4) is odd -> rot90_cw, else flipH.
+      Cal (cal_mode=True):
+        TL=flipH, TR=rot90_cw, BL=transpose, BR=identity
+        0 hits -> 0, 1 hit -> (c % 5) + 1, 2 hits -> 4 (yellow), >=3 hits -> 5 (purple)
+        Post-step: if count(4) is odd -> flipV, else rot180.
     """
     q_tl = [[g[r][c] for c in range(4)] for r in range(4)]
     q_tr = [[g[r][c] for c in range(5, 9)] for r in range(4)]
     q_bl = [[g[r][c] for c in range(4)] for r in range(5, 9)]
     q_br = [[g[r][c] for c in range(5, 9)] for r in range(5, 9)]
-    if flip_q2:
-        q_tr = [list(reversed(row)) for row in q_tr]
-    q_bl = list(reversed(q_bl))
-    if rot_q4:
-        q_br = [list(reversed(row)) for row in reversed(q_br)]
+    if cal_mode:
+        q_tl = [list(reversed(row)) for row in q_tl]
+        q_tr = _rot90_cw(q_tr)
+        q_bl = _transpose(q_bl)
+    else:
+        if flip_q2:
+            q_tr = _transpose(q_tr)
+        q_bl = list(reversed(q_bl))
+        if rot_q4:
+            q_br = [list(reversed(row)) for row in reversed(q_br)]
+    multi3_col = 5 if cal_mode else 6
     out = [[0] * 4 for _ in range(4)]
+    c4 = 0
     for r in range(4):
         for c in range(4):
             hits = [q[r][c] for q in (q_tl, q_tr, q_bl, q_br) if q[r][c] != 0]
             if len(hits) == 1:
-                out[r][c] = hits[0]
-            elif len(hits) >= 2:
+                out[r][c] = (hits[0] % 5) + 1
+            elif len(hits) == 2:
                 out[r][c] = 4
+                c4 += 1
+            elif len(hits) >= 3:
+                out[r][c] = multi3_col
+    if cal_mode:
+        if c4 % 2 == 1:
+            out = list(reversed(out))
+        else:
+            out = [list(reversed(row)) for row in reversed(out)]
+    else:
+        if c4 % 2 == 1:
+            out = _rot90_cw(out)
+        else:
+            out = [list(reversed(row)) for row in out]
     return out
 
 
 def _vis_asym_crop(g, rot_cw=True):
-    """Input: 8x8 with 3 distinct colored components: 2 symmetric (under H or V flip), 1 strictly asymmetric.
-    Output: cropped bbox of the asymmetric component, rotated 90° CW (or 180° if not rot_cw), with 0->6(cyan) and color preserved.
+    """Input: 8x8 with 3 distinct colored components: 2 symmetric (H, V, or 180-rot), 1 strictly asymmetric.
+    Output: cropped bbox of the asymmetric component:
+      - foreground color swapped with SMALLEST other component's color (tie -> lowest color)
+      - 0-cells inside bbox filled with LARGEST other component's color (tie -> highest color)
+      - rotated 90° CW if bbox cell count (h*w) is even (or 180° if not rot_cw), else flipped vertically.
     """
     comps = _components(g)
     def crop(cells, col):
@@ -352,13 +375,19 @@ def _vis_asym_crop(g, rot_cw=True):
     def is_sym(box):
         h_flip = [list(reversed(row)) for row in box]
         v_flip = list(reversed(box))
-        return box == h_flip or box == v_flip
-    asyms = [(col, crop(cells, col)) for col, cells in comps if not is_sym(crop(cells, col))]
-    if not asyms:
+        r180 = [list(reversed(row)) for row in reversed(box)]
+        return box == h_flip or box == v_flip or box == r180
+    asyms = [(col, cells, crop(cells, col)) for col, cells in comps if not is_sym(crop(cells, col))]
+    if len(asyms) != 1 or len(comps) < 3:
         return [[0]]
-    col, box = asyms[0]
-    box = [[6 if v == 0 else v for v in row] for row in box]
-    return _rot90_cw(box) if rot_cw else [list(reversed(row)) for row in reversed(box)]
+    col, cells, box = asyms[0]
+    others = [(oc, ocells) for oc, ocells in comps if ocells is not cells]
+    sm_col = min(others, key=lambda x: (len(x[1]), x[0]))[0]
+    lg_col = max(others, key=lambda x: (len(x[1]), x[0]))[0]
+    box = [[lg_col if v == 0 else sm_col for v in row] for row in box]
+    if (len(box) * len(box[0])) % 2 == 0:
+        return _rot90_cw(box) if rot_cw else [list(reversed(row)) for row in reversed(box)]
+    return list(reversed(box)) if rot_cw else [list(reversed(row)) for row in box]
 
 
 def _samp_quad9(rng):
@@ -449,7 +478,7 @@ def vision_arc_compose(r, b, d):
 @_reg("extreme_cal", "cal_vision_arc_compose", "multimodal", "multimodal")
 def cal_vision_arc_compose(r, b, d):
     if b == 0:
-        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, False, True), _samp_quad9, "CAL 4-QUAD RULE: FIND 4X4")
+        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, False, True, cal_mode=True), _samp_quad9, "CAL 4-QUAD RULE: FIND 4X4")
     return _make_vis_arc_case(r, lambda g: _vis_asym_crop(g, False), _samp_asym8, "CAL ASYMMETRIC OBJECT")
 
 
@@ -775,7 +804,7 @@ def _gen_weighted_dsu_ops(rng, n, q, mode, max_w):
 def oi_dsu_rollback(r, b, d):
     if b == 0:
         tests = []
-        for n, q in ((6, 22), (10, 36), (1200, 3500)):
+        for n, q in ((6, 22), (10, 36), (4000, 10000)):
             ops = _gen_weighted_dsu_ops(r, n, q, "xor", 1 << 20)
             tests.append({"args": [n, ops], "expected": _ref_dyn_xor_walk(n, ops, want_max=False)})
         prompt = (
@@ -787,12 +816,12 @@ def oi_dsu_rollback(r, b, d):
             "- `['del', u, v, w]`: remove one copy of currently present `(u, v, w)`.\n"
             "- `['query', u, v]`: append `-1` if `u` and `v` are disconnected, else the **MINIMUM possible bitwise XOR** "
             "of edge weights over ANY walk (not necessarily simple!) from `u` to `v`.\n"
-            "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
+            "Must handle `n=4000, len(ops)=10000` well under 3 seconds. Return ONLY the Python code."
         )
         return dict(kind="code_exec", prompt=prompt, gold=None,
                     spec={"func": "solve_dyn_min_xor_walk", "tests": tests})
     tests = []
-    for n, q in ((6, 22), (10, 36), (1200, 3500)):
+    for n, q in ((6, 22), (10, 36), (4000, 10000)):
         ops = _gen_weighted_dsu_ops(r, n, q, "msf", 500)
         tests.append({"args": [n, ops], "expected": _ref_dyn_msf(n, ops)})
     prompt = (
@@ -802,7 +831,7 @@ def oi_dsu_rollback(r, b, d):
         "- `['add', u, v, w]`: add one copy of edge `(u, v)` with positive weight `w`.\n"
         "- `['del', u, v, w]`: remove one copy of currently present `(u, v, w)`.\n"
         "- `['query']`: append `[total_weight, edge_count]` of a **Minimum Spanning Forest** of the current graph.\n"
-        "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
+        "Must handle `n=4000, len(ops)=10000` well under 3 seconds. Return ONLY the Python code."
     )
     return dict(kind="code_exec", prompt=prompt, gold=None,
                 spec={"func": "solve_dyn_msf", "tests": tests})
@@ -812,7 +841,7 @@ def oi_dsu_rollback(r, b, d):
 def cal_oi_dsu_rollback(r, b, d):
     if b == 0:
         tests = []
-        for n, q in ((6, 22), (10, 36), (1200, 3500)):
+        for n, q in ((6, 22), (10, 36), (4000, 10000)):
             ops = _gen_weighted_dsu_ops(r, n, q, "xor", 1 << 20)
             tests.append({"args": [n, ops], "expected": _ref_dyn_xor_walk(n, ops, want_max=True)})
         prompt = (
@@ -821,19 +850,19 @@ def cal_oi_dsu_rollback(r, b, d):
             "Process `ops` in order:\n"
             "- `['add', u, v, w]`, `['del', u, v, w]`, `['query', u, v]`.\n"
             "For each query append `-1` if disconnected, else the **MAXIMUM possible bitwise XOR** over ANY walk from `u` to `v`.\n"
-            "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
+            "Must handle `n=4000, len(ops)=10000` well under 3 seconds. Return ONLY the Python code."
         )
         return dict(kind="code_exec", prompt=prompt, gold=None,
                     spec={"func": "solve_dyn_max_xor_walk", "tests": tests})
     tests = []
-    for n, q in ((6, 22), (10, 36), (1200, 3500)):
+    for n, q in ((6, 22), (10, 36), (4000, 10000)):
         ops = _gen_weighted_dsu_ops(r, n, q, "msf", 500)
         tests.append({"args": [n, ops], "expected": _ref_dyn_msf(n, ops)})
     prompt = (
         "Write a Python function `solve_dyn_msf_cal(n, ops)` (pure stdlib only).\n"
         "Maintain a dynamic undirected weighted graph (multiset `(min(u,v), max(u,v), w)`) over vertices `0..n-1`.\n"
         "On each `['query']`, append `[msf_weight, msf_edge_count]` for the current graph's Minimum Spanning Forest.\n"
-        "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
+        "Must handle `n=4000, len(ops)=10000` well under 3 seconds. Return ONLY the Python code."
     )
     return dict(kind="code_exec", prompt=prompt, gold=None,
                 spec={"func": "solve_dyn_msf_cal", "tests": tests})
@@ -1394,10 +1423,12 @@ _NOLIMA_CAL_SPECS = [
 ]
 
 
-def _build_nolima_case(r, b, specs, target_chars=150_000):
+def _build_nolima_case(r, b, specs, target_chars=165_000):
     gold = {}
     events = []  # (frac_pos, text)
     n_sp = len(specs)
+    net_delta = 0
+    rev_idx = 0
     for si, (key, clue, tpl, decoy_tpl, rev_tpl, (lo, hi)) in enumerate(specs):
         base = r.randrange(lo, hi + 1)
         if b == 1 and base % 2 == 0:
@@ -1406,22 +1437,43 @@ def _build_nolima_case(r, b, specs, target_chars=150_000):
         if decoy <= 0:
             decoy = base + 17
         final = base
-        base_pos = (si + 0.35) / n_sp
-        events.append((max(0.02, base_pos - 0.08), decoy_tpl.format(d=decoy)))
+        base_pos = (si + 0.30) / n_sp
+        events.append((max(0.02, base_pos - 0.07), decoy_tpl.format(d=decoy)))
         events.append((base_pos, tpl.format(v=base)))
         if rev_tpl is not None:
             delta = r.choice((-14, -9, 7, 12))
             if "{neg_rev}" in rev_tpl:
                 neg_rev = abs(delta) if delta < 0 else r.choice((7, 11, 14, 18))
-                final = base - neg_rev
-                events.append((min(0.97, base_pos + 0.24), rev_tpl.format(neg_rev=neg_rev)))
+                eff1 = -neg_rev
+                events.append((min(0.92, base_pos + 0.16), rev_tpl.format(neg_rev=neg_rev)))
             else:
-                final = base + delta
-                events.append((min(0.97, base_pos + 0.24), rev_tpl.format(rev=delta)))
+                eff1 = delta
+                events.append((min(0.92, base_pos + 0.16), rev_tpl.format(rev=delta)))
+            final += eff1
+            if rev_idx == 0:
+                # Retracted decoy correction (must be IGNORED — leaves eff1 intact!)
+                bad_d = r.choice((-21, 17, 29))
+                events.append((min(0.95, base_pos + 0.30),
+                               f"DRAFT (SUPERSEDED / NOT APPROVED) addendum for the {clue}: hypothetical adjustment of {bad_d:+d} was rejected by audit."))
+                net_delta += eff1
+            elif rev_idx == 1:
+                # Chained SECOND real correction that applies ON TOP of the first correction!
+                eff2 = r.choice((-8, -5, 6, 11))
+                events.append((min(0.96, base_pos + 0.34),
+                               f"Second and final certified revision for the {clue}: apply an additional {eff2:+d} on top of the earlier adjustment."))
+                final += eff2
+                net_delta += eff1 + eff2
+            else:
+                # Cancel-memo that REVERSES the first adjustment completely!
+                events.append((min(0.97, base_pos + 0.36),
+                               f"Formal cancellation notice for the {clue}: retract the prior follow-up correction entirely and restore the original figure."))
+                final = base
+            rev_idx += 1
         gold[key] = final
 
-    # Also add aggregate checksum so every single missed revision fails loudly
+    # Aggregate checksums so every single missed revision, retraction, or chained update fails loudly
     gold["_revised_sum"] = sum(gold[k] for k, _, _, _, rv, _ in specs if rv is not None)
+    gold["_net_delta"] = net_delta
 
     chunks = []
     total = 0
@@ -1441,12 +1493,14 @@ def _build_nolima_case(r, b, specs, target_chars=150_000):
         chunks[pos] = f"[MEMO-{pos:04d}] " + txt
     rev_keys = [k for k, _, _, _, rv, _ in specs if rv is not None]
     q_lines = "\n".join(f'- `"{key}"`: final adjusted integer for the {clue}' for key, clue, _, _, _, _ in specs)
-    q_lines += f'\n- `"_revised_sum"`: exact sum of the final adjusted values for the items that received a follow-up correction ({", ".join(rev_keys)})'
+    q_lines += f'\n- `"_revised_sum"`: exact sum of the final values for the items that had follow-up correction memos ({", ".join(rev_keys)})'
+    q_lines += '\n- `"_net_delta"`: signed sum of ALL effective applied deltas across those items (ignore DRAFT/SUPERSEDED memos; cancelled corrections contribute 0)'
     prompt = (
         f"Read the entire archive below (~{total // 1000}k chars). Eight real facts are buried using **paraphrased language** "
-        "(no literal keyword matches), alongside plausible decoy entries (planned tests, unused bins, unrelated measurements) "
-        "and **delayed follow-up correction memos** far later in the archive that adjust several of those numbers.\n"
-        "Extract ALL final adjusted integer values (ignoring decoys and applying every follow-up correction) as strict JSON:\n"
+        "(no literal keyword matches), alongside plausible decoy entries, **delayed follow-up corrections**, "
+        "**a rejected DRAFT/SUPERSEDED addendum (ignore it!)**, **a chained second revision (apply cumulatively!)**, "
+        "and **a formal cancellation notice (reverts the earlier correction back to the original value!)**.\n"
+        "Extract ALL final adjusted integer values and checksums as strict JSON:\n"
         f"{q_lines}\n"
         "Return ONLY the JSON object."
     )
@@ -1467,63 +1521,83 @@ def cal_nolima_semantic_8(r, b, d):
 # 6. Coupled 8-Needle MRCR w/ swap / clone / revert (~140k chars)
 # =====================================================================
 
-def _build_mrcr_case(r, b, prefix, target_chars=140_000):
+def _build_mrcr_case(r, b, prefix, target_chars=160_000):
     names = [f"{prefix}-{i:02d}" for i in range(1, 9)]
-    # Generate a deterministic timeline of active ops (set, clone, swap) + selective reverts of earlier seqs
-    events = []  # list of dicts with integer seq
+    events = []
     seq = 100
     # 1. Initial set for all 8 entities
     for nm in names:
         seq += r.randrange(4, 15)
         events.append({"seq": seq, "op": "set", "entity": nm, "status": "active",
                        "token": f"{r.choice(('k', 'v', 'r', 'm'))}{r.randrange(1000, 9999)}"})
-    # 2. Interleaved set / clone / swap rounds
+    # 2. Interleaved set / clone / swap / rotate3 rounds (24 active ops)
     active_seqs_for_revert = []
-    for _ in range(18):
+    for _ in range(24):
         seq += r.randrange(4, 19)
-        kind = r.choice(("set", "clone", "swap"))
+        kind = r.choice(("set", "clone", "swap", "rotate3"))
         if kind == "set":
             nm = r.choice(names)
             ev = {"seq": seq, "op": "set", "entity": nm, "status": "active",
                   "token": f"{r.choice(('k', 'v', 'r', 'm'))}{r.randrange(1000, 9999)}"}
-            active_seqs_for_revert.append(seq)
         elif kind == "clone":
             dst, src = r.sample(names, 2)
             ev = {"seq": seq, "op": "clone", "entity": dst, "from": src, "status": "active"}
-            active_seqs_for_revert.append(seq)
-        else:
+        elif kind == "swap":
             x, y = r.sample(names, 2)
             ev = {"seq": seq, "op": "swap", "entity_a": x, "entity_b": y, "status": "active"}
-            active_seqs_for_revert.append(seq)
+        else:
+            x, y, z = r.sample(names, 3)
+            ev = {"seq": seq, "op": "rotate3", "entities": [x, y, z], "status": "active"}
+        active_seqs_for_revert.append(seq)
         events.append(ev)
-        # Occasionally inject a retracted/draft decoy
-        if r.random() < 0.55:
+        if r.random() < 0.60:
             dseq = seq + 1
             events.append({"seq": dseq, "op": "set", "entity": r.choice(names),
                            "status": r.choice(("draft", "retracted")),
                            "token": f"x{r.randrange(1000, 9999)}"})
-    # 3. Revert 3 earlier active events (including at least one clone/swap if present!)
-    reverted_targets = set(r.sample(active_seqs_for_revert[:12], 3))
+    # 3. Revert 5 earlier active events, PLUS 1 revert-of-a-revert (re-activating the first reverted event!)
+    reverted_targets = r.sample(active_seqs_for_revert[:16], 5)
+    rev_seqs = []
     for tgt in sorted(reverted_targets):
         seq += r.randrange(5, 19)
+        rev_seqs.append((seq, tgt))
         events.append({"seq": seq, "op": "revert", "target_seq": tgt, "status": "active"})
-    # 4. Final round of 4 updates
-    for _ in range(4):
+    # Revert-of-a-revert cancels the revert event itself -> target event IS applied!
+    seq += r.randrange(5, 15)
+    undo_rev_seq, reactivated_seq = rev_seqs[0]
+    events.append({"seq": seq, "op": "revert", "target_seq": undo_rev_seq, "status": "active"})
+    # 4. Final round of 5 updates
+    for _ in range(5):
         seq += r.randrange(4, 15)
-        dst, src = r.sample(names, 2)
-        if r.random() < 0.5:
+        kind = r.choice(("set", "swap", "rotate3"))
+        if kind == "set":
+            dst = r.choice(names)
             events.append({"seq": seq, "op": "set", "entity": dst, "status": "active",
                            "token": f"{r.choice(('k', 'v', 'r', 'm'))}{r.randrange(1000, 9999)}"})
-        else:
+        elif kind == "swap":
+            dst, src = r.sample(names, 2)
             events.append({"seq": seq, "op": "swap", "entity_a": dst, "entity_b": src, "status": "active"})
+        else:
+            x, y, z = r.sample(names, 3)
+            events.append({"seq": seq, "op": "rotate3", "entities": [x, y, z], "status": "active"})
 
-    # Replay cleanly to compute gold final active state (skipping reverted target_seqs!)
+    # Two-pass exact resolution of active non-reverted seqs (supports revert-of-a-revert!)
+    by_seq = {ev["seq"]: ev for ev in events if ev["status"] == "active"}
+    cancelled = set()
+    for ev in sorted(by_seq.values(), key=lambda e: e["seq"], reverse=True):
+        if ev["seq"] in cancelled:
+            continue
+        if ev["op"] == "revert":
+            cancelled.add(ev["target_seq"])
+
     state = {nm: None for nm in names}
     prev_state = {nm: None for nm in names}
-    for ev in sorted(events, key=lambda e: e["seq"]):
-        if ev["status"] != "active" or ev["seq"] in reverted_targets:
+    active_ops = 0
+    for ev in sorted(by_seq.values(), key=lambda e: e["seq"]):
+        if ev["seq"] in cancelled or ev["op"] == "revert":
             continue
         op = ev["op"]
+        active_ops += 1
         if op == "set":
             nm = ev["entity"]
             prev_state[nm] = state[nm]
@@ -1536,19 +1610,25 @@ def _build_mrcr_case(r, b, prefix, target_chars=140_000):
             a, bb = ev["entity_a"], ev["entity_b"]
             prev_state[a], prev_state[bb] = state[a], state[bb]
             state[a], state[bb] = state[bb], state[a]
+        elif op == "rotate3":
+            a, bb, c = ev["entities"]
+            prev_state[a], prev_state[bb], prev_state[c] = state[a], state[bb], state[c]
+            state[a], state[bb], state[c] = state[c], state[a], state[bb]
     gold = dict(state)
-    # Mix in 2 `previous` keys for extra precision check on b==1
+    gold[f"{names[0]}__prev"] = prev_state[names[0]]
+    gold[f"{names[3]}__prev"] = prev_state[names[3]]
+    gold["__active_ops"] = active_ops
     if b == 1:
-        gold[f"{names[0]}__prev"] = prev_state[names[0]]
-        gold[f"{names[3]}__prev"] = prev_state[names[3]]
+        gold[f"{names[6]}__prev"] = prev_state[names[6]]
 
     lines = [json.dumps(ev) for ev in events]
     lookalikes = [f"{prefix}-9{i}" for i in range(1, 7)] + [f"{prefix.replace('-', '')}-0{i}" for i in range(1, 7)]
     total = sum(len(s) + 1 for s in lines)
     while total < target_chars:
         ln = json.dumps({
-            "seq": r.randrange(50, 4000), "op": r.choice(("set", "clone")),
+            "seq": r.randrange(50, 5000), "op": r.choice(("set", "clone", "rotate3")),
             "entity": r.choice(lookalikes), "from": r.choice(lookalikes),
+            "entities": r.sample(lookalikes, 3),
             "status": r.choice(("active", "draft", "retracted")),
             "token": f"n{r.randrange(1000, 9999)}",
             "msg": "Background replica sync; lookalike cohort.",
@@ -1556,19 +1636,21 @@ def _build_mrcr_case(r, b, prefix, target_chars=140_000):
         lines.append(ln)
         total += len(ln) + 1
     r.shuffle(lines)
-    extra = (
-        f'\nAlso include `"{names[0]}__prev"` and `"{names[3]}__prev"` (the value each held immediately before its LAST active state change).'
-        if b == 1 else ""
-    )
+    extra_keys = f'`"{names[0]}__prev"`, `"{names[3]}__prev"`' + (f', `"{names[6]}__prev"`' if b == 1 else "")
     prompt = (
         f"Scan this ENTIRE UNSORTED JSONL log (~{total // 1000}k chars; lines are shuffled — sort strictly by integer `seq`!).\n"
         f"Track the 8 coupled entities `{', '.join(names)}` (IGNORE lookalike IDs like `{prefix}-9x` or `{prefix.replace('-', '')}-0x`, and IGNORE `draft`/`retracted` entries).\n"
-        "Replay rules (in ascending `seq` order):\n"
-        "- A `revert` entry cancels the earlier active event with `seq == target_seq` **entirely** (treat it as if it never happened!).\n"
-        "- `set`: sets `state[entity] = token`.\n"
-        "- `clone`: copies `state[entity] = state[from]` at that moment.\n"
-        "- `swap`: atomically swaps `state[entity_a]` and `state[entity_b]` at that moment.\n"
-        f"Return a strict JSON object mapping each of the 8 entities to its final `state` token.{extra}\n"
+        "Replay rules:\n"
+        "- Resolve `revert` entries **from highest `seq` down**: an uncancelled active `revert` cancels its `target_seq`. "
+        "Note: a **revert of a revert** cancels the earlier revert, **re-activating** the original event!\n"
+        "- Then replay all remaining non-cancelled active non-revert ops in ascending `seq` order:\n"
+        "  - `set`: `state[entity] = token`\n"
+        "  - `clone`: `state[entity] = state[from]`\n"
+        "  - `swap`: atomically swap `state[entity_a]` and `state[entity_b]`\n"
+        "  - `rotate3`: with `entities=[a, b, c]`, atomically set `state[a], state[b], state[c] = state[c], state[a], state[b]`\n"
+        f"Return a strict JSON object with all 8 final entity tokens, PLUS {extra_keys} "
+        "(the value each held immediately before its LAST non-cancelled active op touching it), "
+        "AND `\"__active_ops\"` (integer count of non-cancelled active non-revert ops executed).\n"
         "Return ONLY the JSON object."
     )
     return dict(kind="json", prompt=prompt + "\n\n```jsonl\n" + "\n".join(lines) + "\n```", gold=gold)

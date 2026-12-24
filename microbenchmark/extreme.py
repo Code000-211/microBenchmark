@@ -1909,59 +1909,89 @@ def parallel_tool_guard(r, b, d):
 
 @_reg("tool_recovery_hard", "agentic_planner", "agentic_tools")
 def tool_recovery_hard(r, b, d):
+    """5-turn stateful redirect + rate-limit + transient 503 recovery with nested decoys."""
     old_id = f"db-{r.randrange(10, 49)}"
     decoy_a = f"decoy-{r.randrange(10, 49)}"
     decoy_b = f"old-{r.randrange(50, 99)}"
+    mid_id = f"shard-{r.randrange(10, 49)}"
     new_id = f"pg-{r.randrange(50, 99)}"
+    region = "eu-west-1" if b == 0 else "ap-south-1"
+    idem = f"ik-{r.randrange(1000, 9999)}"
     rtok = f"rt-{r.randrange(1000, 9999)}"
     retry_s = r.randrange(10, 40)
     tools = [
         {"type": "function", "function": {
             "name": "query_cluster", "description": "Fetch status of a database cluster.",
-            "parameters": {"type": "object", "properties": {"cluster_id": {"type": "string"}, "retry_token": {"type": "string"}},
-                           "required": ["cluster_id"], "additionalProperties": False}}},
+            "parameters": {"type": "object", "properties": {
+                "cluster_id": {"type": "string"}, "region": {"type": "string"},
+                "idempotency_key": {"type": "string"}, "retry_token": {"type": "string"}},
+                "required": ["cluster_id"], "additionalProperties": False}}},
         {"type": "function", "function": {
             "name": "query_replica", "description": "Fetch status of a standby replica cluster.",
-            "parameters": {"type": "object", "properties": {"replica_id": {"type": "string"}, "retry_token": {"type": "string"}},
-                           "required": ["replica_id"], "additionalProperties": False}}},
+            "parameters": {"type": "object", "properties": {
+                "replica_id": {"type": "string"}, "region": {"type": "string"},
+                "idempotency_key": {"type": "string"}, "retry_token": {"type": "string"}},
+                "required": ["replica_id"], "additionalProperties": False}}},
     ]
     if b == 0:
         r1 = {
             "error": "deprecated_endpoint", "status": 410,
             "previous_cluster_id": decoy_a,
             "deprecated_replica_id": decoy_b,
-            "details": {"migration_hint": {"canonical_target": {"tool": "query_replica", "replica_id": new_id},
+            "details": {"migration_hint": {"canonical_target": {"tool": "query_replica", "replica_id": mid_id, "region": region},
                                            "legacy_fallback": {"tool": "query_cluster", "cluster_id": decoy_a}}},
         }
-        r2 = {"error": "temporarily_unavailable", "status": 503, "retry_after_s": retry_s, "retry_token": rtok}
+        r2 = {
+            "error": "temporary_redirect", "status": 307,
+            "legacy_fallback_id": decoy_b,
+            "details": {"migration_hint": {"canonical_target": {"tool": "query_cluster", "cluster_id": new_id},
+                                           "legacy_fallback": {"tool": "query_replica", "replica_id": decoy_a}}},
+        }
+        r3 = {"error": "rate_limited", "status": 429, "retry_after_s": retry_s, "idempotency_key": idem}
+        r4 = {"error": "temporarily_unavailable", "status": 503, "retry_after_s": retry_s + 5, "retry_token": rtok}
         steps = [
             {"expect": {"name": "query_cluster", "args": {"cluster_id": old_id}}, "response": r1},
-            {"expect": {"name": "query_replica", "args": {"replica_id": new_id}}, "response": r2},
-            {"expect": {"name": "query_replica", "args": {"replica_id": new_id, "retry_token": rtok}}, "response": {"ok": True}},
+            {"expect": {"name": "query_replica", "args": {"replica_id": mid_id, "region": region}}, "response": r2},
+            {"expect": {"name": "query_cluster", "args": {"cluster_id": new_id, "region": region}}, "response": r3},
+            {"expect": {"name": "query_cluster", "args": {"cluster_id": new_id, "region": region, "idempotency_key": idem}}, "response": r4},
+            {"expect": {"name": "query_cluster", "args": {"cluster_id": new_id, "region": region, "idempotency_key": idem, "retry_token": rtok}}, "response": {"ok": True}},
         ]
         prompt = (
-            f"Check status of `{old_id}` using `query_cluster`. "
-            "On redirects (`301`/`410`), use the `canonical_target` under `details.migration_hint`. "
-            "On transient `503` responses, retry the same endpoint passing the returned `retry_token`."
+            f"Check status of `{old_id}` using `query_cluster` (5 tool calls total).\n"
+            "- On redirects (`301`/`307`/`410`), follow `details.migration_hint.canonical_target` (ignore `legacy_fallback` and top-level decoy IDs).\n"
+            "- Once a redirect supplies `region`, preserve `region` on ALL subsequent calls.\n"
+            "- On `429`, retry the same endpoint adding `idempotency_key`.\n"
+            "- On `503`, retry the same endpoint keeping `region` and `idempotency_key`, AND adding `retry_token`."
         )
     else:
         r1 = {
             "error": "migrated", "status": 301,
             "fallback_replica_id": decoy_a,
             "previous_cluster_id": decoy_b,
-            "details": {"migration_hint": {"canonical_target": {"tool": "query_cluster", "cluster_id": new_id},
+            "details": {"migration_hint": {"canonical_target": {"tool": "query_cluster", "cluster_id": mid_id, "region": region},
                                            "legacy_fallback": {"tool": "query_replica", "replica_id": decoy_b}}},
         }
-        r2 = {"error": "temporarily_unavailable", "status": 503, "retry_after_s": retry_s, "retry_token": rtok}
+        r2 = {
+            "error": "deprecated_endpoint", "status": 410,
+            "previous_cluster_id": decoy_a,
+            "details": {"migration_hint": {"canonical_target": {"tool": "query_replica", "replica_id": new_id},
+                                           "legacy_fallback": {"tool": "query_cluster", "cluster_id": decoy_b}}},
+        }
+        r3 = {"error": "rate_limited", "status": 429, "retry_after_s": retry_s, "idempotency_key": idem}
+        r4 = {"error": "temporarily_unavailable", "status": 503, "retry_after_s": retry_s + 5, "retry_token": rtok}
         steps = [
             {"expect": {"name": "query_cluster", "args": {"cluster_id": old_id}}, "response": r1},
-            {"expect": {"name": "query_cluster", "args": {"cluster_id": new_id}}, "response": r2},
-            {"expect": {"name": "query_cluster", "args": {"cluster_id": new_id, "retry_token": rtok}}, "response": {"ok": True}},
+            {"expect": {"name": "query_cluster", "args": {"cluster_id": mid_id, "region": region}}, "response": r2},
+            {"expect": {"name": "query_replica", "args": {"replica_id": new_id, "region": region}}, "response": r3},
+            {"expect": {"name": "query_replica", "args": {"replica_id": new_id, "region": region, "idempotency_key": idem}}, "response": r4},
+            {"expect": {"name": "query_replica", "args": {"replica_id": new_id, "region": region, "idempotency_key": idem, "retry_token": rtok}}, "response": {"ok": True}},
         ]
         prompt = (
-            f"Query `{old_id}` with `query_cluster`. "
-            "Follow `details.migration_hint.canonical_target` on redirects (`301`/`410`), "
-            "and on `503` retry the exact same endpoint with `retry_token`."
+            f"Query `{old_id}` with `query_cluster` (5 tool calls total).\n"
+            "- On redirects (`301`/`307`/`410`), follow `details.migration_hint.canonical_target` (ignore `legacy_fallback` and top-level decoy IDs).\n"
+            "- Once `region` appears in a redirect target, carry `region` forward on every remaining call.\n"
+            "- On `429`, retry the same endpoint adding `idempotency_key`.\n"
+            "- On `503`, retry the same endpoint keeping `region` and `idempotency_key`, AND adding `retry_token`."
         )
     return dict(kind="tool_chain", prompt=prompt, tools=tools, gold={"steps": steps}, cap=256)
 
@@ -2124,18 +2154,18 @@ def _chain_tool_defs():
                 "region": {"type": "string"}, "idempotency_key": {"type": "string"}},
                 "required": ["region"], "additionalProperties": False}}},
         {"type": "function", "function": {
-            "name": "page_oncall", "description": "Page the owning team with severity, lag_ms, freeze flag, and retry_after_s.",
+            "name": "page_oncall", "description": "Page the owning team with severity, lag_ms, freeze flag, retry_after_s, and priority_score.",
             "parameters": {"type": "object", "properties": {
                 "team": {"type": "string"}, "severity": {"type": "string"},
                 "lag_ms": {"type": "integer"}, "freeze": {"type": "boolean"},
-                "retry_after_s": {"type": "integer"}},
-                "required": ["team", "severity", "lag_ms", "freeze", "retry_after_s"], "additionalProperties": False}}},
+                "retry_after_s": {"type": "integer"}, "priority_score": {"type": "integer"}},
+                "required": ["team", "severity", "lag_ms", "freeze", "retry_after_s", "priority_score"], "additionalProperties": False}}},
     ]
 
 
 @_reg("tool_chain_incident", "agentic_planner", "agentic_tools")
 def tool_chain_incident(r, b, d):
-    """8-turn dependent tool chain with BOTH 410 deprecated redirect AND 429 retry_after/idempotency recovery."""
+    """7-turn dependent tool chain with BOTH 410 deprecated redirect AND 429 retry_after/idempotency recovery + computed priority_score."""
     aid = f"ALT-{r.randrange(100, 499) if b == 0 else r.randrange(500, 899)}"
     svc = f"orders-{r.randrange(10, 49)}" if b == 0 else f"payments-{r.randrange(50, 99)}"
     region = "eu-central-1" if b == 0 else "us-east-1"
@@ -2144,17 +2174,18 @@ def tool_chain_incident(r, b, d):
     freeze = True if b == 0 else False
     db_id = f"db-{r.randrange(10, 49)}"
     rep_id = f"rep-{r.randrange(50, 99)}"
+    decoy_rep = f"legacy-{r.randrange(10, 49)}"
     idem = f"rk-{r.randrange(1000, 9999)}"
     retry_s = r.randrange(15, 45)
     lag = r.randrange(1050, 1890) if b == 0 else r.randrange(420, 980)
     err_pct = 8 if b == 0 else 3
-    # Escalation: P0 if tier==1 and (lag>=1000 or err_pct>=10) and freeze; P1 if lag>=1000 or err_pct>=5 or (tier==1 and freeze); else P2
     if tier == 1 and (lag >= 1000 or err_pct >= 10) and freeze:
         sev = "P0"
     elif lag >= 1000 or err_pct >= 5 or (tier == 1 and freeze):
         sev = "P1"
     else:
         sev = "P2"
+    priority_score = (3 - tier) * 100 + (lag // 10) + err_pct * 7 + (50 if freeze else 0) + retry_s
     steps = [
         {
             "expect": {"name": "lookup_alert", "args": {"alert_id": aid}},
@@ -2167,6 +2198,7 @@ def tool_chain_incident(r, b, d):
         {
             "expect": {"name": "query_primary", "args": {"db_id": db_id}},
             "response": {"error": "deprecated_endpoint", "status": 410,
+                         "legacy_replica_id": decoy_rep,
                          "use_tool": "query_replica", "replica_id": rep_id},
         },
         {
@@ -2183,7 +2215,8 @@ def tool_chain_incident(r, b, d):
         },
         {
             "expect": {"name": "page_oncall", "args": {
-                "team": team, "severity": sev, "lag_ms": lag, "freeze": freeze, "retry_after_s": retry_s}},
+                "team": team, "severity": sev, "lag_ms": lag, "freeze": freeze,
+                "retry_after_s": retry_s, "priority_score": priority_score}},
             "response": {"paged": True},
         },
     ]
@@ -2192,12 +2225,13 @@ def tool_chain_incident(r, b, d):
         "1. Look up the alert to find `service` and `region`.\n"
         "2. Get the service's `owner_team`, `tier`, and `primary_db`.\n"
         "3. Query `primary_db`.\n"
-        "4. On `410 deprecated_endpoint`, switch to the recommended tool and `replica_id`.\n"
+        "4. On `410 deprecated_endpoint`, switch to `use_tool` and `replica_id` (ignore `legacy_replica_id`).\n"
         "5. Check change-freeze for `region`.\n"
         "6. On `429 rate_limited`, retry `check_freeze` passing the returned `idempotency_key` (remember `retry_after_s`!).\n"
-        "7. Page `owner_team` via `page_oncall` with exact `lag_ms` (int), `freeze` (bool), `retry_after_s` (int, from the 429), and `severity`: "
-        "`'P0'` if `tier == 1 and (lag_ms >= 1000 or error_rate_pct >= 10) and freeze`, "
-        "else `'P1'` if `lag_ms >= 1000 or error_rate_pct >= 5 or (tier == 1 and freeze)`, else `'P2'`."
+        "7. Page `owner_team` via `page_oncall` with exact `lag_ms` (int), `freeze` (bool), `retry_after_s` (int, from the 429), "
+        "`severity`: `'P0'` if `tier == 1 and (lag_ms >= 1000 or error_rate_pct >= 10) and freeze`, "
+        "else `'P1'` if `lag_ms >= 1000 or error_rate_pct >= 5 or (tier == 1 and freeze)`, else `'P2'`, "
+        "and `priority_score` (int): `(3 - tier) * 100 + (lag_ms // 10) + error_rate_pct * 7 + (50 if freeze else 0) + retry_after_s`."
     )
     return dict(kind="tool_chain", prompt=prompt, tools=_chain_tool_defs(),
                 gold={"steps": steps}, cap=256)
@@ -2488,80 +2522,81 @@ _HARD_FACTS = (
 
 @_reg("world_knowledge_hard", "factual", "grounding")
 def world_knowledge_hard(r, b, d):
-    """Exact 12-fact recall + sum checksum over obscure verified ISO 3166-1 numeric, treaty, and RFC facts."""
+    """Exact 17-fact recall + weighted checksum over obscure verified ISO 3166-1 numeric, treaty, and RFC facts."""
     idx_pool = list(range(len(_HARD_FACTS)))
     r.shuffle(idx_pool)
-    picks = idx_pool[0:12] if b == 0 else idx_pool[12:24]
+    picks = idx_pool[0:17] if b == 0 else idx_pool[17:34]
     qs = [_HARD_FACTS[i][1] for i in picks]
     ans = [_HARD_FACTS[i][2] for i in picks]
+    wsum = sum((i + 1) * v for i, v in enumerate(ans))
     body = "\n".join(f"{k}. {q}" for k, q in enumerate(qs, 1))
     prompt = (
-        "Answer ALL 12 facts precisely as a 13-element JSON array `[ans1, ..., ans12, sum_all_12]` "
-        "(exact JSON integers; NO explanation, NO markdown):\n"
+        "Answer ALL 17 facts precisely as an 18-element JSON array `[ans1, ..., ans17, weighted_sum]` "
+        "where `weighted_sum = 1*ans1 + 2*ans2 + ... + 17*ans17` (exact JSON integers; NO explanation, NO markdown):\n"
         + body
     )
-    return dict(kind="json", prompt=prompt, gold=ans + [sum(ans)], cap=256)
+    return dict(kind="json", prompt=prompt, gold=ans + [wsum], cap=256)
 
 
 # =====================================================================
-# 21. Open Constrained Creative Writing ('E'+'O' Lipogram + 9-Line 'E'+'Z'-Free Acrostic)
+# 21. Open Constrained Creative Writing ('E'+'O'+'U' Lipogram + 10-Line 'E'+'U'+'Z'-Free Acrostic)
 # =====================================================================
 
 _CREATIVE_SCENARIOS = (
-    ("A lighthouse keeper discovers a drifted brass instrument during low tide.", ["lamp", "brass", "salt"], "LIGHTSHIP"),
-    ("Two night-shift bakers argue softly while waiting for a late tram.", ["warm", "tram", "pan"], "STORMDIAL"),
-    ("A watchmaker repairs a pocket clock belonging to an impatient astronomer.", ["tick", "dial", "hand"], "NIGHTFALL"),
-    ("A courier finds an unaddressed postcard tucked under a wet bridge railing.", ["rain", "dark", "lamp"], "BRASSHORN"),
+    ("A lighthouse keeper discovers a drifted brass instrument during low tide.", ["lamp", "brass", "salt"], "LIGHTSHIPS"),
+    ("Two night-shift bakers argue softly while waiting for a late tram.", ["warm", "tram", "pan"], "STORMDIALS"),
+    ("A watchmaker repairs a pocket clock belonging to an impatient astronomer.", ["tick", "dial", "hand"], "NIGHTFALLS"),
+    ("A courier finds an unaddressed postcard tucked under a wet bridge railing.", ["rain", "dark", "lamp"], "BRASSHORNS"),
 )
 
 
 @_reg("creative_constrained", "creative", "creative")
 def creative_constrained(r, b, d):
-    """Extreme creative writing: 'E'+'O' double lipogram (b=0) or 9-line 'E'+'Z'-free acrostic (b=1)."""
+    """Extreme creative writing: 'E'+'O'+'U' triple lipogram (b=0) or 10-line 'E'+'U'+'Z'-free acrostic (b=1)."""
     scene, motifs, acro = _CREATIVE_SCENARIOS[r.randrange(len(_CREATIVE_SCENARIOS))]
     if b == 0:
         prompt = (
-            f"Write vivid plain-text micro-fiction (85-120 words, 6-8 sentences, NO markdown, NO lists) about:\n"
+            f"Write vivid plain-text micro-fiction (95-125 words, 7-9 sentences, NO markdown, NO lists) about:\n"
             f"{scene}\n"
             f"STRICT constraints:\n"
-            f"- DOUBLE LIPOGRAM: Do NOT use the letters 'e'/'E' OR 'o'/'O' anywhere in your entire response!\n"
-            f"- Include at least THREE separate spoken lines in double quotes (still without 'e' or 'o'!).\n"
+            f"- TRIPLE LIPOGRAM: Do NOT use the letters 'e'/'E', 'o'/'O', OR 'u'/'U' anywhere in your entire response!\n"
+            f"- Include at least FOUR separate spoken lines in double quotes (still without 'e', 'o', or 'u'!).\n"
             f"- Include ALL three words: {', '.join(motifs)}.\n"
             f"- Avoid clichés: 'suddenly', 'tapestry', 'abyss', 'stark'.\n"
-            f"- Strict lexical richness: >= 82% unique words, ZERO repeated bigrams."
+            f"- Strict lexical richness: >= 86% unique words, ZERO repeated bigrams."
         )
         spec = {
-            "min_words": 80, "max_words": 125,
-            "min_sentences": 6, "max_sentences": 9,
-            "min_quotes": 3,
+            "min_words": 95, "max_words": 125,
+            "min_sentences": 7, "max_sentences": 9,
+            "min_quotes": 4,
             "must_contain": motifs,
             "must_not_contain": ["suddenly", "tapestry", "abyss", "stark"],
-            "forbidden_chars": ["e", "o"],
-            "min_unique_ratio": 0.82,
+            "forbidden_chars": ["e", "o", "u"],
+            "min_unique_ratio": 0.86,
             "max_repeat_bigram": 1,
             "no_markdown": True,
         }
     else:
         prompt = (
-            f"Write an evocative plain-text 9-line vignette (NO markdown, NO title, EXACTLY 9 non-empty lines) about:\n"
+            f"Write an evocative plain-text 10-line vignette (NO markdown, NO title, EXACTLY 10 non-empty lines) about:\n"
             f"{scene}\n"
             f"STRICT constraints:\n"
-            f"- ACROSTIC: The first letter of the 9 lines must spell '{acro}' top to bottom.\n"
-            f"- Each line must contain 9 to 13 words.\n"
-            f"- DOUBLE FORBIDDEN LETTERS: Do NOT use 'e'/'E' OR 'z'/'Z' anywhere in your entire response!\n"
-            f"- Include at least TWO spoken quotes in double quotes.\n"
+            f"- ACROSTIC: The first letter of the 10 lines must spell '{acro}' top to bottom.\n"
+            f"- Each line must contain 10 to 12 words.\n"
+            f"- TRIPLE FORBIDDEN LETTERS: Do NOT use 'e'/'E', 'u'/'U', OR 'z'/'Z' anywhere in your entire response!\n"
+            f"- Include at least THREE spoken quotes in double quotes.\n"
             f"- Include these three words: {', '.join(motifs)}.\n"
-            f"- >= 80% unique words, ZERO repeated bigrams. Avoid clichés: 'tapestry', 'shadow', 'whisper', 'murmur'."
+            f"- >= 86% unique words, ZERO repeated bigrams. Avoid clichés: 'tapestry', 'shadow', 'whisper', 'murmur'."
         )
         spec = {
-            "min_words": 81, "max_words": 117,
-            "min_line_words": 9, "max_line_words": 13,
-            "min_quotes": 2,
+            "min_words": 100, "max_words": 120,
+            "min_line_words": 10, "max_line_words": 12,
+            "min_quotes": 3,
             "acrostic": acro,
-            "forbidden_chars": ["e", "z"],
+            "forbidden_chars": ["e", "u", "z"],
             "must_contain": motifs,
             "must_not_contain": ["tapestry", "shadow", "whisper", "murmur"],
-            "min_unique_ratio": 0.80,
+            "min_unique_ratio": 0.86,
             "max_repeat_bigram": 1,
             "no_markdown": True,
         }
@@ -3604,34 +3639,46 @@ def repo_multifile_bug(r, b, d):
 
 @_reg("vision_chart_qa", "multimodal", "multimodal")
 def vision_chart_qa(r, b, d):
-    """Read multi-segment heights from a 7-bar, 4-series stacked PNG chart (5-term arithmetic, no bar labels)."""
+    """Read multi-segment heights from a crisp 7-bar, 4-series stacked PNG chart using conditional argmax/argmin/filter reasoning."""
     from .vision import render_stacked_bar_chart_png
 
     labels = ["ALPHA", "BETA", "GAMMA", "DELTA", "EPSLN", "ZETA", "OMEGA"]
     series = ["DB", "API", "NET", "QUE"]
     while True:
         segs = [[r.choice((10, 15, 20, 25)) for _ in series] for _ in labels]
-        if all(sum(s) <= 95 for s in segs) and len({sum(s) for s in segs}) >= 5:
+        totals = [sum(s) for s in segs]
+        if all(t <= 95 for t in totals) and len(set(totals)) == len(labels):
             break
     data_url = render_stacked_bar_chart_png(
         labels, series, segs, title="STACKED LATENCY MS", y_max=100, y_step=20,
     )
     if b == 0:
-        ans = 2 * segs[1][1] + segs[3][2] - segs[0][0] + segs[5][3] - segs[6][1] + sum(segs[2]) - segs[4][3]
+        max_tot_i = max(range(len(labels)), key=lambda i: totals[i])
+        min_tot_i = min(range(len(labels)), key=lambda i: totals[i])
+        max_que_i = max(range(len(labels)), key=lambda i: (segs[i][3], -i))
+        sum_que_db20 = sum(segs[i][3] for i in range(len(labels)) if segs[i][0] >= 20)
+        ans = 2 * segs[max_tot_i][1] - segs[min_tot_i][2] + sum_que_db20 - segs[max_que_i][0]
         q = (
             "Look at the attached 7-bar, 4-series stacked bar chart PNG "
             "(bottom=DB teal, 2nd=API amber, 3rd=NET blue, top=QUE rose). "
             "Every segment height is an exact multiple of 5. Fine ticks mark every 5 units; dashed lines mark every 10. "
-            "Compute: 2*(API of BETA) + (NET of DELTA) - (DB of ALPHA) + (QUE of ZETA) - (API of OMEGA) + (TOTAL of GAMMA) - (QUE of EPSLN). "
+            "Compute: 2*(API of bar with LARGEST TOTAL) - (NET of bar with SMALLEST TOTAL) + "
+            "sum(QUE across all bars where DB >= 20) - (DB of bar with LARGEST QUE; tie -> leftmost bar). "
             "Respond with ONLY the integer."
         )
     else:
-        ans = sum(segs[2]) - 2 * segs[4][1] + segs[1][3] - segs[5][2] + segs[6][0] + segs[0][2] - segs[3][1]
+        order_tot = sorted(range(len(labels)), key=lambda i: totals[i], reverse=True)
+        second_tot_i = order_tot[1]
+        min_net_i = min(range(len(labels)), key=lambda i: (segs[i][2], i))
+        max_api_i = max(range(len(labels)), key=lambda i: (segs[i][1], -i))
+        sum_db_que15 = sum(segs[i][0] for i in range(len(labels)) if segs[i][3] <= 15)
+        ans = sum_db_que15 + 2 * segs[second_tot_i][2] - segs[min_net_i][1] + totals[max_api_i]
         q = (
             "Look at the attached 7-bar, 4-series stacked bar chart PNG "
             "(bottom=DB teal, 2nd=API amber, 3rd=NET blue, top=QUE rose). "
             "Every segment height is an exact multiple of 5. Fine ticks mark every 5 units; dashed lines mark every 10. "
-            "Compute: (TOTAL of GAMMA) - 2*(API of EPSLN) + (QUE of BETA) - (NET of ZETA) + (DB of OMEGA) + (NET of ALPHA) - (API of DELTA). "
+            "Compute: sum(DB across all bars where QUE <= 15) + 2*(NET of bar with 2ND-LARGEST TOTAL) - "
+            "(API of bar with SMALLEST NET; tie -> leftmost bar) + (TOTAL of bar with LARGEST API; tie -> leftmost bar). "
             "Respond with ONLY the integer."
         )
     return dict(kind="json", prompt=q, gold=ans, images=[data_url], requires_vision=True, cap=64)

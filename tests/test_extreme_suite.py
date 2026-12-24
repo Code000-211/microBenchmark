@@ -138,7 +138,7 @@ class TestExtremeSuite(unittest.TestCase):
         de0 = by_fam["de_en_thousands_subj"][0]
         self.assertNotIn(de0["spec"]["must_contain"][0], de0["prompt"])
         self.assertEqual(by_fam["tool_recovery_hard"][0]["kind"], "tool_chain")
-        self.assertEqual(len(by_fam["tool_recovery_hard"][0]["gold"]["steps"]), 3)
+        self.assertEqual(len(by_fam["tool_recovery_hard"][0]["gold"]["steps"]), 5)
 
     def test_new_domains_world_creative_repo_vision(self):
         import base64
@@ -149,26 +149,26 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        # 1. Hard world knowledge: 12-fact JSON array + sum checksum over obscure verified facts
+        # 1. Hard world knowledge: 17-fact JSON array + weighted sum checksum over obscure verified facts
         wk0, wk1 = by_fam["world_knowledge_hard"]
         self.assertEqual(wk0["kind"], "json")
-        self.assertEqual(len(wk0["gold"]), 13)
-        self.assertEqual(len(wk1["gold"]), 13)
-        self.assertEqual(wk0["gold"][-1], sum(wk0["gold"][:-1]))
-        self.assertEqual(wk1["gold"][-1], sum(wk1["gold"][:-1]))
+        self.assertEqual(len(wk0["gold"]), 18)
+        self.assertEqual(len(wk1["gold"]), 18)
+        self.assertEqual(wk0["gold"][-1], sum((i + 1) * v for i, v in enumerate(wk0["gold"][:-1])))
+        self.assertEqual(wk1["gold"][-1], sum((i + 1) * v for i, v in enumerate(wk1["gold"][:-1])))
         self.assertNotEqual(wk0["prompt"], wk1["prompt"])
 
-        # 2. Creative constrained writing: 'e'+'o' lipogram (b=0) & 9-line 'e'+'z'-less acrostic (b=1)
+        # 2. Creative constrained writing: 'e'+'o'+'u' lipogram (b=0) & 10-line 'e'+'u'+'z'-less acrostic (b=1)
         cr0, cr1 = by_fam["creative_constrained"]
-        self.assertEqual(cr0["spec"]["forbidden_chars"], ["e", "o"])
-        self.assertEqual(cr0["spec"]["min_quotes"], 3)
+        self.assertEqual(cr0["spec"]["forbidden_chars"], ["e", "o", "u"])
+        self.assertEqual(cr0["spec"]["min_quotes"], 4)
         self.assertFalse(check_rubric_ext(cr0, "This line has forbidden vowel.")["forbidden_chars"])
         self.assertFalse(check_rubric_ext(cr0, "No quotes around talking.")["dialogue"])
         acro = cr1["spec"]["acrostic"]
-        self.assertEqual(len(acro), 9)
-        self.assertEqual(cr1["spec"]["forbidden_chars"], ["e", "z"])
-        self.assertEqual(cr1["spec"]["min_quotes"], 2)
-        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest\nNow\nBad\nEnd")["acrostic"])
+        self.assertEqual(len(acro), 10)
+        self.assertEqual(cr1["spec"]["forbidden_chars"], ["e", "u", "z"])
+        self.assertEqual(cr1["spec"]["min_quotes"], 3)
+        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest\nNow\nBad\nEnd\nToo")["acrostic"])
 
         # 3. 6-file repo debugging: ARIES-lite WAL recovery (b=0) & B-Tree Insert+Delete (b=1), NO `# BUG:` hints
         rp0, rp1 = by_fam["repo_multifile_bug"]
