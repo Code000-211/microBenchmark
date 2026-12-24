@@ -432,6 +432,27 @@ class TestExtremeSuite(unittest.TestCase):
             self.assertFalse(tc_case.get("strict_no_text", False))
             self.assertNotIn("emit only", tc_case["prompt"].lower())
 
+        # 12. SQL evaluator is isolated with timeout, row cap, size cap, and O(n) fence extraction
+        import time as _time
+        from microbenchmark.code_exec import MAX_SQL_BYTES, _eval_sql
+        t0 = _time.monotonic()
+        hang_res = _eval_sql(sql_case["spec"], "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM r) SELECT x FROM r WHERE x = -1", timeout=0.5)
+        self.assertFalse(hang_res["ok"])
+        self.assertIn("timeout", hang_res["error"].lower())
+        self.assertLess(_time.monotonic() - t0, 3.0)
+        too_many = _eval_sql(sql_case["spec"], "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM r WHERE x < 50000) SELECT x FROM r", timeout=1.0)
+        self.assertFalse(too_many["ok"])
+        self.assertIn("too many rows", too_many["error"].lower())
+        oversized = _eval_sql(sql_case["spec"], "SELECT " + "1+" * (MAX_SQL_BYTES // 2) + "1")
+        self.assertFalse(oversized["ok"])
+        self.assertIn("oversized", oversized["error"].lower())
+        # Hundreds of unclosed fences stay instant (no quadratic regex backtracking)
+        t1 = _time.monotonic()
+        unclosed = "```sql\n" * 400 + "SELECT 1"
+        code_u, strict_u = extract_code_block(unclosed)
+        self.assertTrue(strict_u)
+        self.assertLess(_time.monotonic() - t1, 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()
