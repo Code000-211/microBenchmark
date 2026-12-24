@@ -22,7 +22,7 @@
     "mean_wall_s": 298.151
   },
   "submitter": "alexian79",
-  "notes": "Model: https://huggingface.co/Pearcenator/DeepSeek-V4.1-Flash-1214-V1-Legacy-IQR-V4-2.08bpw-RAD. Standard extreme run: seeds 42-46, temp 1.0, workers 4, --allow-exec, manifest per-task cap 131072. Live Radiance v303 config attached (TP4, kv-cache-dtype fp8).",
+    "notes": "Model: https://huggingface.co/Pearcenator/DeepSeek-V4.1-Flash-1214-V1-Legacy-IQR-V4-2.08bpw-RAD. 52-task extreme manifest at commit 13979e3 (before upstream added the 12 breakthrough tasks): seeds 42-46, temp 1.0, workers 4, --allow-exec, per-task cap 131072. Live Radiance v303 config attached (TP4, kv-cache-dtype fp8).",
   "lossless": false,
   "config_path": "results/configs/alexian79__deepseek-v4.1-flash-1214-v1-legacy__iqr-v4-2.08bpw__extreme__stock__2026-12-24.yaml",
   "config_sha256": "b6276407bf7adff8875c183a82cff5f3de60023ac4074ca0e7d84f6bbfce243a",
