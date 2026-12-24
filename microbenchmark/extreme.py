@@ -1131,14 +1131,14 @@ def bug_witness_set(r, b, d):
 @_reg("frob_5coin_dio", "math_science", "math_science")
 def frob_5coin_dio(r, b, d):
     if b == 0:
-        coins = (13, 19, 29, 37, 41, 47)
-        cap = 400
+        coins = (17, 23, 31, 37, 43, 47, 53)
+        cap = 600
         dp = [False] * cap
         dp[0] = True
-        ways = [0] * 120
+        ways = [0] * 180
         ways[0] = 1
         for c in coins:
-            for i in range(c, 120):
+            for i in range(c, 180):
                 ways[i] += ways[i - c]
         for i in range(cap):
             if dp[i]:
@@ -1146,25 +1146,27 @@ def frob_5coin_dio(r, b, d):
                     if i + c < cap:
                         dp[i + c] = True
         unrep = [i for i in range(cap) if not dp[i]]
-        target = 109
+        target = 167
         ans = [unrep[-1], len(unrep), ways[target]]
         prompt = (
-            "Consider non-negative integer combinations of the 6 denominations `{13, 19, 29, 37, 41, 47}`.\n"
+            "Consider non-negative integer combinations of the 7 denominations `{17, 23, 31, 37, 43, 47, 53}`.\n"
             f"Compute `[largest_unrepresentable, count_unrepresentable, num_unordered_ways_to_make_{target}]`.\n"
             "Return ONLY the 3-element JSON array."
         )
     else:
         ans = sum(
-            1 for x in range(13) for y in range(10) for z in range(9) for w in range(8)
-            if 7 * x + 11 * y + 13 * z + 17 * w == 157 and x + y <= 11 and z != w and (x + z) % 2 == 1
+            1 for x in range(11) for y in range(9) for z in range(8) for w in range(7) for u in range(6)
+            if 7 * x + 11 * y + 13 * z + 17 * w + 19 * u == 189
+            and x + y <= 10 and z != w and (x + z + u) % 2 == 1 and w <= u + 2
         )
         prompt = (
-            "How many integer tuples `(x, y, z, w)` satisfy ALL of:\n"
-            "- `7x + 11y + 13z + 17w = 157`\n"
-            "- `0 <= x <= 12`, `0 <= y <= 9`, `0 <= z <= 8`, `0 <= w <= 7`\n"
-            "- `x + y <= 11`\n"
+            "How many integer tuples `(x, y, z, w, u)` satisfy ALL of:\n"
+            "- `7x + 11y + 13z + 17w + 19u = 189`\n"
+            "- `0 <= x <= 10`, `0 <= y <= 8`, `0 <= z <= 7`, `0 <= w <= 6`, `0 <= u <= 5`\n"
+            "- `x + y <= 10`\n"
             "- `z != w`\n"
-            "- `x + z` is odd\n"
+            "- `x + z + u` is odd\n"
+            "- `w <= u + 2`\n"
             "Return ONLY the exact integer count."
         )
     return dict(prompt=prompt, kind="json", gold=ans, category="math_science")
@@ -1178,15 +1180,17 @@ def frob_5coin_dio(r, b, d):
 def markov_cond_var(r, b, d):
     rows = [
         [(0, Fraction(1, 5)), (1, Fraction(2, 5)), (2, Fraction(2, 5))],
-        [(0, Fraction(1, 4)), (1, Fraction(1, 4)), (3, Fraction(1, 4)), (7, Fraction(1, 4))],
+        [(0, Fraction(1, 4)), (1, Fraction(1, 4)), (3, Fraction(1, 4)), (9, Fraction(1, 4))],
         [(1, Fraction(1, 3)), (2, Fraction(1, 6)), (4, Fraction(1, 3)), (5, Fraction(1, 6))],
-        [(2, Fraction(1, 5)), (3, Fraction(1, 5)), (4, Fraction(1, 5)), (5, Fraction(1, 5)), (7, Fraction(1, 5))],
-        [(2, Fraction(1, 4)), (4, Fraction(1, 4)), (5, Fraction(1, 4)), (6, Fraction(1, 4))],
-        [(3, Fraction(1, 5)), (4, Fraction(1, 5)), (5, Fraction(1, 5)), (6, Fraction(2, 5))],
+        [(2, Fraction(1, 5)), (3, Fraction(1, 5)), (4, Fraction(1, 5)), (5, Fraction(1, 5)), (9, Fraction(1, 5))],
+        [(2, Fraction(1, 4)), (4, Fraction(1, 4)), (6, Fraction(1, 4)), (7, Fraction(1, 4))],
+        [(3, Fraction(1, 5)), (5, Fraction(1, 5)), (6, Fraction(2, 5)), (7, Fraction(1, 5))],
+        [(4, Fraction(1, 4)), (6, Fraction(1, 4)), (7, Fraction(1, 4)), (8, Fraction(1, 4))],
+        [(5, Fraction(1, 5)), (6, Fraction(1, 5)), (7, Fraction(1, 5)), (8, Fraction(2, 5))],
     ]
-    target = 6 if b == 0 else 7
+    target = 8 if b == 0 else 9
     t_name = "WIN" if b == 0 else "LOSE"
-    n = 6
+    n = 8
     A = [[Fraction(1 if i == j else 0) for j in range(n)] for i in range(n)]
     rhs = [Fraction(0)] * n
     for i, tr in enumerate(rows):
@@ -1208,15 +1212,17 @@ def markov_cond_var(r, b, d):
     var = e2 - e1 * e1
     ans = [var.numerator, var.denominator]
     prompt = (
-        "A discrete-time Markov chain has 6 transient states `S0, S1, S2, S3, S4, S5` and absorbing states `WIN`, `LOSE`:\n"
+        "A discrete-time Markov chain has 8 transient states `S0..S7` and absorbing states `WIN`, `LOSE`:\n"
         "- `S0`: `1/5 -> S0`, `2/5 -> S1`, `2/5 -> S2`\n"
         "- `S1`: `1/4 -> S0`, `1/4 -> S1`, `1/4 -> S3`, `1/4 -> LOSE`\n"
         "- `S2`: `1/3 -> S1`, `1/6 -> S2`, `1/3 -> S4`, `1/6 -> S5`\n"
         "- `S3`: `1/5 -> S2`, `1/5 -> S3`, `1/5 -> S4`, `1/5 -> S5`, `1/5 -> LOSE`\n"
-        "- `S4`: `1/4 -> S2`, `1/4 -> S4`, `1/4 -> S5`, `1/4 -> WIN`\n"
-        "- `S5`: `1/5 -> S3`, `1/5 -> S4`, `1/5 -> S5`, `2/5 -> WIN`\n"
+        "- `S4`: `1/4 -> S2`, `1/4 -> S4`, `1/4 -> S6`, `1/4 -> S7`\n"
+        "- `S5`: `1/5 -> S3`, `1/5 -> S5`, `2/5 -> S6`, `1/5 -> S7`\n"
+        "- `S6`: `1/4 -> S4`, `1/4 -> S6`, `1/4 -> S7`, `1/4 -> WIN`\n"
+        "- `S7`: `1/5 -> S5`, `1/5 -> S6`, `1/5 -> S7`, `2/5 -> WIN`\n"
         f"Starting at `S0`, compute the **exact CONDITIONAL VARIANCE** `Var[T | absorb in {t_name}]` "
-        f"(where `T` is the number of steps to absorption!).\n"
+        "(where `T` is the number of steps to absorption!).\n"
         "Return ONLY a reduced fraction JSON array `[numerator, denominator]`."
     )
     return dict(prompt=prompt, kind="json", gold=ans, category="math_science")
@@ -1228,18 +1234,18 @@ def markov_cond_var(r, b, d):
 
 @_reg("tsptw_9", "discrete_math", "reasoning")
 def tsptw_9(r, b, d):
-    """Exact 11-node asymmetric TSPTW (Held-Karp DP verified, no triangle inequality!)."""
+    """Exact 14-node asymmetric TSPTW (Held-Karp DP verified, no triangle inequality!)."""
     rng = random.Random(501 + b * 131)
-    n = 11
+    n = 14
     dist = [[0 if i == j else rng.randint(2, 15) for j in range(n)] for i in range(n)]
     # Plant a feasible base tour so windows are guaranteed tight and solvable
     tour = [0] + rng.sample(range(1, n), n - 1)
     t = 0
-    tw = [(0, 300)] * n
+    tw = [(0, 400)] * n
     for u, v in zip(tour, tour[1:]):
         t += dist[u][v]
-        e = max(1, t - rng.randint(2, 7))
-        l = t + rng.randint(4, 10)
+        e = max(1, t - rng.randint(2, 6))
+        l = t + rng.randint(4, 9)
         tw[v] = (e, l)
         t = max(t, e)
     ans = _exact_tsptw_dp(dist, tw)
@@ -1263,24 +1269,24 @@ def tsptw_9(r, b, d):
 
 @_reg("poset_count_8", "discrete_math", "reasoning")
 def poset_count_8(r, b, d):
-    """10-element constrained permutations with precedence, non-adj, min/exact dist, betweenness, parity & forbidden slots."""
-    letters = list("ABCDEFGHIJ")
+    """12-element constrained permutations with precedence, non-adj, min/exact dist, betweenness, parity & forbidden slots."""
+    letters = list("ABCDEFGHIJKL")
     if b == 0:
-        preds = [("A", "C"), ("C", "E"), ("E", "H"), ("B", "D"), ("D", "F"), ("F", "I"), ("B", "G"), ("G", "J")]
-        not_adj = [("A", "D"), ("G", "H"), ("C", "F"), ("E", "I")]
-        min_dist = [("A", "F", 4)]
+        preds = [("A", "C"), ("C", "E"), ("E", "H"), ("H", "K"), ("B", "D"), ("D", "F"), ("F", "I"), ("I", "L"), ("B", "G"), ("G", "J")]
+        not_adj = [("A", "D"), ("G", "H"), ("C", "F"), ("E", "I"), ("J", "K")]
+        min_dist = [("A", "F", 3), ("D", "L", 3)]
         exact_dist = [("C", "G", 2)]
         between = [("D", "C", "J")]
         parity = {"H": 1, "J": 0}
         forbidden = [("G", 8), ("E", 2), ("A", 1)]
     else:
-        preds = [("A", "B"), ("B", "E"), ("E", "I"), ("C", "D"), ("D", "G"), ("A", "F"), ("F", "H"), ("G", "J")]
-        not_adj = [("B", "D"), ("E", "H"), ("C", "F"), ("G", "I")]
-        min_dist = [("C", "I", 4)]
+        preds = [("A", "B"), ("B", "E"), ("E", "I"), ("I", "K"), ("C", "D"), ("D", "G"), ("G", "L"), ("A", "F"), ("F", "H"), ("G", "J")]
+        not_adj = [("B", "D"), ("E", "H"), ("C", "F"), ("G", "I"), ("K", "L")]
+        min_dist = [("C", "I", 4), ("B", "L", 4)]
         exact_dist = [("B", "F", 3)]
         between = [("E", "D", "J")]
-        parity = {"I": 0, "H": 1}
-        forbidden = [("D", 0), ("F", 1), ("H", 8), ("J", 5)]
+        parity = {"I": 0, "H": 1, "L": 1}
+        forbidden = [("D", 0), ("F", 1), ("H", 8), ("J", 5), ("K", 10)]
     ans = _count_poset_perms(letters, preds, not_adj, min_dist, forbidden, exact_dist=exact_dist, between=between, parity=parity)
     p_txt = ", ".join(f"{x} before {y}" for x, y in preds)
     na_txt = ", ".join(f"{x} and {y} NOT adjacent" for x, y in not_adj)
@@ -1290,7 +1296,7 @@ def poset_count_8(r, b, d):
     par_txt = ", ".join(f"pos({x}) is {'even' if v == 0 else 'odd'}" for x, v in parity.items())
     fb_txt = ", ".join(f"{x} NOT at 0-based index {fp}" for x, fp in forbidden)
     prompt = (
-        f"How many permutations of `{{A, B, C, D, E, F, G, H, I, J}}` (positions indexed `0..9`) satisfy ALL of:\n"
+        f"How many permutations of `{{A, B, C, D, E, F, G, H, I, J, K, L}}` (positions indexed `0..11`) satisfy ALL of:\n"
         f"- Precedence: {p_txt}\n"
         f"- Non-adjacency: {na_txt}\n"
         f"- Minimum distance: {md_txt}\n"
@@ -1310,23 +1316,23 @@ def poset_count_8(r, b, d):
 @_reg("rcpsp_optimal", "discrete_math", "reasoning")
 def rcpsp_optimal(r, b, d):
     if b == 0:
-        durations = [3, 2, 4, 2, 3, 4, 2, 3, 2, 3, 2, 1]
-        demands = [2, 2, 3, 1, 2, 1, 3, 2, 1, 2, 2, 1]
-        deps = [(0, 3), (1, 2), (1, 4), (2, 5), (3, 6), (4, 7), (5, 8), (6, 9), (7, 10), (8, 11), (9, 11), (10, 11)]
-        mutex = [(0, 1), (3, 4), (6, 7)]
-        cap = 4
+        durations = [3, 2, 4, 2, 3, 4, 2, 3, 2, 3, 2, 3, 2, 1]
+        demands = [2, 3, 3, 2, 2, 2, 3, 2, 2, 3, 2, 2, 2, 1]
+        deps = [(0, 3), (1, 2), (1, 4), (2, 5), (3, 6), (4, 7), (5, 8), (6, 9), (7, 10), (8, 11), (9, 12), (10, 12), (11, 13), (12, 13)]
+        mutex = [(0, 1), (3, 4), (6, 7), (9, 10)]
+        cap = 5
     else:
-        durations = [4, 2, 3, 2, 4, 3, 2, 3, 2, 2, 3, 1]
-        demands = [1, 3, 2, 2, 2, 1, 3, 2, 1, 2, 1, 2]
-        deps = [(0, 3), (1, 2), (1, 4), (2, 5), (3, 6), (4, 6), (5, 7), (6, 8), (7, 9), (8, 10), (9, 11), (10, 11)]
-        mutex = [(1, 3), (4, 5), (6, 7)]
-        cap = 4
+        durations = [4, 2, 3, 2, 4, 3, 2, 3, 2, 2, 3, 2, 3, 1]
+        demands = [2, 3, 2, 3, 2, 2, 3, 2, 2, 2, 3, 2, 1, 2]
+        deps = [(0, 3), (1, 2), (1, 4), (2, 5), (3, 6), (4, 6), (5, 7), (6, 8), (7, 9), (8, 10), (9, 11), (10, 12), (11, 13), (12, 13)]
+        mutex = [(1, 3), (4, 5), (6, 7), (10, 11)]
+        cap = 5
     ans = _rcpsp_multi_exact_makespan(durations, demands, deps, cap, mutex=mutex)
     dur_txt = ", ".join(f"T{i}=(dur={durations[i]}, res={demands[i]})" for i in range(len(durations)))
     dep_txt = ", ".join(f"T{u}->T{v}" for u, v in deps)
     mx_txt = ", ".join(f"(T{a}, T{z})" for a, z in mutex)
     prompt = (
-        f"Schedule 12 non-preemptive tasks sharing a renewable resource pool of **capacity `{cap}`** "
+        f"Schedule 14 non-preemptive tasks sharing a renewable resource pool of **capacity `{cap}`** "
         f"(at every instant, the sum of `res` of concurrently running tasks must be `<= {cap}`) "
         f"to **minimize total completion time (makespan)**.\n"
         f"- Tasks: {dur_txt}\n"
@@ -1433,46 +1439,59 @@ def biased_3way_race(r, b, d):
 
 @_reg("policy_dag_split", "multi_doc_grounding", "grounding")
 def policy_dag_split(r, b, d):
-    """Scattered policy corpus (shuffled memos) encoding a 16-rule tight-ratio compliance bundle (UNIQUE optimum)."""
-    seed_k = 1601 if b == 0 else 1602
+    """Scattered policy corpus (shuffled memos) encoding a 20-rule tight-ratio compliance bundle (UNIQUE optimum)."""
+    seed_k = 2001 if b == 0 else 2002
     rng = random.Random(seed_k)
-    ids = [f"P{i:02d}" for i in range(1, 17)]
+    n = 20
+    ids = [f"P{i:02d}" for i in range(1, n + 1)]
     while True:
-        costs = {k: rng.randrange(15, 28) for k in ids}
-        cov = {k: rng.randrange(30, 52) for k in ids}
+        costs = {ids[i]: rng.randrange(15, 29) for i in range(n)}
+        cov = {ids[i]: rng.randrange(30, 56) for i in range(n)}
         reqs = []
-        while len(reqs) < 2:
-            a, bb = rng.sample(ids, 2)
+        while len(reqs) < 3:
+            a, bb = rng.sample(range(n), 2)
             if (bb, a) not in reqs and (a, bb) not in reqs:
                 reqs.append((a, bb))
+        conf_mask = [0] * n
         confs = []
-        while len(confs) < 12:
-            a, bb = sorted(rng.sample(ids, 2))
+        while len(confs) < 18:
+            a, bb = sorted(rng.sample(range(n), 2))
             if (a, bb) not in confs and (a, bb) not in reqs and (bb, a) not in reqs:
                 confs.append((a, bb))
-        budget = 120
-        best, ties, bset = -1, 0, None
-        for mask in range(1 << 16):
-            sc = cs = 0
-            bad = False
-            for i in range(16):
-                if mask & (1 << i):
-                    cs += costs[ids[i]]
-                    if cs > budget:
-                        bad = True; break
-                    sc += cov[ids[i]]
-            if bad or sc < best:
-                continue
-            sel = {ids[i] for i in range(16) if mask & (1 << i)}
-            if any(a in sel and bb not in sel for a, bb in reqs):
-                continue
-            if any(a in sel and bb in sel for a, bb in confs):
-                continue
-            if sc > best:
-                best = sc; ties = 1; bset = sorted(sel)
-            elif sc == best:
-                ties += 1
-        if ties == 1 and len(bset) >= 5:
+                conf_mask[a] |= (1 << bb)
+                conf_mask[bb] |= (1 << a)
+        budget = 135
+        c_list = [costs[ids[i]] for i in range(n)]
+        v_list = [cov[ids[i]] for i in range(n)]
+        suf_cov = [0] * (n + 1)
+        for i in range(n - 1, -1, -1):
+            suf_cov[i] = suf_cov[i + 1] + v_list[i]
+        best = [-1]
+        ties = [0]
+        bmask = [0]
+
+        def dfs(i, sel, cs, sc):
+            if sc + suf_cov[i] < best[0]:
+                return
+            if i == n:
+                for a, bb in reqs:
+                    if (sel & (1 << a)) and not (sel & (1 << bb)):
+                        return
+                if sc > best[0]:
+                    best[0] = sc
+                    ties[0] = 1
+                    bmask[0] = sel
+                elif sc == best[0]:
+                    ties[0] += 1
+                return
+            if cs + c_list[i] <= budget and not (sel & conf_mask[i]):
+                dfs(i + 1, sel | (1 << i), cs + c_list[i], sc + v_list[i])
+            dfs(i + 1, sel, cs, sc)
+
+        dfs(0, 0, 0, 0)
+        bset = [ids[i] for i in range(n) if bmask[0] & (1 << i)]
+        if ties[0] == 1 and len(bset) >= 6:
+            best = best[0]
             break
     memos = []
     mn = 1
@@ -1480,10 +1499,10 @@ def policy_dag_split(r, b, d):
         memos.append(f"[M{mn:02d}] Policy `{k}`: annual cost `${costs[k]}k`, compliance coverage `{cov[k]}` pts.")
         mn += 1
     for a, bb in reqs:
-        memos.append(f"[M{mn:02d}] Dependency rule: enabling `{a}` REQUIRES enabling `{bb}`.")
+        memos.append(f"[M{mn:02d}] Dependency rule: enabling `{ids[a]}` REQUIRES enabling `{ids[bb]}`.")
         mn += 1
     for a, bb in confs:
-        memos.append(f"[M{mn:02d}] Mutual exclusion: `{a}` and `{bb}` CANNOT both be enabled.")
+        memos.append(f"[M{mn:02d}] Mutual exclusion: `{ids[a]}` and `{ids[bb]}` CANNOT both be enabled.")
         mn += 1
     memos.append(f"[M{mn:02d}] DRAFT (unapproved): raise coverage of `{bset[0]}` to `200` pts (ignore).")
     mn += 1
@@ -1493,7 +1512,7 @@ def policy_dag_split(r, b, d):
     r.shuffle(memos)
     blob = "\n".join(memos)
     prompt = (
-        f"Read ALL shuffled policy memos below and select the UNIQUE valid subset of policies (`P01..P16`) "
+        f"Read ALL shuffled policy memos below and select the UNIQUE valid subset of policies (`P01..P20`) "
         f"that **MAXIMIZES total compliance coverage points** (ignoring DRAFT and WITHDRAWN memos):\n\n{blob}\n\n"
         'Return ONLY JSON `{"max_coverage": <int>, "selected": [<sorted policy IDs>]}`.'
     )
@@ -1597,23 +1616,25 @@ def _count_necklaces_forb(n, k, forb=(), dihedral=False):
 @_reg("burnside_necklace", "math_science", "math_science")
 def burnside_necklace(r, b, d):
     if b == 0:
-        ans = _count_necklaces_forb(9, 4, forb=((0, 1),), dihedral=False)
+        ans = _count_necklaces_forb(13, 5, forb=((0, 1), (2, 3)), dihedral=False)
         prompt = (
-            "How many **distinct circular necklaces** of length `9` can be made with `4` colors `{R, G, B, Y}` "
+            "How many **distinct circular necklaces** of length `13` can be made with `5` colors `{R, G, B, Y, P}` "
             "such that:\n"
             "- **NO two adjacent beads share the same color**, AND\n"
-            "- **`R` and `G` are NEVER adjacent**?\n"
+            "- **`R` and `G` are NEVER adjacent**, AND\n"
+            "- **`B` and `Y` are NEVER adjacent**?\n"
             "(Count up to **rotations only** — reflections are distinct!)\n"
             "Return ONLY the exact integer count."
         )
     else:
-        ans = _count_necklaces_forb(8, 4, forb=((0, 1),), dihedral=True)
+        ans = _count_necklaces_forb(12, 5, forb=((0, 1), (2, 3)), dihedral=True)
         prompt = (
-            "How many **distinct bracelets** of length `8` can be made with `4` colors `{R, G, B, Y}` "
+            "How many **distinct bracelets** of length `12` can be made with `5` colors `{R, G, B, Y, P}` "
             "such that:\n"
             "- **NO two adjacent beads share the same color**, AND\n"
-            "- **`R` and `G` are NEVER adjacent**?\n"
-            "(Count up to **rotations AND reflections** / dihedral group `D_8`!)\n"
+            "- **`R` and `G` are NEVER adjacent**, AND\n"
+            "- **`B` and `Y` are NEVER adjacent**?\n"
+            "(Count up to **rotations AND reflections** / dihedral group `D_12`!)\n"
             "Return ONLY the exact integer count."
         )
     return dict(prompt=prompt, kind="json", gold=ans, category="math_science")
@@ -1632,6 +1653,8 @@ def simpsons_paradox_exact(r, b, d):
             (9, 8, 6, 8),    # n=31
             (14, 7, 8, 8),   # n=37
             (12, 9, 10, 10), # n=41
+            (13, 8, 11, 11), # n=43
+            (15, 9, 12, 11), # n=47
         ]
         num = sum((Fraction(a * d_, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
         den = sum((Fraction(b_ * c, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
@@ -1641,7 +1664,7 @@ def simpsons_paradox_exact(r, b, d):
         pooled_or = Fraction(A * D, B * C)
         prompt = (
             "Compute the **exact reduced Mantel-Haenszel pooled odds ratio** `OR_MH = sum(a_i * d_i / n_i) / sum(b_i * c_i / n_i)` "
-            "and the **crude pooled odds ratio** `OR_crude = (sum a_i * sum d_i) / (sum b_i * sum c_i)` across these 5 clinical strata "
+            "and the **crude pooled odds ratio** `OR_crude = (sum a_i * sum d_i) / (sum b_i * sum c_i)` across these 7 clinical strata "
             "`(treat_ok=a, treat_fail=b, ctrl_ok=c, ctrl_fail=d)`:\n"
             + "\n".join(f"- S{i+1}: `a={a}, b={b_}, c={c}, d={d_}` (n={a+b_+c+d_})" for i, (a, b_, c, d_) in enumerate(strata))
             + "\nAn executive claims `OR_MH < 1`. Verify EXACTLY (NO rounding!).\n"
@@ -1655,6 +1678,8 @@ def simpsons_paradox_exact(r, b, d):
             (8, 7, 5, 11),   # n=31
             (10, 12, 8, 11), # n=41
             (12, 10, 9, 12), # n=43
+            (11, 13, 10, 13),# n=47
+            (14, 12, 11, 16),# n=53
         ]
         num = sum((Fraction(a * d_, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
         den = sum((Fraction(b_ * c, a + b_ + c + d_) for a, b_, c, d_ in strata), Fraction(0))
@@ -1664,7 +1689,7 @@ def simpsons_paradox_exact(r, b, d):
         pooled_or = Fraction(A * D, B * C)
         prompt = (
             "Compute the **exact reduced Mantel-Haenszel pooled odds ratio** `OR_MH = sum(a_i * d_i / n_i) / sum(b_i * c_i / n_i)` "
-            "and the **crude pooled odds ratio** `OR_crude = (sum a_i * sum d_i) / (sum b_i * sum c_i)` across these 5 A/B-test strata "
+            "and the **crude pooled odds ratio** `OR_crude = (sum a_i * sum d_i) / (sum b_i * sum c_i)` across these 7 A/B-test strata "
             "`(treat_ok=a, treat_fail=b, ctrl_ok=c, ctrl_fail=d)`:\n"
             + "\n".join(f"- S{i+1}: `a={a}, b={b_}, c={c}, d={d_}` (n={a+b_+c+d_})" for i, (a, b_, c, d_) in enumerate(strata))
             + "\nA PM insists `OR_MH = 1.00`. Do NOT round — compute the exact reduced fractions!\n"
