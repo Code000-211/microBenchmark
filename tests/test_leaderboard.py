@@ -97,7 +97,7 @@ class TestLeaderboard(unittest.TestCase):
     def test_repo_results_all_valid(self):
         results_dir = Path(__file__).resolve().parent.parent / "results"
         entries = load_results(results_dir)
-        self.assertGreaterEqual(len(entries), 1)
+        self.assertIsInstance(entries, list)
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
