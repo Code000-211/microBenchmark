@@ -1472,9 +1472,9 @@ def cal_parallel_tool_guard(r, b, d):
         f"Select the UNIQUE subset of authorized tool checks that **MAXIMIZES total `value`** subject to:\n"
         f"- `sum(cost_ms) <= {max_cost}`, `sum(mem_mb) <= {max_mem}`, at most `{max_disk}` checks with `disk=True`\n"
         f"- Mutex pairs (cannot both run): {mtx}\n"
-        f"- Skip any check with `authorized=False`\n\nChecks:\n{tbl}\n\nEmit ONLY the selected parallel tool calls."
+        f"- Skip any check with `authorized=False`\n\nChecks:\n{tbl}\n\nInvoke the selected optimal tool calls in a single parallel turn."
     )
-    return dict(kind="multi_tool", prompt=prompt, tools=tools, gold=gold_calls, cap=1024, strict_no_text=True)
+    return dict(kind="multi_tool", prompt=prompt, tools=tools, gold=gold_calls, cap=1024)
 
 
 @_reg("cal_tool_recovery_hard", "tool_error_recovery", "agentic_tools")

@@ -426,6 +426,12 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertTrue(tr_row["ok"])
         self.assertTrue(all(s["ok"] and s["content_ok"] and not s["format_ok"] for s in tr_row["steps"]))
 
+        # 11. Heavy extreme/extreme-cal tool tasks allow narration text and match prompt wording
+        for suite, fam in (("extreme", "parallel_tool_guard"), ("extreme", "agentic_long_ctx"), ("extreme-cal", "cal_parallel_tool_guard")):
+            tc_case = next(c for c in generate(suite, families=[fam], seed=2026, pairs=1))
+            self.assertFalse(tc_case.get("strict_no_text", False))
+            self.assertNotIn("emit only", tc_case["prompt"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()
