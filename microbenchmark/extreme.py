@@ -17,6 +17,7 @@ def _reg(domain, route, category):
         def tagged(r, b, d):
             case = fn(r, b, d)
             case.setdefault("category", category)
+            case.setdefault("tier", "core")
             case["cap"] = 131072
             return case
         BANK["extreme"][fn.__name__] = (domain, route, tagged)

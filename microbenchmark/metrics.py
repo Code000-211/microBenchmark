@@ -184,6 +184,8 @@ def report(path):
                target_routes={d: scores(group) for d, group in groups(rows, lambda r: r["route"]).items()})
     if any("category" in r for r in rows):
         out["categories"] = {c: scores(group) for c, group in groups(rows, lambda r: r.get("category", "core")).items()}
+    if any("tier" in r for r in rows):
+        out["tiers"] = {t: scores(group) for t, group in groups(rows, lambda r: r.get("tier", "core")).items()}
     return out
 
 

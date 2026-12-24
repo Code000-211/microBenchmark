@@ -22,20 +22,23 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 52)
+        self.assertEqual(len(cases), 64)
         for c in cases:
             self.assertEqual(c["cap"], 131072)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
-        # Verify coverage across all 7 rolled-up areas (4..12 tasks each)
+            self.assertIn(c.get("tier"), ("core", "breakthrough"))
+        # Verify coverage across all 7 rolled-up areas (6..14 tasks each)
         from collections import Counter
         area_counts = Counter(group_of(c["domain"]) for c in cases)
         self.assertEqual(len(area_counts), 7, area_counts)
         for area, cnt in area_counts.items():
-            self.assertTrue(4 <= cnt <= 12, f"unbalanced area {area}: {cnt}")
-        # --text-only / include_vision=False cleanly skips the 2 vision families (48 tasks)
+            self.assertTrue(6 <= cnt <= 14, f"unbalanced area {area}: {cnt}")
+        tier_counts = Counter(c.get("tier") for c in cases)
+        self.assertEqual(tier_counts, Counter({"core": 52, "breakthrough": 12}))
+        # --text-only / include_vision=False cleanly skips the 3 vision families (58 tasks)
         text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
-        self.assertEqual(len(text_only), 48)
+        self.assertEqual(len(text_only), 58)
         self.assertFalse(any(c.get("requires_vision") for c in text_only))
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
@@ -50,7 +53,7 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 26 + 26 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 32 + 32 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "segtree_beats_full"]
@@ -452,6 +455,31 @@ class TestExtremeSuite(unittest.TestCase):
         code_u, strict_u = extract_code_block(unclosed)
         self.assertTrue(strict_u)
         self.assertLess(_time.monotonic() - t1, 0.5)
+
+        # 13. Breakthrough tier metadata, NoLiMa zero-literal overlap, and fast OI reference solutions
+        import re as _re
+        from microbenchmark import breakthrough as bt
+        from microbenchmark.metrics import report as _rep
+        from microbenchmark.leaderboard import build_submission, render_leaderboard_html
+        stop = {"with", "from", "that", "this", "into", "over", "across", "during", "after", "before", "above", "below", "inside", "near", "their", "them"}
+        for specs in (bt._NOLIMA_EXT_SPECS, bt._NOLIMA_CAL_SPECS):
+            for key, clue, tpl, _ in specs:
+                cw = set(_re.findall(r"[a-z]{4,}", clue.lower())) - stop
+                nw = set(_re.findall(r"[a-z]{4,}", tpl.lower())) - stop
+                self.assertFalse(cw & nw, f"NoLiMa keyword leak in {key}: {cw & nw}")
+        # Verify tier breakdown renders in leaderboard detail modal
+        sub = build_submission(
+            {
+                "config": {"label": "t", "model": "M", "max_tokens": 131072},
+                "overall": {"n": 64, "accuracy": 0.65625, "overall_score": 65.63,
+                            "token_efficiency_score": 10.0, "mean_completion_tokens": 5700.0, "cutoffs": 0},
+                "tiers": {"core": {"n": 52, "accuracy": 0.788462, "cutoffs": 0},
+                          "breakthrough": {"n": 12, "accuracy": 0.083333, "cutoffs": 0}},
+            },
+            model="M", quantization="IQ8R", suite="extreme", backend="radiance", hardware="2x R9700",
+        )
+        self.assertIn("tiers", sub)
+        self.assertIn("Tiers (Core vs. Breakthrough)", render_leaderboard_html([sub]))
 
 
 if __name__ == "__main__":

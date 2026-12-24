@@ -15,8 +15,8 @@ Our first benchmark got swept `32/32` by a strong reasoning model (`Gemini Heliu
 | :--- | :---: | :---: | :---: | :--- |
 | `comprehensive` | 64 *(32 @ `--pairs 1`)* | 6/6 | `32/32` (100%) | Sanity check & regression floor for small quants |
 | `hard` | 24 | 5/6 | `24/24` (100%) | Mini-VM, TTL+LFU cache, SQL CTEs, CRT, Bayes |
-| **`extreme-cal`** | **52** *(48 w/ `--text-only`)* | **7/7** | *calibration split* | Full-parity disjoint mirror of `extreme` (9/9 categories) for OpenCAST fitting & sweeps |
-| **`extreme`** *(default)* | **52** *(48 w/ `--text-only`)* | **7/7** | **`34/52` (65.4%, macro 63.8%)** | Calibrated so **every area sits at `<= 80%`** (see below) |
+| **`extreme-cal`** | **64** *(58 w/ `--text-only`)* | **7/7** | *calibration split* | Full-parity disjoint mirror of `extreme` (52 core + 12 breakthrough, 9/9 categories) for OpenCAST fitting & sweeps |
+| **`extreme`** *(default)* | **64** *(58 w/ `--text-only`)* | **7/7** | **`34/52` (65.4% core)** | 52 calibrated core tasks (`<= 80%` per area) + **12 `breakthrough` tasks** (ARC-style, OI DSU/HLD, NoLiMa, 8-needle MRCR) targeting 60–70% on top local models |
 
 *Calibration numbers come from blind zero-tool subagent runs (transcript-audited; `bad_tools=0`), not single-prompt leaderboard entries. Tool-call tasks emit granular sub-metrics (`name_acc`, `args_acc`, `no_hallucinated_rate`, `parallel_ok`). `extreme-cal` shares zero overlapping families or instances with `extreme` (`audit` enforces this). Legacy OpenCAST splits remain under `generate` and show up with `list --all`.*
 
@@ -55,7 +55,7 @@ What actually breaks strong reasoning models isn't boilerplate length — it's *
 ```bash
 python -m microbenchmark list
 
-# Generate the default 'extreme' suite (52 tasks; add --text-only for 48 text-only tasks)
+# Generate the default 'extreme' suite (64 tasks: 52 core + 12 breakthrough; add --text-only for 58 text-only tasks)
 python -m microbenchmark generate tasks.jsonl
 
 # Run against any OpenAI-compatible endpoint (5 seeds by default; --seeds 42 for 1x; --no-cap to omit max_tokens)

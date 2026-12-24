@@ -15,8 +15,8 @@ class TestExtremeCalSuite(unittest.TestCase):
     def test_balanced_areas_and_zero_leakage_vs_extreme(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))
         ext = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cal), 52)
-        self.assertEqual(len(BANK["extreme_cal"]), 26)
+        self.assertEqual(len(cal), 64)
+        self.assertEqual(len(BANK["extreme_cal"]), 32)
         self.assertTrue(all(c["cap"] == 131072 for c in cal))
         cal_areas = Counter(group_of(c["domain"]) for c in cal)
         ext_areas = Counter(group_of(c["domain"]) for c in ext)
@@ -33,7 +33,7 @@ class TestExtremeCalSuite(unittest.TestCase):
             write(p_ext, ext)
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 26 + 26)
+            self.assertEqual(res["families"], 32 + 32)
 
     def test_cal_parity_tasks_and_rubrics(self):
         import base64

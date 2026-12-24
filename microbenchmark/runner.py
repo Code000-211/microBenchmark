@@ -134,6 +134,8 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
     row = {k: case[k] for k in ("id", "pair", "variant", "family", "domain", "route", "split", "kind")}
     if "category" in case:
         row["category"] = case["category"]
+    if "tier" in case:
+        row["tier"] = case["tier"]
     row.update(sample_seed=seed, turns=turns, steps=steps, cutoff=False, error=None)
     cap = None if no_cap else (max_tokens or case["cap"])
     exec_kinds = ("code_exec", "sql_exec", "regex_exec", "repo_exec")

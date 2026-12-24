@@ -8,6 +8,7 @@ from . import comprehensive  # noqa: F401 - register hard short comprehensive su
 from . import hard  # noqa: F401 - register frontier-difficulty hard suite
 from . import extreme  # noqa: F401 - register 400B/frontier extreme suite
 from . import extreme_cal  # noqa: F401 - register disjoint extreme calibration suite
+from . import breakthrough  # noqa: F401 - register breakthrough tier families for extreme & extreme_cal
 from .horizon import LONG, TRAIN_LONG
 
 SUITES = {

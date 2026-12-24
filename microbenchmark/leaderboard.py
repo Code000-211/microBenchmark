@@ -840,6 +840,9 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
         entry["config"] = config_text
         entry["config_sha256"] = cfg_info["sha256"]
 
+    tiers = _compact_metrics_map(rep_data.get("tiers"))
+    if tiers:
+        entry["tiers"] = tiers
     cats = _compact_metrics_map(rep_data.get("categories"))
     if cats:
         entry["categories"] = cats
@@ -1391,6 +1394,22 @@ _LB_JS = """
     html += '<div class="lb-detail-kpis">' + kpis.map(([k, v, s]) =>
       '<div class="lb-kpi"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div>' + (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</div>'
     ).join('') + '</div>';
+
+    const tiers = e.tiers && typeof e.tiers === 'object' ? Object.entries(e.tiers) : [];
+    if (tiers.length) {
+      tiers.sort((a, b) => (a[0] === 'core' ? -1 : b[0] === 'core' ? 1 : a[0].localeCompare(b[0])));
+      html += '<div class="lb-detail-h">Tiers (Core vs. Breakthrough)</div><div class="lb-cat-list">' + tiers.map(([name, t]) => {
+        const p = Math.max(0, Math.min(100, (t.accuracy || 0) * 100));
+        const sub = [];
+        if (t.n != null) sub.push('n=' + t.n);
+        if (t.content_accuracy != null) sub.push('content ' + pctStr(t.content_accuracy));
+        if (t.format_accuracy != null) sub.push('fmt ' + pctStr(t.format_accuracy));
+        if (t.cutoffs != null) sub.push('cut ' + t.cutoffs);
+        return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(name) + '</span><span>' + esc(pctStr(t.accuracy)) + '</span></div>' +
+          '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
+          (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
 
     const cats = e.categories && typeof e.categories === 'object' ? Object.entries(e.categories) : [];
     if (cats.length) {

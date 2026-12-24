@@ -269,3 +269,96 @@ def render_color_grid_png(grid, *, cell_px=48, title="GREEN S TO RED G") -> str:
     cv.rect(pad, oy + rows * cell_px - border, pad + cols * cell_px, oy + rows * cell_px, (71, 85, 105))
     cv.rect(pad + cols * cell_px - border, oy, pad + cols * cell_px, oy + rows * cell_px, (71, 85, 105))
     return cv.to_data_url()
+
+
+_ARC_PALETTE = {
+    0: (15, 23, 42),      # black / dark slate background
+    1: (37, 99, 235),     # blue
+    2: (220, 38, 38),     # red
+    3: (22, 163, 74),     # green
+    4: (234, 179, 8),     # yellow
+    5: (147, 51, 234),    # purple
+    6: (6, 182, 212),     # cyan
+    7: (249, 115, 22),    # orange
+    8: (236, 72, 153),    # pink
+    9: (148, 163, 184),   # gray
+}
+
+_ARC_COLOR_NAMES = {
+    0: "BLK", 1: "BLU", 2: "RED", 3: "GRN", 4: "YEL",
+    5: "PRP", 6: "CYN", 7: "ORG", 8: "PNK", 9: "GRY",
+}
+
+
+def render_arc_puzzle_png(examples, test_in, *, cell_px=34, title="INFER RULE: FIND TEST OUTPUT") -> str:
+    """Render an ARC-style visual puzzle (training input->output pairs + test input) as a crisp PNG."""
+    n_ex = len(examples)
+    max_r = max([len(test_in)] + [len(g) for pair in examples for g in pair])
+    max_c = max([len(test_in[0])] + [len(g[0]) for pair in examples for g in pair])
+    grid_w = max_c * cell_px
+    grid_h = max_r * cell_px
+    pad = 26
+    gap_arrow = 44
+    row_h = grid_h + 34
+    legend_h = 34
+    header_h = 40
+    total_w = max(560, 2 * pad + 2 * grid_w + gap_arrow)
+    total_h = header_h + legend_h + (n_ex + 1) * row_h + pad
+    cv = _Canvas(total_w, total_h, bg=(248, 247, 243))
+    cv.text(total_w // 2, 12, title, color=(24, 24, 22), scale=2, align="center")
+
+    used = sorted({v for pair in examples for g in pair for row in g for v in row} |
+                  {v for row in test_in for v in row})
+    # Draw compact color legend strip
+    ly = header_h
+    slot = max(58, (total_w - 2 * pad) // max(1, len(used)))
+    lx0 = (total_w - slot * len(used)) // 2
+    for i, cidx in enumerate(used):
+        sx = lx0 + i * slot
+        cv.rect(sx, ly, sx + 18, ly + 18, _ARC_PALETTE.get(cidx, (128, 128, 128)))
+        cv.rect(sx, ly, sx + 18, ly + 1, (71, 85, 105))
+        cv.rect(sx, ly + 17, sx + 18, ly + 18, (71, 85, 105))
+        lbl = f"{cidx}:{_ARC_COLOR_NAMES.get(cidx, str(cidx))}"
+        cv.text(sx + 22, ly + 5, lbl, color=(30, 41, 59), scale=1, align="left")
+
+    def draw_grid(x0, y0, g, label):
+        cv.text(x0 + (len(g[0]) * cell_px) // 2, y0 - 15, label, color=(51, 65, 85), scale=1, align="center")
+        rows = len(g)
+        cols = len(g[0])
+        for rr, row in enumerate(g):
+            for cc, val in enumerate(row):
+                cx0 = x0 + cc * cell_px
+                cy0 = y0 + rr * cell_px
+                cv.rect(cx0, cy0, cx0 + cell_px, cy0 + cell_px, _ARC_PALETTE.get(val, (15, 23, 42)))
+                cv.rect(cx0, cy0, cx0 + cell_px, cy0 + 2, (100, 116, 139))
+                cv.rect(cx0, cy0, cx0 + 2, cy0 + cell_px, (100, 116, 139))
+        cv.rect(x0, y0 + rows * cell_px - 2, x0 + cols * cell_px, y0 + rows * cell_px, (30, 41, 59))
+        cv.rect(x0 + cols * cell_px - 2, y0, x0 + cols * cell_px, y0 + rows * cell_px, (30, 41, 59))
+
+    content_x = (total_w - (2 * grid_w + gap_arrow)) // 2
+    for idx, (inp, out) in enumerate(examples):
+        y0 = header_h + legend_h + idx * row_h + 22
+        draw_grid(content_x, y0, inp, f"EX{idx + 1} IN")
+        # Crisp arrow between input and output
+        ax0 = content_x + grid_w + 10
+        ay = y0 + grid_h // 2
+        cv.rect(ax0, ay - 2, ax0 + gap_arrow - 24, ay + 2, (13, 148, 136))
+        cv.rect(ax0 + gap_arrow - 24, ay - 6, ax0 + gap_arrow - 18, ay + 6, (13, 148, 136))
+        cv.rect(ax0 + gap_arrow - 18, ay - 3, ax0 + gap_arrow - 13, ay + 3, (13, 148, 136))
+        draw_grid(content_x + grid_w + gap_arrow, y0, out, f"EX{idx + 1} OUT")
+
+    ty0 = header_h + legend_h + n_ex * row_h + 22
+    draw_grid(content_x, ty0, test_in, "TEST IN")
+    ax0 = content_x + grid_w + 10
+    ay = ty0 + grid_h // 2
+    cv.rect(ax0, ay - 2, ax0 + gap_arrow - 24, ay + 2, (217, 119, 6))
+    cv.rect(ax0 + gap_arrow - 24, ay - 6, ax0 + gap_arrow - 18, ay + 6, (217, 119, 6))
+    cv.rect(ax0 + gap_arrow - 18, ay - 3, ax0 + gap_arrow - 13, ay + 3, (217, 119, 6))
+    qx0 = content_x + grid_w + gap_arrow
+    cv.rect(qx0, ty0, qx0 + grid_w, ty0 + grid_h, (241, 245, 249))
+    cv.rect(qx0, ty0, qx0 + grid_w, ty0 + 3, (217, 119, 6))
+    cv.rect(qx0, ty0 + grid_h - 3, qx0 + grid_w, ty0 + grid_h, (217, 119, 6))
+    cv.rect(qx0, ty0, qx0 + 3, ty0 + grid_h, (217, 119, 6))
+    cv.rect(qx0 + grid_w - 3, ty0, qx0 + grid_w, ty0 + grid_h, (217, 119, 6))
+    cv.text(qx0 + grid_w // 2, ty0 + grid_h // 2 - 14, "OUTPUT", color=(180, 83, 9), scale=2, align="center")
+    return cv.to_data_url()

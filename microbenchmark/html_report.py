@@ -793,6 +793,7 @@ DOMAIN_GROUPS = (
         "segtree_beats_full", "lb_min_cost_flow", "sql_fifo_split", "bug_witness_set",
         "cal_range_chmin", "cal_sql_void_balance", "repo_multifile_bug",
         "cal_fp8_arith", "cal_hm_infer", "cal_sql_lifo_wash", "cal_bug_witness", "cal_repo_multifile",
+        "oi_dsu_rollback", "oi_tree_hld", "cal_oi_dsu_rollback", "cal_oi_tree_hld",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
@@ -807,6 +808,7 @@ DOMAIN_GROUPS = (
         "symbolic_trace", "constraint_schedule", "reasoning",
         "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_exact", "tsptw_9",
         "cal_poset_count_7", "cal_rcpsp_7", "cal_tsptw_11", "cal_poset_count_10", "cal_rcpsp_12",
+        "arc_rule_compose", "cal_arc_rule_compose",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instruction", "instructions", "formatting",
@@ -815,6 +817,7 @@ DOMAIN_GROUPS = (
         "state_patch_strict", "cal_parallel_tool_auth", "cal_state_patch",
         "tool_chain_incident", "cal_tool_chain_deploy",
         "cal_parallel_tool_guard", "cal_tool_recovery_hard", "cal_state_patch_bfs",
+        "mrcr_8needle_state", "cal_mrcr_8needle_state",
     })),
     ("Language & Grounding", frozenset({
         "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",
@@ -829,10 +832,12 @@ DOMAIN_GROUPS = (
         "world_knowledge_hard", "creative_constrained",
         "cal_policy_dag_16", "cal_release_memos_10", "cal_world_knowledge",
         "cal_de_en_localize", "cal_creative_constrained",
+        "nolima_semantic_8", "cal_nolima_semantic_8",
     })),
     ("Multimodal", frozenset({
         "vision_chart_qa", "vision_grid_path", "multimodal",
         "cal_vision_chart_qa", "cal_vision_grid_path",
+        "vision_arc_compose", "cal_vision_arc_compose",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
@@ -1242,6 +1247,17 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
             f'<div class="card"><div class="label">No Hallucinated Tools</div><div class="value">{_pct(tm.get("no_hallucinated_rate"))}</div><div class="meta">valid name &amp; count &le; expected</div></div>',
             f'<div class="card"><div class="label">Parallel Batch OK</div><div class="value">{_pct(tm.get("parallel_ok"))}</div><div class="meta">multi-call turns</div></div>',
             "</div>",
+        ])
+    tiers = rep_data.get("tiers")
+    if tiers:
+        tier_items = [
+            (str(t), [100.0 * m["accuracy"], None if m.get("content_accuracy") is None else 100.0 * m["content_accuracy"]],
+             f"{t} | Strict {_pct(m['accuracy'])} | Content {_pct(m.get('content_accuracy'))} | n={m['n']}")
+            for t, m in sorted(tiers.items(), key=lambda kv: (0 if kv[0] == "core" else 1, kv[0]))
+        ]
+        parts.extend([
+            "<h2>By Tier (Core vs. Breakthrough)</h2>",
+            f'<div class="chart-card">{_svg_grouped_bars(tier_items, [("Strict OK", "var(--accent)"), ("Content OK", "var(--accent-2)")], max_val=100.0, unit="%", title="Tier accuracy chart")}</div>',
         ])
     cats = rep_data.get("categories")
     if cats:
