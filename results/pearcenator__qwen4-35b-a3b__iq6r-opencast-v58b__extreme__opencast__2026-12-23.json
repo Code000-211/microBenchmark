@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "model": "Qwen4-35B-A3B",
+  "quantization": "IQ6R",
+  "suite": "extreme",
+  "max_tokens": null,
+  "label": "opencast-v58b",
+  "backend": "radiance",
+  "hardware": "4x Radeon AI PRO R9700 32GB (210W/-70mV, TP4)",
+  "date": "2026-12-24",
+  "overall": {
+    "n": 260,
+    "accuracy": 0.253846,
+    "overall_score": 25.24,
+    "token_efficiency_score": 1.59,
+    "mean_completion_tokens": 15278.43,
+    "cutoffs": 0,
+    "completed_accuracy": 0.253846,
+    "content_accuracy": 0.423077,
+    "format_accuracy": 0.534615,
+    "pair_accuracy": 0.153846,
+    "mean_wall_s": 82.945
+  },
+  "submitter": "Pearcenator",
+  "notes": "OpenCast v58b control vector (xhigh reasoning, preserve_thinking=true), Radiance v2.13.0+meeow, tp-wire=exact, bf16 KV, RADIANCE_AR_CODED=1, RADIANCE_HC_QUANT_E4M3=1 (lossy HC quant). Full 5x extreme (260/260, 0 cutoffs). Last 1 task retried once after grader PID hung.",
+  "config_sha256": "925d32e1f3a3f9f0c381b00484845eea3a66f80639662325b801c1bf420fd691",
+  "categories": {
+    "agentic_tools": {
+      "n": 40,
+      "accuracy": 0.05,
+      "cutoffs": 0,
+      "content_accuracy": 0.55
+    },
+    "coding_exec": {
+      "n": 50,
+      "accuracy": 0.18,
+      "cutoffs": 0,
+      "content_accuracy": 0.2
+    },
+    "creative": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "grounding": {
+      "n": 40,
+      "accuracy": 0.475,
+      "cutoffs": 0,
+      "content_accuracy": 0.725
+    },
+    "math_science": {
+      "n": 30,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.2
+    },
+    "multilingual": {
+      "n": 10,
+      "accuracy": 0.3,
+      "cutoffs": 0,
+      "content_accuracy": 0.3
+    },
+    "multimodal": {
+      "n": 20,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "reasoning": {
+      "n": 30,
+      "accuracy": 0.333333,
+      "cutoffs": 0,
+      "content_accuracy": 0.333333
+    },
+    "safety": {
+      "n": 30,
+      "accuracy": 0.433333,
+      "cutoffs": 0,
+      "content_accuracy": 0.666667
+    }
+  },
+  "domains": {
+    "agentic_long_ctx": {
+      "n": 10,
+      "accuracy": 0.8,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "biased_3way_race": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "bug_witness_set": {
+      "n": 10,
+      "accuracy": 0.3,
+      "cutoffs": 0,
+      "content_accuracy": 0.4
+    },
+    "burnside_necklace": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "creative_constrained": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "de_en_thousands_subj": {
+      "n": 10,
+      "accuracy": 0.3,
+      "cutoffs": 0,
+      "content_accuracy": 0.3
+    },
+    "frob_5coin_dio": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "indirect_injection_pair": {
+      "n": 10,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0
+    },
+    "lb_min_cost_flow": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "markov_cond_var": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "multi_hop_release_notes": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "parallel_tool_guard": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.3
+    },
+    "policy_dag_split": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "poset_count_8": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "rcpsp_optimal": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "repo_multifile_bug": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.6
+    },
+    "segtree_beats_full": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "simpsons_paradox_exact": {
+      "n": 10,
+      "accuracy": 0.3,
+      "cutoffs": 0,
+      "content_accuracy": 1.0
+    },
+    "sql_fifo_split": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "state_patch_strict": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.2
+    },
+    "tool_chain_incident": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "tool_recovery_hard": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0
+    },
+    "tsptw_9": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "vision_chart_qa": {
+      "n": 10,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0
+    },
+    "vision_grid_path": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0
+    },
+    "world_knowledge_hard": {
+      "n": 10,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0
+    }
+  },
+  "config_path": "results/configs/pearcenator__qwen4-35b-a3b__iq6r-opencast-v58b__extreme__opencast__2026-12-23.yaml",
+  "lossless": false
+}
