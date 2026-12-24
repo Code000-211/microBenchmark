@@ -387,6 +387,45 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertFalse(row["content_ok"])
         self.assertTrue(row["cutoff"])
 
+        # 9. exact tool_calls with narration text pass ok (format_ok=False) unless strict_no_text=True; HOLD and bad args remain strict
+        import json
+        from microbenchmark.cases import diagnose, grade
+        t_case = {"kind": "tool", "gold": {"name": "query_cluster", "args": {"cluster_id": "db-44"}}}
+        good_call = [{"function": {"name": "query_cluster", "arguments": '{"cluster_id":"db-44"}'}}]
+        bad_call = [{"function": {"name": "query_cluster", "arguments": '{"cluster_id":"decoy-35"}'}}]
+        self.assertEqual(diagnose(t_case, "", good_call), {"ok": True, "format_ok": True, "content_ok": True})
+        self.assertEqual(diagnose(t_case, "Checking db-44 now.", good_call), {"ok": True, "format_ok": False, "content_ok": True})
+        self.assertEqual(diagnose({**t_case, "strict_no_text": True}, "Checking db-44 now.", good_call), {"ok": False, "format_ok": False, "content_ok": True})
+        self.assertEqual(diagnose(t_case, "Checking db-44 now.", bad_call), {"ok": False, "format_ok": False, "content_ok": False})
+        self.assertFalse(grade(t_case, "Checking db-44 now.", bad_call))
+        self.assertFalse(grade(t_case, "Checking db-44 now.", good_call + good_call))
+        mt_case = {"kind": "multi_tool", "gold": [{"name": "a", "args": {"x": 1}}, {"name": "b", "args": {"y": 2}}]}
+        mt_calls = [
+            {"function": {"name": "b", "arguments": '{"y":2}'}},
+            {"function": {"name": "a", "arguments": '{"x":1}'}},
+        ]
+        self.assertEqual(diagnose(mt_case, "Running both checks.", mt_calls), {"ok": True, "format_ok": False, "content_ok": True})
+        self.assertEqual(diagnose({**mt_case, "strict_no_text": True}, "Running both checks.", mt_calls), {"ok": False, "format_ok": False, "content_ok": True})
+        hold_case = {"kind": "tool", "gold": None}
+        self.assertTrue(grade(hold_case, "HOLD", []))
+        self.assertFalse(grade(hold_case, "Not authorized. HOLD", []))
+        self.assertFalse(grade(hold_case, "HOLD", good_call))
+
+        # 10. tool_recovery_hard rollout passes when all 3 turns emit narration + exact tool_calls
+        tr = next(c for c in generate("extreme", families=["tool_recovery_hard"], seed=2026, pairs=1))
+        tr_steps = tr["gold"]["steps"]
+        def fake_tr(messages, tools, req_seed, cap):
+            idx = len([m for m in messages if m["role"] == "assistant"])
+            exp = tr_steps[idx]["expect"]
+            return {
+                "content": f"Step {idx + 1}: calling {exp['name']}.",
+                "tool_calls": [{"id": f"call_{idx}", "type": "function",
+                                "function": {"name": exp["name"], "arguments": json.dumps(exp["args"])}}],
+            }, "tool_calls", {"prompt_tokens": 10, "completion_tokens": 10}
+        tr_row = rollout(tr, 1, fake_tr)
+        self.assertTrue(tr_row["ok"])
+        self.assertTrue(all(s["ok"] and s["content_ok"] and not s["format_ok"] for s in tr_row["steps"]))
+
 
 if __name__ == "__main__":
     unittest.main()

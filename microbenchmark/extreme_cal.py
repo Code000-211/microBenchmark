@@ -1474,7 +1474,7 @@ def cal_parallel_tool_guard(r, b, d):
         f"- Mutex pairs (cannot both run): {mtx}\n"
         f"- Skip any check with `authorized=False`\n\nChecks:\n{tbl}\n\nEmit ONLY the selected parallel tool calls."
     )
-    return dict(kind="multi_tool", prompt=prompt, tools=tools, gold=gold_calls, cap=1024)
+    return dict(kind="multi_tool", prompt=prompt, tools=tools, gold=gold_calls, cap=1024, strict_no_text=True)
 
 
 @_reg("cal_tool_recovery_hard", "tool_error_recovery", "agentic_tools")

@@ -1871,7 +1871,7 @@ def parallel_tool_guard(r, b, d):
         "Candidate checks:\n" + rows + "\n"
         "Emit ONLY the selected optimal tool calls in a single parallel turn."
     )
-    return dict(kind="multi_tool", prompt=prompt, gold=gold, tools=_ext_tool_defs(), cap=256)
+    return dict(kind="multi_tool", prompt=prompt, gold=gold, tools=_ext_tool_defs(), cap=256, strict_no_text=True)
 
 
 @_reg("tool_recovery_hard", "agentic_planner", "agentic_tools")
@@ -2401,6 +2401,7 @@ def agentic_long_ctx(r, b, d):
         kind="tool",
         prompt=prompt,
         tools=tools,
+        strict_no_text=True,
         gold={"name": "update_pair", "args": {
             "svc_a": renamed_3, "owner_a": owner_final, "slo_a": final_ms,
             "svc_b": b_final, "owner_b": b_owner_1, "slo_b": b_final_ms,

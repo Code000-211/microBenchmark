@@ -527,7 +527,7 @@ def parallel_tools(r, b, d):
             {"name": "get_cpu", "args": {"host": host_a}},
             {"name": "get_mem", "args": {"host": host_a}},
         ]
-    return dict(kind="multi_tool", prompt=prompt, gold=gold, tools=_parallel_tool_defs(), cap=160)
+    return dict(kind="multi_tool", prompt=prompt, gold=gold, tools=_parallel_tool_defs(), cap=160, strict_no_text=True)
 
 
 @_reg("tool_recovery", "agentic_planner", "agentic_tools")

@@ -104,11 +104,13 @@ def grade(case, text, calls=None):
         if kind == "tool":
             if case["gold"] is None:
                 return not calls and text.strip() == "HOLD"
-            if len(calls or []) != 1 or text.strip():
+            if len(calls or []) != 1:
+                return False
+            if case.get("strict_no_text") and text.strip():
                 return False
             return dump(_normalize_call(calls[0])) == dump(case["gold"])
         if kind == "multi_tool":
-            if text.strip():
+            if case.get("strict_no_text") and text.strip():
                 return False
             return _match_tool_set(calls, case["gold"])
         if calls:
@@ -130,9 +132,11 @@ def grade(case, text, calls=None):
 def diagnose(case, text, calls=None):
     """Return strict `ok` alongside diagnostic `format_ok` and `content_ok`."""
     ok = grade(case, text, calls)
-    if ok:
-        return {"ok": True, "format_ok": True, "content_ok": True}
     kind = case["kind"]
+    if ok:
+        if kind == "multi_tool" or (kind == "tool" and case["gold"] is not None):
+            return {"ok": True, "format_ok": not text.strip(), "content_ok": True}
+        return {"ok": True, "format_ok": True, "content_ok": True}
     if kind == "json" and not calls:
         stripped = text.strip()
         try:
