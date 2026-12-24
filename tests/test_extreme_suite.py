@@ -463,7 +463,7 @@ class TestExtremeSuite(unittest.TestCase):
         from microbenchmark.leaderboard import build_submission, render_leaderboard_html
         stop = {"with", "from", "that", "this", "into", "over", "across", "during", "after", "before", "above", "below", "inside", "near", "their", "them"}
         for specs in (bt._NOLIMA_EXT_SPECS, bt._NOLIMA_CAL_SPECS):
-            for key, clue, tpl, _ in specs:
+            for key, clue, tpl, _dec, _rev, _rng in specs:
                 cw = set(_re.findall(r"[a-z]{4,}", clue.lower())) - stop
                 nw = set(_re.findall(r"[a-z]{4,}", tpl.lower())) - stop
                 self.assertFalse(cw & nw, f"NoLiMa keyword leak in {key}: {cw & nw}")

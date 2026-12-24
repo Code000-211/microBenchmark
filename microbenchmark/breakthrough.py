@@ -1,16 +1,16 @@
-"""Frontier 'breakthrough' paired families for `extreme` and disjoint `extreme-cal`.
+"""Frontier 'breakthrough' paired families (v2 — hardened) for `extreme` and `extreme-cal`.
 
-Adds 6 contamination-free, procedurally generated families (+12 tasks) to each
+Adds 6 contamination-free, procedurally generated frontier tasks (+12 tasks) to each
 suite, bringing both `extreme` and `extreme-cal` to 64 tasks (32 families) with
 exact 1:1 area/category parity and zero overlap. All tasks carry
 `tier="breakthrough"`:
 
-1. `arc_rule_compose` / `cal_arc_rule_compose`          (reasoning, text ARC-style)
-2. `vision_arc_compose` / `cal_vision_arc_compose`      (multimodal, PNG ARC-style)
-3. `oi_dsu_rollback` / `cal_oi_dsu_rollback`            (coding_exec, offline DSU)
-4. `oi_tree_hld` / `cal_oi_tree_hld`                    (coding_exec, HLD / tree queries)
-5. `nolima_semantic_8` / `cal_nolima_semantic_8`        (grounding, zero-literal-match 110k)
-6. `mrcr_8needle_state` / `cal_mrcr_8needle_state`      (agentic_tools, 8-needle MRCR 110k)
+1. `arc_rule_compose` / `cal_arc_rule_compose`          (reasoning, variable-size / 8x8 ARC-AGI-2)
+2. `vision_arc_compose` / `cal_vision_arc_compose`      (multimodal, 4-quadrant / bbox PNG ARC-AGI-2)
+3. `oi_dsu_rollback` / `cal_oi_dsu_rollback`            (coding_exec, GF(2) XOR-basis rollback / dynamic MSF)
+4. `oi_tree_hld` / `cal_oi_tree_hld`                    (coding_exec, dynamic Link-Cut affine / tree path k-th w/ updates)
+5. `nolima_semantic_8` / `cal_nolima_semantic_8`        (grounding, multi-hop zero-overlap w/ decoys & revisions)
+6. `mrcr_8needle_state` / `cal_mrcr_8needle_state`      (agentic_tools, coupled 8-needle swap/clone/revert MRCR)
 """
 from collections import Counter, deque
 import json
@@ -35,7 +35,7 @@ def _reg(split, domain, route, category):
 
 
 # =====================================================================
-# Grid / ARC-AGI-2-Style Compositional Helpers
+# Grid / ARC-AGI-2-Style Hardened Compositional Helpers
 # =====================================================================
 
 def _copy_grid(g):
@@ -52,6 +52,14 @@ def _transpose(g):
     return [[g[r][c] for r in range(h)] for c in range(w)]
 
 
+def _gravity_right(g):
+    out = []
+    for row in g:
+        nz = [v for v in row if v != 0]
+        out.append([0] * (len(row) - len(nz)) + nz)
+    return out
+
+
 def _gravity_down(g):
     h, w = len(g), len(g[0])
     out = [[0] * w for _ in range(h)]
@@ -62,160 +70,128 @@ def _gravity_down(g):
     return out
 
 
-def _gravity_left(g):
-    out = []
-    for row in g:
-        nz = [v for v in row if v != 0]
-        out.append(nz + [0] * (len(row) - len(nz)))
-    return out
-
-
-def _gravity_right(g):
-    out = []
-    for row in g:
-        nz = [v for v in row if v != 0]
-        out.append([0] * (len(row) - len(nz)) + nz)
-    return out
-
-
-def _bbox_largest_frame(g, frame_color=8):
-    """Draw a 1-cell bounding-box border of `frame_color` on 0-cells around the largest non-0 component."""
+def _components(g):
+    """Return list of (color, [(r, c), ...]) for 4-connected nonzero components."""
     h, w = len(g), len(g[0])
     seen = [[False] * w for _ in range(h)]
-    best = []
+    comps = []
     for r in range(h):
         for c in range(w):
             if g[r][c] != 0 and not seen[r][c]:
                 col = g[r][c]
                 q = deque([(r, c)])
                 seen[r][c] = True
-                comp = []
+                cells = []
                 while q:
                     cr, cc = q.popleft()
-                    comp.append((cr, cc))
+                    cells.append((cr, cc))
                     for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                         nr, nc = cr + dr, cc + dc
                         if 0 <= nr < h and 0 <= nc < w and not seen[nr][nc] and g[nr][nc] == col:
                             seen[nr][nc] = True
                             q.append((nr, nc))
-                if len(comp) > len(best):
-                    best = comp
-    out = _copy_grid(g)
-    if not best:
-        return out
-    r0 = min(r for r, _ in best)
-    r1 = max(r for r, _ in best)
-    c0 = min(c for _, c in best)
-    c1 = max(c for _, c in best)
-    for r in range(max(0, r0 - 1), min(h, r1 + 2)):
-        for c in range(max(0, c0 - 1), min(w, c1 + 2)):
-            if r in (r0 - 1, r1 + 1) or c in (c0 - 1, c1 + 1):
-                if out[r][c] == 0:
-                    out[r][c] = frame_color
-    return out
+                comps.append((col, cells))
+    return comps
 
 
-def _arc_rule_ext_b0(g):
-    """(1) Frame largest non-0 component with 8; (2) reverse rows with odd nonzero count; (3) connect aligned matching pairs (!=0,8)."""
-    out = _bbox_largest_frame(g, frame_color=8)
-    h, w = len(out), len(out[0])
-    out = [list(reversed(row)) if sum(1 for v in row if v != 0) % 2 == 1 else list(row) for row in out]
-    # Bridge same-color pairs in rows and columns across 0-cells (colors other than 0 and 8)
-    bridged = _copy_grid(out)
-    for r in range(h):
-        pos = {}
-        for c in range(w):
-            v = out[r][c]
-            if v not in (0, 8):
-                pos.setdefault(v, []).append(c)
-        for v, cs in pos.items():
-            if len(cs) >= 2:
-                for c in range(cs[0] + 1, cs[-1]):
-                    if out[r][c] == 0:
-                        bridged[r][c] = v
-    for c in range(w):
-        pos = {}
-        for r in range(h):
-            v = out[r][c]
-            if v not in (0, 8):
-                pos.setdefault(v, []).append(r)
-        for v, rs in pos.items():
-            if len(rs) >= 2:
-                for r in range(rs[0] + 1, rs[-1]):
-                    if out[r][c] == 0:
-                        bridged[r][c] = v
-    return bridged
+def _arc_ext_b0(g):
+    """Variable-size output:
+    1. Find unique largest 4-connected nonzero component (tie -> lowest color) and crop its bounding box.
+    2. Fill 0-cells inside the bbox with the color of the smallest other component (tie -> lowest color).
+    3. If component count is odd, flip horizontally; else flip vertically.
+    4. Rotate 90° CW if bbox cell count (h*w) is even.
+    """
+    comps = _components(g)
+    if len(comps) < 2:
+        return [[0]]
+    big_col, big = max(comps, key=lambda x: (len(x[1]), -x[0]))
+    others = [x for x in comps if x[1] is not big]
+    small_col, _ = min(others, key=lambda x: (len(x[1]), x[0]))
+    r0 = min(r for r, _ in big)
+    r1 = max(r for r, _ in big)
+    c0 = min(c for _, c in big)
+    c1 = max(c for _, c in big)
+    bset = set(big)
+    box = [[big_col if (r, c) in bset else small_col for c in range(c0, c1 + 1)] for r in range(r0, r1 + 1)]
+    if len(comps) % 2 == 1:
+        box = [list(reversed(row)) for row in box]
+    else:
+        box = list(reversed(box))
+    if (len(box) * len(box[0])) % 2 == 0:
+        box = _rot90_cw(box)
+    return box
 
 
-def _arc_rule_ext_b1(g):
-    """(1) Gravity down; (2) rotate 90° clockwise; (3) recolor isolated nonzero pixels (no same-color orth neighbor) to 9."""
-    s1 = _rot90_cw(_gravity_down(g))
-    h, w = len(s1), len(s1[0])
-    out = _copy_grid(s1)
+def _arc_ext_b1(g):
+    """8x8 rule:
+    1. Mark every nonzero cell that has BOTH at least one horizontal AND at least one vertical same-color neighbor as 9.
+    2. Gravity right per row.
+    3. Transpose.
+    4. Reverse the row order of any row containing a 9 (swap r with h-1-r among those rows? Simpler: reverse rows that contain 9).
+    """
+    h, w = len(g), len(g[0])
+    s1 = _copy_grid(g)
     for r in range(h):
         for c in range(w):
-            v = s1[r][c]
+            v = g[r][c]
             if v == 0:
                 continue
-            has_same = False
-            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                nr, nc = r + dr, c + dc
-                if 0 <= nr < h and 0 <= nc < w and s1[nr][nc] == v:
-                    has_same = True
-                    break
-            if not has_same:
-                out[r][c] = 9
-    return out
+            has_h = (c > 0 and g[r][c - 1] == v) or (c + 1 < w and g[r][c + 1] == v)
+            has_v = (r > 0 and g[r - 1][c] == v) or (r + 1 < h and g[r + 1][c] == v)
+            if has_h and has_v:
+                s1[r][c] = 9
+    s2 = _transpose(_gravity_right(s1))
+    return [list(reversed(row)) if 9 in row else list(row) for row in s2]
 
 
-def _fill_enclosed_zeros(g, fill=7):
+def _arc_cal_b0(g):
+    """Variable-size output: extract smallest component's bbox (tie -> largest color), fill 0s with largest other component color, rotate 90° CW if total nonzero cells is odd, else 180°."""
+    comps = _components(g)
+    if len(comps) < 2:
+        return [[0]]
+    sm_col, sm = min(comps, key=lambda x: (len(x[1]), -x[0]))
+    others = [x for x in comps if x[1] is not sm]
+    big_col, _ = max(others, key=lambda x: (len(x[1]), x[0]))
+    r0 = min(r for r, _ in sm)
+    r1 = max(r for r, _ in sm)
+    c0 = min(c for _, c in sm)
+    c1 = max(c for _, c in sm)
+    sset = set(sm)
+    box = [[sm_col if (r, c) in sset else big_col for c in range(c0, c1 + 1)] for r in range(r0, r1 + 1)]
+    nz_tot = sum(1 for row in g for v in row if v != 0)
+    if nz_tot % 2 == 1:
+        box = _rot90_cw(box)
+    else:
+        box = [list(reversed(row)) for row in reversed(box)]
+    return box
+
+
+def _arc_cal_b1(g):
+    """8x8 rule:
+    1. Any 0-cell with >= 2 distinct nonzero orthogonal neighbor colors becomes 8.
+    2. Gravity down per column.
+    3. Swap every adjacent pair of rows (0<->1, 2<->3, 4<->5, 6<->7).
+    4. Any cell equal to its diagonally opposite neighbor (h-1-r, w-1-c) and nonzero becomes 7.
+    """
     h, w = len(g), len(g[0])
-    reach = [[False] * w for _ in range(h)]
-    q = deque()
-    for r in range(h):
-        for c in (0, w - 1):
-            if g[r][c] == 0 and not reach[r][c]:
-                reach[r][c] = True
-                q.append((r, c))
-    for c in range(w):
-        for r in (0, h - 1):
-            if g[r][c] == 0 and not reach[r][c]:
-                reach[r][c] = True
-                q.append((r, c))
-    while q:
-        r, c = q.popleft()
-        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            nr, nc = r + dr, c + dc
-            if 0 <= nr < h and 0 <= nc < w and not reach[nr][nc] and g[nr][nc] == 0:
-                reach[nr][nc] = True
-                q.append((nr, nc))
-    return [[fill if (g[r][c] == 0 and not reach[r][c]) else g[r][c] for c in range(w)] for r in range(h)]
-
-
-def _arc_rule_cal_b0(g):
-    """(1) Fill enclosed 0-holes with 7; (2) vertical flip; (3) swap top-2 nonzero non-7 colors."""
-    s1 = list(reversed(_fill_enclosed_zeros(g, fill=7)))
-    cnt = Counter(v for row in s1 for v in row if v not in (0, 7))
-    if len(cnt) < 2:
-        return s1
-    ranked = sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))
-    a, b = ranked[0][0], ranked[1][0]
-    swap = {a: b, b: a}
-    return [[swap.get(v, v) for v in row] for row in s1]
-
-
-def _arc_rule_cal_b1(g):
-    """(1) Gravity left; (2) transpose; (3) each 5 stamps orthogonal 0-neighbors with 4."""
-    s1 = _transpose(_gravity_left(g))
-    h, w = len(s1), len(s1[0])
-    out = _copy_grid(s1)
+    s1 = _copy_grid(g)
     for r in range(h):
         for c in range(w):
-            if s1[r][c] == 5:
-                for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                    nr, nc = r + dr, c + dc
-                    if 0 <= nr < h and 0 <= nc < w and out[nr][nc] == 0:
-                        out[nr][nc] = 4
+            if g[r][c] == 0:
+                cols = {g[r + dr][c + dc] for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                        if 0 <= r + dr < h and 0 <= c + dc < w and g[r + dr][c + dc] != 0}
+                if len(cols) >= 2:
+                    s1[r][c] = 8
+    s2 = _gravity_down(s1)
+    s3 = []
+    for r in range(0, h, 2):
+        s3.append(list(s2[r + 1]))
+        s3.append(list(s2[r]))
+    out = _copy_grid(s3)
+    for r in range(h):
+        for c in range(w):
+            if s3[r][c] != 0 and s3[r][c] == s3[h - 1 - r][w - 1 - c]:
+                out[r][c] = 7
     return out
 
 
@@ -223,63 +199,70 @@ def _fmt_grid_text(g):
     return "\n".join(" ".join(str(x) for x in row) for row in g)
 
 
-def _sample_arc_text_grid(r, b, size, colors):
-    if b == 0:
-        g = [[0] * size for _ in range(size)]
-        # Plant a solid 2x2 or L-shape anchor + scattered color pairs
-        ar, ac = r.randrange(1, size - 2), r.randrange(1, size - 2)
-        acol = r.choice(colors)
-        for dr, dc in ((0, 0), (0, 1), (1, 0)):
-            g[ar + dr][ac + dc] = acol
-        if r.random() < 0.7:
-            g[ar + 1][ac + 1] = acol
-        for _ in range(r.randrange(5, 9)):
-            g[r.randrange(size)][r.randrange(size)] = r.choice(colors)
-        return g
+def _sample_arc_ext_b0(r):
+    size = 8
     g = [[0] * size for _ in range(size)]
-    for _ in range(r.randrange(8, 13)):
+    # Plant one clear largest non-rectangular shape + 2..3 smaller components
+    colors = r.sample([1, 2, 3, 4, 5, 6], 4)
+    big_c = colors[0]
+    r0, c0 = r.randrange(0, 4), r.randrange(0, 4)
+    bh, bw = r.randrange(3, 5), r.randrange(3, 5)
+    # Build connected L/U/T shape spanning full bbox
+    for c in range(c0, c0 + bw):
+        g[r0][c] = big_c
+    for rr in range(r0, r0 + bh):
+        g[rr][c0] = big_c
+    if r.random() < 0.7:
+        for rr in range(r0, r0 + bh):
+            if rr % 2 == 0 or r.random() < 0.5:
+                g[rr][c0 + bw - 1] = big_c
+    # Add 2..3 smaller distinct-size components safely separated
+    for ci, sz in enumerate(r.sample([1, 2, 3], r.choice([2, 3]))):
+        col = colors[ci + 1]
+        for _ in range(30):
+            sr, sc = r.randrange(size), r.randrange(size)
+            pts = [(sr, sc)]
+            for k in range(1, sz):
+                if sc + k < size:
+                    pts.append((sr, sc + k))
+            if len(pts) == sz and all(g[pr][pc] == 0 for pr, pc in pts):
+                for pr, pc in pts:
+                    g[pr][pc] = col
+                break
+    return g
+
+
+def _sample_arc_ext_b1(r):
+    size = 8
+    g = [[0] * size for _ in range(size)]
+    colors = [1, 2, 3, 4, 5]
+    # Plant 1..2 L-corners so rule 1 fires on every example
+    for _ in range(r.randrange(2, 4)):
+        col = r.choice(colors)
+        rr, cc = r.randrange(1, size - 1), r.randrange(1, size - 1)
+        g[rr][cc] = col
+        g[rr + r.choice((-1, 1))][cc] = col
+        g[rr][cc + r.choice((-1, 1))] = col
+    for _ in range(r.randrange(10, 16)):
         g[r.randrange(size)][r.randrange(size)] = r.choice(colors)
     return g
 
 
-def _sample_cal_arc_text_grid(r, b, size, colors):
-    g = [[0] * size for _ in range(size)]
-    if b == 0:
-        # Plant a closed ring enclosing at least one 0 hole
-        rc = r.choice(colors)
-        r0, c0 = r.randrange(0, size - 3), r.randrange(0, size - 3)
-        for dr in range(3):
-            for dc in range(3):
-                if (dr, dc) != (1, 1):
-                    g[r0 + dr][c0 + dc] = rc
-        other_cols = [c for c in colors if c != rc]
-        for _ in range(r.randrange(3, 6)):
-            rr, cc = r.randrange(size), r.randrange(size)
-            if (rr, cc) != (r0 + 1, c0 + 1) and g[rr][cc] == 0:
-                g[rr][cc] = r.choice(other_cols)
-        return g
-    # Ensure at least one 5 and several other cells
-    g[r.randrange(size)][r.randrange(size)] = 5
-    for _ in range(r.randrange(8, 13)):
-        g[r.randrange(size)][r.randrange(size)] = r.choice(colors)
-    return g
-
-
-def _make_arc_text_case(r, b, rule_fn, sampler, size, colors, n_ex=4):
+def _make_arc_text_case(r, rule_fn, sampler, n_ex=4):
     examples = []
     for _ in range(n_ex):
-        for _try in range(40):
-            inp = sampler(r, b, size, colors)
+        for _try in range(80):
+            inp = sampler(r)
             out = rule_fn(inp)
-            if out != inp and any(v != 0 for row in out for v in row):
+            if out != inp and len(out) >= 2 and len(out[0]) >= 2 and any(v != 0 for row in out for v in row):
                 examples.append((inp, out))
                 break
     while True:
-        test_in = sampler(r, b, size, colors)
+        test_in = sampler(r)
         test_out = rule_fn(test_in)
-        if test_out != test_in and all(test_in != ex[0] for ex in examples):
+        if test_out != test_in and len(test_out) >= 2 and len(test_out[0]) >= 2 and all(test_in != ex[0] for ex in examples):
             break
-    lines = ["Infer the exact deterministic grid-transformation rule from the input -> output training examples (values 0..9, 0 is background), then apply it to the TEST grid.\n"]
+    lines = ["Infer the exact deterministic grid-transformation rule from the input -> output training examples (values 0..9, 0 is background; output dimensions may differ from input dimensions), then apply it to the TEST grid.\n"]
     for idx, (inp, out) in enumerate(examples, 1):
         lines.append(f"Example {idx} IN:\n{_fmt_grid_text(inp)}\nExample {idx} OUT:\n{_fmt_grid_text(out)}\n")
     lines.append(f"TEST IN:\n{_fmt_grid_text(test_in)}\n")
@@ -290,91 +273,151 @@ def _make_arc_text_case(r, b, rule_fn, sampler, size, colors, n_ex=4):
 @_reg("extreme", "arc_rule_compose", "deep_reasoning", "reasoning")
 def arc_rule_compose(r, b, d):
     if b == 0:
-        return _make_arc_text_case(r, 0, _arc_rule_ext_b0, _sample_arc_text_grid, 6, [1, 2, 3, 4])
-    return _make_arc_text_case(r, 1, _arc_rule_ext_b1, _sample_arc_text_grid, 6, [1, 2, 3, 5])
+        return _make_arc_text_case(r, _arc_ext_b0, _sample_arc_ext_b0)
+    return _make_arc_text_case(r, _arc_ext_b1, _sample_arc_ext_b1)
+
+
+def _sample_arc_cal_b0(r):
+    """Guarantee smallest component has bbox >= 2x2 so output is always non-trivial."""
+    size = 8
+    g = [[0] * size for _ in range(size)]
+    colors = r.sample([1, 2, 3, 4, 5, 6], 3)
+    # Smallest component: 3-cell L-shape (2x2 bbox)
+    sc_col = colors[0]
+    sr, sc = r.randrange(0, 3), r.randrange(0, 3)
+    for dr, dc in ((0, 0), (1, 0), (1, 1)):
+        g[sr + dr][sc + dc] = sc_col
+    # Larger component: 5..7-cell shape in opposite corner
+    bc_col = colors[1]
+    br, bc = r.randrange(4, 6), r.randrange(4, 6)
+    for dr, dc in ((0, 0), (0, 1), (0, 2), (1, 0), (2, 0)):
+        if br + dr < size and bc + dc < size:
+            g[br + dr][bc + dc] = bc_col
+    return g
 
 
 @_reg("extreme_cal", "cal_arc_rule_compose", "deep_reasoning", "reasoning")
 def cal_arc_rule_compose(r, b, d):
     if b == 0:
-        return _make_arc_text_case(r, 0, _arc_rule_cal_b0, _sample_cal_arc_text_grid, 6, [1, 2, 3, 6])
-    return _make_arc_text_case(r, 1, _arc_rule_cal_b1, _sample_cal_arc_text_grid, 6, [1, 2, 3, 5])
+        return _make_arc_text_case(r, _arc_cal_b0, _sample_arc_cal_b0)
+    return _make_arc_text_case(r, _arc_cal_b1, _sample_arc_ext_b1)
 
 
 # =====================================================================
-# 2. Visual ARC-AGI-2-Style PNG Puzzles (multimodal, breakthrough)
+# 2. Visual ARC-AGI-2-Style Hardened PNG Puzzles (multimodal)
 # =====================================================================
 
-def _vis_rule_ext_b0(g):
-    """Rotate 90° CW, swap blue(1)<->red(2), and hollow any interior cell (4 orth same-color neighbors) to 0."""
-    s1 = _rot90_cw(g)
-    sw = {1: 2, 2: 1}
-    s2 = [[sw.get(v, v) for v in row] for row in s1]
-    h, w = len(s2), len(s2[0])
-    out = _copy_grid(s2)
-    for r in range(1, h - 1):
-        for c in range(1, w - 1):
-            v = s2[r][c]
-            if v != 0 and all(s2[r + dr][c + dc] == v for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1))):
-                out[r][c] = 0
-    return out
-
-
-def _vis_rule_ext_b1(g):
-    """Complete 4-way mirror symmetry from the top-left quadrant (3x3 -> 6x6) and paint the center 2x2 nonzero cells yellow(4)."""
-    h, w = len(g), len(g[0])
-    out = [[0] * w for _ in range(h)]
-    for r in range(h // 2):
-        for c in range(w // 2):
-            v = g[r][c]
-            out[r][c] = v
-            out[r][w - 1 - c] = v
-            out[h - 1 - r][c] = v
-            out[h - 1 - r][w - 1 - c] = v
-    for r in (h // 2 - 1, h // 2):
-        for c in (w // 2 - 1, w // 2):
-            if out[r][c] != 0:
+def _vis_quad_xor_transform(g, flip_q2=True, rot_q4=True):
+    """Input: 9x9 grid split by gray(9) cross at row=4, col=4 into four 4x4 quadrants (TL=1, TR=2, BL=3, BR=5).
+    Wait: use each quadrant's nonzero cells transformed into TL coordinates:
+      TL: identity
+      TR: horizontal mirror (if flip_q2)
+      BL: vertical mirror
+      BR: 180° rotation (if rot_q4)
+    Output 4x4:
+      - 0 cells active -> 0
+      - 1 cell active -> that cell's color
+      - >=2 cells active -> 4 (yellow)
+    """
+    q_tl = [[g[r][c] for c in range(4)] for r in range(4)]
+    q_tr = [[g[r][c] for c in range(5, 9)] for r in range(4)]
+    q_bl = [[g[r][c] for c in range(4)] for r in range(5, 9)]
+    q_br = [[g[r][c] for c in range(5, 9)] for r in range(5, 9)]
+    if flip_q2:
+        q_tr = [list(reversed(row)) for row in q_tr]
+    q_bl = list(reversed(q_bl))
+    if rot_q4:
+        q_br = [list(reversed(row)) for row in reversed(q_br)]
+    out = [[0] * 4 for _ in range(4)]
+    for r in range(4):
+        for c in range(4):
+            hits = [q[r][c] for q in (q_tl, q_tr, q_bl, q_br) if q[r][c] != 0]
+            if len(hits) == 1:
+                out[r][c] = hits[0]
+            elif len(hits) >= 2:
                 out[r][c] = 4
     return out
 
 
-def _vis_rule_cal_b0(g):
-    """Transpose, cycle colors 1->3->5->1, and zero out all border cells."""
-    s1 = _transpose(g)
-    cyc = {1: 3, 3: 5, 5: 1}
-    h, w = len(s1), len(s1[0])
-    out = []
-    for r in range(h):
-        row = []
-        for c in range(w):
-            if r in (0, h - 1) or c in (0, w - 1):
-                row.append(0)
-            else:
-                row.append(cyc.get(s1[r][c], s1[r][c]))
-        out.append(row)
-    return out
+def _vis_asym_crop(g, rot_cw=True):
+    """Input: 8x8 with 3 distinct colored components: 2 symmetric (under H or V flip), 1 strictly asymmetric.
+    Output: cropped bbox of the asymmetric component, rotated 90° CW (or 180° if not rot_cw), with 0->6(cyan) and color preserved.
+    """
+    comps = _components(g)
+    def crop(cells, col):
+        r0 = min(r for r, _ in cells); r1 = max(r for r, _ in cells)
+        c0 = min(c for _, c in cells); c1 = max(c for _, c in cells)
+        s = set(cells)
+        return [[col if (r, c) in s else 0 for c in range(c0, c1 + 1)] for r in range(r0, r1 + 1)]
+    def is_sym(box):
+        h_flip = [list(reversed(row)) for row in box]
+        v_flip = list(reversed(box))
+        return box == h_flip or box == v_flip
+    asyms = [(col, crop(cells, col)) for col, cells in comps if not is_sym(crop(cells, col))]
+    if not asyms:
+        return [[0]]
+    col, box = asyms[0]
+    box = [[6 if v == 0 else v for v in row] for row in box]
+    return _rot90_cw(box) if rot_cw else [list(reversed(row)) for row in reversed(box)]
 
 
-def _vis_rule_cal_b1(g):
-    """Gravity right, vertical flip, and recolor isolated nonzero cells to yellow(4)."""
-    s1 = list(reversed(_gravity_right(g)))
-    h, w = len(s1), len(s1[0])
-    out = _copy_grid(s1)
-    for r in range(h):
-        for c in range(w):
-            v = s1[r][c]
-            if v == 0:
-                continue
-            if not any(0 <= r + dr < h and 0 <= c + dc < w and s1[r + dr][c + dc] == v
-                       for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1))):
-                out[r][c] = 4
-    return out
+def _samp_quad9(rng):
+    g = [[0] * 9 for _ in range(9)]
+    for i in range(9):
+        g[4][i] = 9
+        g[i][4] = 9
+    quads = ((0, 0, 1), (0, 5, 2), (5, 0, 3), (5, 5, 5))
+    for r0, c0, col in quads:
+        for _ in range(rng.randrange(3, 6)):
+            g[r0 + rng.randrange(4)][c0 + rng.randrange(4)] = col
+    return g
 
 
-def _make_vis_arc_case(r, b, rule_fn, sampler, title):
+def _samp_asym8(rng):
+    sym_shapes = [
+        [(0, 0), (0, 1), (1, 0), (1, 1)],         # 2x2 square (symmetric)
+        [(0, 1), (1, 0), (1, 1), (1, 2)],         # T (H-symmetric)
+        [(0, 0), (0, 1), (0, 2)],                 # bar (both)
+    ]
+    asym_shapes = [
+        [(0, 0), (1, 0), (2, 0), (2, 1)],         # L (asymmetric)
+        [(0, 0), (0, 1), (1, 1), (1, 2)],         # S (asymmetric)
+        [(0, 0), (1, 0), (1, 1), (2, 1), (2, 2)], # stair (asymmetric)
+    ]
+    while True:
+        g = [[0] * 8 for _ in range(8)]
+        cols = rng.sample([1, 2, 3, 5], 3)
+        ok = True
+        for ci, shape in enumerate([rng.choice(asym_shapes), rng.choice(sym_shapes), rng.choice(sym_shapes)]):
+            placed = False
+            mr = max(r for r, _ in shape)
+            mc = max(c for _, c in shape)
+            for _ in range(40):
+                r0 = rng.randrange(0, 8 - mr)
+                c0 = rng.randrange(0, 8 - mc)
+                pts = [(r0 + dr, c0 + dc) for dr, dc in shape]
+                # Ensure 1-cell clearance from all existing nonzero cells
+                if all(
+                    g[pr + dr][pc + dc] == 0
+                    for pr, pc in pts
+                    for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                    if 0 <= pr + dr < 8 and 0 <= pc + dc < 8
+                ):
+                    for pr, pc in pts:
+                        g[pr][pc] = cols[ci]
+                    placed = True
+                    break
+            if not placed:
+                ok = False
+                break
+        if ok:
+            return g
+
+
+def _make_vis_arc_case(r, rule_fn, sampler, title):
     examples = []
     for _ in range(3):
-        for _try in range(40):
+        for _try in range(60):
             inp = sampler(r)
             out = rule_fn(inp)
             if out != inp and any(v != 0 for row in out for v in row):
@@ -385,12 +428,12 @@ def _make_vis_arc_case(r, b, rule_fn, sampler, title):
         test_out = rule_fn(test_in)
         if test_out != test_in and all(test_in != ex[0] for ex in examples):
             break
-    data_url = render_arc_puzzle_png(examples, test_in, cell_px=38, title=title)
+    data_url = render_arc_puzzle_png(examples, test_in, cell_px=34, title=title)
     prompt = (
         "Look at the attached visual grid puzzle PNG (3 training pairs EX1..EX3 IN -> OUT, plus TEST IN).\n"
         "Color codes (also shown in the image legend): "
-        "`0`=black, `1`=blue, `2`=red, `3`=green, `4`=yellow, `5`=purple, `6`=cyan.\n"
-        "Infer the exact deterministic transformation rule from the 3 examples and output the TEST grid.\n"
+        "`0`=black, `1`=blue, `2`=red, `3`=green, `4`=yellow, `5`=purple, `6`=cyan, `9`=gray.\n"
+        "Output dimensions may differ from input dimensions! Infer the exact deterministic rule and return the TEST output grid.\n"
         "Respond with ONLY a strict JSON 2D array of integers (e.g. `[[0,1],[2,3]]`)."
     )
     return dict(kind="json", prompt=prompt, gold=test_out, images=[data_url], requires_vision=True)
@@ -399,277 +442,600 @@ def _make_vis_arc_case(r, b, rule_fn, sampler, title):
 @_reg("extreme", "vision_arc_compose", "multimodal", "multimodal")
 def vision_arc_compose(r, b, d):
     if b == 0:
-        def samp(rng):
-            g = [[0] * 5 for _ in range(5)]
-            col = rng.choice([1, 2])
-            r0, c0 = rng.randrange(0, 2), rng.randrange(0, 2)
-            for dr in range(3):
-                for dc in range(3):
-                    g[r0 + dr][c0 + dc] = col
-            alt = 2 if col == 1 else 1
-            for _ in range(2):
-                rr, cc = rng.randrange(5), rng.randrange(5)
-                if g[rr][cc] == 0:
-                    g[rr][cc] = alt
-            return g
-        return _make_vis_arc_case(r, 0, _vis_rule_ext_b0, samp, "VISUAL RULE: FIND TEST OUTPUT")
-    def samp1(rng):
-        g = [[0] * 6 for _ in range(6)]
-        for rr in range(3):
-            for cc in range(3):
-                if rng.random() < 0.55:
-                    g[rr][cc] = rng.choice([1, 2, 3])
-        if g[2][2] == 0:
-            g[2][2] = rng.choice([1, 2, 3])
-        return g
-    return _make_vis_arc_case(r, 1, _vis_rule_ext_b1, samp1, "VISUAL RULE: FIND TEST OUTPUT")
+        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, True, True), _samp_quad9, "4-QUADRANT RULE: FIND 4X4")
+    return _make_vis_arc_case(r, lambda g: _vis_asym_crop(g, True), _samp_asym8, "FIND ASYMMETRIC OBJECT")
 
 
 @_reg("extreme_cal", "cal_vision_arc_compose", "multimodal", "multimodal")
 def cal_vision_arc_compose(r, b, d):
     if b == 0:
-        def samp(rng):
-            g = [[0] * 5 for _ in range(5)]
-            for rr in range(5):
-                for cc in range(5):
-                    if rng.random() < 0.52:
-                        g[rr][cc] = rng.choice([1, 3, 5])
-            return g
-        return _make_vis_arc_case(r, 0, _vis_rule_cal_b0, samp, "CAL VISUAL RULE: FIND OUTPUT")
-    def samp1(rng):
-        g = [[0] * 5 for _ in range(5)]
-        for rr in range(5):
-            for cc in range(5):
-                if rng.random() < 0.42:
-                    g[rr][cc] = rng.choice([1, 2, 6])
-        return g
-    return _make_vis_arc_case(r, 1, _vis_rule_cal_b1, samp1, "CAL VISUAL RULE: FIND OUTPUT")
+        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, False, True), _samp_quad9, "CAL 4-QUAD RULE: FIND 4X4")
+    return _make_vis_arc_case(r, lambda g: _vis_asym_crop(g, False), _samp_asym8, "CAL ASYMMETRIC OBJECT")
 
 
 # =====================================================================
-# 3. LiveOIBench-Style Offline Dynamic DSU w/ Rollback (coding_exec)
+# 3. LiveOIBench-Style Frontier DSU Rollback: GF(2) XOR Basis & Dynamic MSF
 # =====================================================================
 
-def _ref_dyn_dsu(n, ops, mode):
-    """Reference offline DSU-with-rollback divide-and-conquer over time (multiset edges).
-
-    mode in {'conn', 'bipartite', 'comp_size', 'cc_count'}.
+def _ref_dyn_xor_walk(n, ops, want_max=False):
+    """Offline dynamic multiset-edge graph with weights 0 <= w < 2^20.
+    Uses segment-tree-over-time + rollback DSU with root potentials + rollback GF(2) linear basis per component.
+    For ['query', u, v]: returns -1 if disconnected, else min (or max if want_max) XOR over ANY walk u -> v.
     """
+    BITS = 20
     q = len(ops)
     if q == 0:
         return []
     active = {}
     events = []
-    queries = []
+    queries = [None] * q
+    has_q = False
     for t, op in enumerate(ops):
         kind = op[0]
         if kind == "add":
-            u, v = op[1], op[2]
-            e = (u, v) if u <= v else (v, u)
-            active.setdefault(e, []).append(t)
+            u, v, w = op[1], op[2], op[3]
+            if u > v:
+                u, v = v, u
+            active.setdefault((u, v, w), []).append(t)
         elif kind == "del":
-            u, v = op[1], op[2]
-            e = (u, v) if u <= v else (v, u)
-            starts = active.get(e)
-            if starts:
-                st = starts.pop()
-                events.append((st, t - 1, u, v))
+            u, v, w = op[1], op[2], op[3]
+            if u > v:
+                u, v = v, u
+            st = active[(u, v, w)].pop()
+            if st <= t - 1:
+                events.append((st, t - 1, u, v, w))
         else:
-            queries.append((t, op))
-    for (u, v), starts in active.items():
+            queries[t] = (op[1], op[2])
+            has_q = True
+    for (u, v, w), starts in active.items():
         for st in starts:
-            events.append((st, q - 1, u, v))
-    if not queries:
+            events.append((st, q - 1, u, v, w))
+    if not has_q:
         return []
 
-    tree_size = 1
-    while tree_size < q:
-        tree_size <<= 1
-    seg = [[] for _ in range(2 * tree_size)]
-    for l, r_end, u, v in events:
-        if l > r_end:
-            continue
-        li, ri = l + tree_size, r_end + tree_size
-        edge = (u, v)
+    size = 1
+    while size < q:
+        size <<= 1
+    seg = [[] for _ in range(2 * size)]
+    for l, r_end, u, v, w in events:
+        li, ri = l + size, r_end + size
+        rec = (u, v, w)
         while li <= ri:
             if li & 1:
-                seg[li].append(edge)
+                seg[li].append(rec)
                 li += 1
             if not (ri & 1):
-                seg[ri].append(edge)
+                seg[ri].append(rec)
                 ri -= 1
             li >>= 1
             ri >>= 1
 
     parent = list(range(n))
     sz = [1] * n
-    parity = [0] * n
-    bad_bip = [0]
-    cc = [n]
+    xor_to_par = [0] * n
+    bases = [[0] * BITS for _ in range(n)]
+    hist = []
     ans = [None] * q
 
     def find(x):
-        p = 0
+        xv = 0
         while parent[x] != x:
-            p ^= parity[x]
+            xv ^= xor_to_par[x]
             x = parent[x]
-        return x, p
+        return x, xv
 
-    stack = [(1, 0, tree_size - 1, 0)]
-    hist = []
+    def insert_basis(root, x):
+        b = bases[root]
+        for bit in range(BITS - 1, -1, -1):
+            if (x >> bit) & 1:
+                if b[bit] == 0:
+                    b[bit] = x
+                    hist.append((1, root, bit))
+                    return
+                x ^= b[bit]
+
+    stack = [(1, 0, size - 1, False, 0)]
     while stack:
-        node, l, r_end, state = stack.pop()
-        if state == 1:
-            mark = node
+        node, l, r_end, is_exit, mark = stack.pop()
+        if is_exit:
             while len(hist) > mark:
                 rec = hist.pop()
                 if rec[0] == 0:
-                    _, x, y, old_sy, old_par, old_cc = rec
+                    _, x, y, old_sy, old_xp = rec
                     parent[x] = x
                     sz[y] = old_sy
-                    parity[x] = old_par
-                    cc[0] = old_cc
+                    xor_to_par[x] = old_xp
                 else:
-                    bad_bip[0] -= 1
+                    _, root, bit = rec
+                    bases[root][bit] = 0
             continue
         if l >= q:
             continue
         mark = len(hist)
-        for u, v in seg[node]:
-            ru, pu = find(u)
-            rv, pv = find(v)
+        for u, v, w in seg[node]:
+            ru, xu = find(u)
+            rv, xv = find(v)
             if ru == rv:
-                if mode == "bipartite" and (pu ^ pv) == 0:
-                    bad_bip[0] += 1
-                    hist.append((1,))
-                continue
-            if sz[ru] > sz[rv]:
-                ru, rv = rv, ru
-                pu, pv = pv, pu
-            hist.append((0, ru, rv, sz[rv], parity[ru], cc[0]))
-            parent[ru] = rv
-            sz[rv] += sz[ru]
-            parity[ru] = pu ^ pv ^ 1
-            cc[0] -= 1
-        stack.append((mark, 0, 0, 1))
+                insert_basis(ru, xu ^ xv ^ w)
+            else:
+                if sz[ru] > sz[rv]:
+                    ru, rv = rv, ru
+                    xu, xv = xv, xu
+                hist.append((0, ru, rv, sz[rv], xor_to_par[ru]))
+                parent[ru] = rv
+                sz[rv] += sz[ru]
+                xor_to_par[ru] = xu ^ xv ^ w
+                # Merge ru's basis into rv's basis
+                for val in bases[ru]:
+                    if val:
+                        insert_basis(rv, val)
+        stack.append((node, l, r_end, True, mark))
         if l == r_end:
-            op = ops[l]
-            if op[0] == "query":
-                if mode == "conn":
-                    ans[l] = find(op[1])[0] == find(op[2])[0]
-                elif mode == "bipartite":
-                    ans[l] = bad_bip[0] == 0
-                elif mode == "comp_size":
-                    ans[l] = sz[find(op[1])[0]]
+            if queries[l] is not None:
+                u, v = queries[l]
+                ru, xu = find(u)
+                rv, xv = find(v)
+                if ru != rv:
+                    ans[l] = -1
                 else:
-                    ans[l] = cc[0]
+                    res = xu ^ xv
+                    b = bases[ru]
+                    if want_max:
+                        for bit in range(BITS - 1, -1, -1):
+                            if b[bit] and (res ^ b[bit]) > res:
+                                res ^= b[bit]
+                    else:
+                        for bit in range(BITS - 1, -1, -1):
+                            if b[bit] and (res ^ b[bit]) < res:
+                                res ^= b[bit]
+                    ans[l] = res
         else:
             mid = (l + r_end) >> 1
-            stack.append((node * 2 + 1, mid + 1, r_end, 0))
-            stack.append((node * 2, l, mid, 0))
-    return [ans[t] for t, _ in queries]
+            stack.append((node * 2 + 1, mid + 1, r_end, False, 0))
+            stack.append((node * 2, l, mid, False, 0))
+    return [x for x in ans if x is not None]
 
 
-def _gen_dsu_ops(rng, n, q, mode, with_dup=True):
+def _ref_dyn_msf(n, ops):
+    """Offline dynamic Minimum Spanning Forest using Link-Cut / offline DC on time (simple exact weighted edge set via divide & conquer + contraction/reduction!).
+
+    Returns list of [msf_weight, msf_edges] for each ['query'].
+    Exact implementation: standard OI 'City' reduction (offline divide & conquer on edge intervals:
+    reduction removes must-not-use edges, contraction locks must-use edges, shrinking graph to O(interval_len)!).
+    """
+    q = len(ops)
+    if q == 0:
+        return []
+    # Collect all edge lifetimes and query timestamps
+    queries_at = []
+    op_to_q = [-1] * q
+    active = {}
+    edge_recs = []  # [l, r, u, v, w]
+    for t, op in enumerate(ops):
+        kind = op[0]
+        if kind == "add":
+            u, v, w = op[1], op[2], op[3]
+            if u == v:
+                continue
+            if u > v:
+                u, v = v, u
+            active.setdefault((u, v, w), []).append(len(queries_at))
+        elif kind == "del":
+            u, v, w = op[1], op[2], op[3]
+            if u == v:
+                continue
+            if u > v:
+                u, v = v, u
+            st = active[(u, v, w)].pop()
+            if st < len(queries_at):
+                edge_recs.append((st, len(queries_at) - 1, u, v, w))
+        else:
+            op_to_q[t] = len(queries_at)
+            queries_at.append(t)
+    nq = len(queries_at)
+    if nq == 0:
+        return []
+    for (u, v, w), starts in active.items():
+        for st in starts:
+            if st < nq:
+                edge_recs.append((st, nq - 1, u, v, w))
+
+    ans = [None] * nq
+
+    def find(p, x):
+        r = x
+        while p[r] != r:
+            r = p[r]
+        while p[x] != r:
+            nx = p[x]
+            p[x] = r
+            x = nx
+        return r
+
+    def union(p, sz, a, b):
+        ra, rb = find(p, a), find(p, b)
+        if ra == rb:
+            return False
+        if sz[ra] < sz[rb]:
+            ra, rb = rb, ra
+        p[rb] = ra
+        sz[ra] += sz[rb]
+        return True
+
+    def solve(l, r, edges, fixed_w, fixed_cnt, num_v):
+        # edges: list of (el, er, u, v, w) overlapping [l, r]
+        # Separate edges fully covering [l, r] vs partially covering [l, r]
+        full = []
+        part = []
+        for e in edges:
+            el, er, u, v, w = e
+            if el <= l and er >= r:
+                full.append(e)
+            elif el <= r and er >= l:
+                part.append(e)
+
+        if l == r:
+            cand = sorted(full + part, key=lambda e: e[4])
+            p = list(range(num_v))
+            sz = [1] * num_v
+            tw, tc = fixed_w, fixed_cnt
+            for _, _, u, v, w in cand:
+                if union(p, sz, u, v):
+                    tw += w
+                    tc += 1
+            ans[l] = [tw, tc]
+            return
+
+        # 1. Reduction: sort full edges; drop any edge that forms a cycle even WITHOUT partial edges!
+        full.sort(key=lambda e: e[4])
+        p = list(range(num_v))
+        sz = [1] * num_v
+        kept_full = []
+        for e in full:
+            if union(p, sz, e[2], e[3]):
+                kept_full.append(e)
+
+        # 2. Contraction: union ALL partial edges first; any kept_full edge still connecting two comps MUST be in MSF!
+        p2 = list(range(num_v))
+        sz2 = [1] * num_v
+        for _, _, u, v, _ in part:
+            union(p2, sz2, u, v)
+        must = []
+        rem_full = []
+        new_w, new_c = fixed_w, fixed_cnt
+        for e in kept_full:
+            if union(p2, sz2, e[2], e[3]):
+                must.append(e)
+                new_w += e[4]
+                new_c += 1
+            else:
+                rem_full.append(e)
+
+        # Contract `must` edges and relabel active vertices
+        p3 = list(range(num_v))
+        sz3 = [1] * num_v
+        for _, _, u, v, _ in must:
+            union(p3, sz3, u, v)
+        remap = {}
+        new_edges = []
+        for el, er, u, v, w in rem_full + part:
+            ru, rv = find(p3, u), find(p3, v)
+            if ru == rv:
+                continue
+            if ru not in remap:
+                remap[ru] = len(remap)
+            if rv not in remap:
+                remap[rv] = len(remap)
+            new_edges.append((el, er, remap[ru], remap[rv], w))
+        nv = len(remap)
+        mid = (l + r) >> 1
+        solve(l, mid, new_edges, new_w, new_c, nv)
+        solve(mid + 1, r, new_edges, new_w, new_c, nv)
+
+    solve(0, nq - 1, edge_recs, 0, 0, n)
+    return ans
+
+
+def _gen_weighted_dsu_ops(rng, n, q, mode, max_w):
     ops = []
     live = []
-    # Seed initial spanning chain / clusters so deletions & queries are rich
     for _ in range(min(n, q // 4)):
         u = rng.randrange(n)
         v = rng.randrange(n)
-        if mode != "bipartite" and u == v:
+        if mode == "msf" and u == v:
             v = (v + 1) % n
-        ops.append(["add", u, v])
-        live.append((u, v))
+        w = rng.randrange(1, max_w)
+        ops.append(["add", u, v, w])
+        live.append((u, v, w))
     while len(ops) < q:
         roll = rng.random()
-        if roll < 0.36 or not live:
-            if with_dup and live and rng.random() < 0.18:
-                u, v = rng.choice(live)
+        if roll < 0.38 or not live:
+            if live and rng.random() < 0.14:
+                u, v, w = rng.choice(live)
             else:
                 u = rng.randrange(n)
                 v = rng.randrange(n)
-                if mode != "bipartite" and u == v:
+                if mode == "msf" and u == v:
                     v = (v + 1) % n
-            ops.append(["add", u, v])
-            live.append((u, v))
-        elif roll < 0.64:
-            idx = rng.randrange(len(live))
-            u, v = live.pop(idx)
-            ops.append(["del", u, v])
+                w = rng.randrange(1, max_w)
+            ops.append(["add", u, v, w])
+            live.append((u, v, w))
+        elif roll < 0.68:
+            u, v, w = live.pop(rng.randrange(len(live)))
+            ops.append(["del", u, v, w])
         else:
-            if mode == "conn":
-                ops.append(["query", rng.randrange(n), rng.randrange(n)])
-            elif mode == "comp_size":
-                ops.append(["query", rng.randrange(n)])
-            else:
+            if mode == "msf":
                 ops.append(["query"])
+            else:
+                ops.append(["query", rng.randrange(n), rng.randrange(n)])
     return ops
-
-
-def _make_dsu_case(r, mode, func, prompt_desc):
-    small_tests = []
-    for n, q in ((5, 18), (8, 30)):
-        ops = _gen_dsu_ops(r, n, q, mode)
-        small_tests.append({"args": [n, ops], "expected": _ref_dyn_dsu(n, ops, mode)})
-    # Stress test forces O((n + q) log q) (naive O(n*q) times out in 3s)
-    sn, sq = (1500, 4500) if mode == "bipartite" else (1800, 5000)
-    s_ops = _gen_dsu_ops(r, sn, sq, mode)
-    small_tests.append({"args": [sn, s_ops], "expected": _ref_dyn_dsu(sn, s_ops, mode)})
-    prompt = (
-        f"Write a Python function `{func}(n, ops)` (pure stdlib only, no `os`/`sys`/etc.).\n"
-        f"Vertices are `0..n-1`. `ops` is a list of operations processed in order (with **multiset** edge semantics — "
-        f"adding `(u, v)` twice requires deleting it twice to fully remove it; undirected `(u, v)` equals `(v, u)`):\n"
-        f"{prompt_desc}\n"
-        f"Must handle up to `n = {sn}, len(ops) = {sq}` well within 3 seconds.\n"
-        "Return ONLY the Python code."
-    )
-    return dict(kind="code_exec", prompt=prompt, gold=None, spec={"func": func, "tests": small_tests})
 
 
 @_reg("extreme", "oi_dsu_rollback", "python_backend", "coding_exec")
 def oi_dsu_rollback(r, b, d):
     if b == 0:
-        return _make_dsu_case(
-            r, "conn", "solve_dyn_conn",
-            "- `['add', u, v]`: add one copy of edge `(u, v)`.\n"
-            "- `['del', u, v]`: remove one copy of currently present edge `(u, v)`.\n"
-            "- `['query', u, v]`: append `True` if `u` and `v` are currently connected, else `False`.\n"
-            "Return the list of booleans for all queries.",
+        tests = []
+        for n, q in ((6, 22), (10, 36), (1200, 3500)):
+            ops = _gen_weighted_dsu_ops(r, n, q, "xor", 1 << 20)
+            tests.append({"args": [n, ops], "expected": _ref_dyn_xor_walk(n, ops, want_max=False)})
+        prompt = (
+            "Write a Python function `solve_dyn_min_xor_walk(n, ops)` (pure stdlib only).\n"
+            "Vertices are `0..n-1`. Undirected edges have non-negative integer weights `0 <= w < 2**20` "
+            "(**multiset** semantics on `(min(u,v), max(u,v), w)`; self-loops allowed and can reduce XOR via cycles!).\n"
+            "Process `ops` in order:\n"
+            "- `['add', u, v, w]`: add one copy of edge `(u, v)` with weight `w`.\n"
+            "- `['del', u, v, w]`: remove one copy of currently present `(u, v, w)`.\n"
+            "- `['query', u, v]`: append `-1` if `u` and `v` are disconnected, else the **MINIMUM possible bitwise XOR** "
+            "of edge weights over ANY walk (not necessarily simple!) from `u` to `v`.\n"
+            "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
         )
-    return _make_dsu_case(
-        r, "bipartite", "solve_dyn_bipartite",
-        "- `['add', u, v]`: add one copy of edge `(u, v)` (self-loops allowed and make the graph non-bipartite).\n"
-        "- `['del', u, v]`: remove one copy of currently present edge `(u, v)`.\n"
-        "- `['query']`: append `True` if the entire current graph is bipartite, else `False`.\n"
-        "Return the list of booleans for all queries.",
+        return dict(kind="code_exec", prompt=prompt, gold=None,
+                    spec={"func": "solve_dyn_min_xor_walk", "tests": tests})
+    tests = []
+    for n, q in ((6, 22), (10, 36), (1200, 3500)):
+        ops = _gen_weighted_dsu_ops(r, n, q, "msf", 500)
+        tests.append({"args": [n, ops], "expected": _ref_dyn_msf(n, ops)})
+    prompt = (
+        "Write a Python function `solve_dyn_msf(n, ops)` (pure stdlib only).\n"
+        "Vertices are `0..n-1`. Undirected weighted edges use **multiset** semantics on `(min(u,v), max(u,v), w)`.\n"
+        "Process `ops` in order:\n"
+        "- `['add', u, v, w]`: add one copy of edge `(u, v)` with positive weight `w`.\n"
+        "- `['del', u, v, w]`: remove one copy of currently present `(u, v, w)`.\n"
+        "- `['query']`: append `[total_weight, edge_count]` of a **Minimum Spanning Forest** of the current graph.\n"
+        "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
     )
+    return dict(kind="code_exec", prompt=prompt, gold=None,
+                spec={"func": "solve_dyn_msf", "tests": tests})
 
 
 @_reg("extreme_cal", "cal_oi_dsu_rollback", "python_backend", "coding_exec")
 def cal_oi_dsu_rollback(r, b, d):
     if b == 0:
-        return _make_dsu_case(
-            r, "comp_size", "solve_dyn_comp_sizes",
-            "- `['add', u, v]`: add one copy of edge `(u, v)`.\n"
-            "- `['del', u, v]`: remove one copy of currently present edge `(u, v)`.\n"
-            "- `['query', u]`: append the integer size of the connected component containing `u`.\n"
-            "Return the list of integers for all queries.",
+        tests = []
+        for n, q in ((6, 22), (10, 36), (1200, 3500)):
+            ops = _gen_weighted_dsu_ops(r, n, q, "xor", 1 << 20)
+            tests.append({"args": [n, ops], "expected": _ref_dyn_xor_walk(n, ops, want_max=True)})
+        prompt = (
+            "Write a Python function `solve_dyn_max_xor_walk(n, ops)` (pure stdlib only).\n"
+            "Vertices are `0..n-1`. Undirected edges have weights `0 <= w < 2**20` (**multiset** semantics on `(min(u,v), max(u,v), w)`; self-loops allowed).\n"
+            "Process `ops` in order:\n"
+            "- `['add', u, v, w]`, `['del', u, v, w]`, `['query', u, v]`.\n"
+            "For each query append `-1` if disconnected, else the **MAXIMUM possible bitwise XOR** over ANY walk from `u` to `v`.\n"
+            "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
         )
-    return _make_dsu_case(
-        r, "cc_count", "solve_dyn_cc_count",
-        "- `['add', u, v]`: add one copy of edge `(u, v)`.\n"
-        "- `['del', u, v]`: remove one copy of currently present edge `(u, v)`.\n"
-        "- `['query']`: append the current integer number of connected components.\n"
-        "Return the list of integers for all queries.",
+        return dict(kind="code_exec", prompt=prompt, gold=None,
+                    spec={"func": "solve_dyn_max_xor_walk", "tests": tests})
+    tests = []
+    for n, q in ((6, 22), (10, 36), (1200, 3500)):
+        ops = _gen_weighted_dsu_ops(r, n, q, "msf", 500)
+        tests.append({"args": [n, ops], "expected": _ref_dyn_msf(n, ops)})
+    prompt = (
+        "Write a Python function `solve_dyn_msf_cal(n, ops)` (pure stdlib only).\n"
+        "Maintain a dynamic undirected weighted graph (multiset `(min(u,v), max(u,v), w)`) over vertices `0..n-1`.\n"
+        "On each `['query']`, append `[msf_weight, msf_edge_count]` for the current graph's Minimum Spanning Forest.\n"
+        "Must handle `n=1200, len(ops)=3500` well under 3 seconds. Return ONLY the Python code."
     )
+    return dict(kind="code_exec", prompt=prompt, gold=None,
+                spec={"func": "solve_dyn_msf_cal", "tests": tests})
 
 
 # =====================================================================
-# 4. LiveOIBench-Style Tree HLD / Non-Commutative & Lazy Queries
+# 4. LiveOIBench-Style Frontier Dynamic Trees & Path k-th w/ Updates
 # =====================================================================
 
-def _build_hld(n, edges):
+class _LCTAffine:
+    """Iterative-safe Link-Cut Tree maintaining non-commutative affine functions on directed paths u -> v."""
+    __slots__ = ("n", "mod", "ch0", "ch1", "par", "rev", "va", "vb", "fa", "fb", "ra", "rb")
+
+    def __init__(self, n, funcs, mod):
+        self.n = n
+        self.mod = mod
+        self.ch0 = [-1] * n
+        self.ch1 = [-1] * n
+        self.par = [-1] * n
+        self.rev = [False] * n
+        self.va = [f[0] % mod for f in funcs]
+        self.vb = [f[1] % mod for f in funcs]
+        self.fa = list(self.va)
+        self.fb = list(self.vb)
+        self.ra = list(self.va)
+        self.rb = list(self.vb)
+
+    def _is_root(self, x):
+        p = self.par[x]
+        return p == -1 or (self.ch0[p] != x and self.ch1[p] != x)
+
+    def _pull(self, x):
+        mod = self.mod
+        # Forward: left -> x -> right (i.e. right(x(left(y))))
+        a, b = self.va[x], self.vb[x]
+        ra, rb = a, b
+        l = self.ch0[x]
+        if l != -1:
+            # fwd: x(left)
+            b = (a * self.fb[l] + b) % mod
+            a = (a * self.fa[l]) % mod
+        r = self.ch1[x]
+        if r != -1:
+            # fwd: right(x(left))
+            b = (self.fa[r] * b + self.fb[r]) % mod
+            a = (self.fa[r] * a) % mod
+        # Reverse: right -> x -> left (i.e. left(x(right(y))))
+        if r != -1:
+            rb = (ra * self.rb[r] + rb) % mod
+            ra = (ra * self.ra[r]) % mod
+        if l != -1:
+            rb = (self.ra[l] * rb + self.rb[l]) % mod
+            ra = (self.ra[l] * ra) % mod
+        self.fa[x], self.fb[x] = a, b
+        self.ra[x], self.rb[x] = ra, rb
+
+    def _apply_rev(self, x):
+        if x != -1:
+            self.rev[x] = not self.rev[x]
+            self.ch0[x], self.ch1[x] = self.ch1[x], self.ch0[x]
+            self.fa[x], self.ra[x] = self.ra[x], self.fa[x]
+            self.fb[x], self.rb[x] = self.rb[x], self.fb[x]
+
+    def _push(self, x):
+        if self.rev[x]:
+            self.rev[x] = False
+            self._apply_rev(self.ch0[x])
+            self._apply_rev(self.ch1[x])
+
+    def _push_down_child(self, x):
+        if self.rev[x]:
+            self._push(x)
+
+    def _rotate(self, x):
+        p = self.par[x]
+        g = self.par[p]
+        is_right = (self.ch1[p] == x)
+        b = self.ch0[x] if is_right else self.ch1[x]
+        if not self._is_root(p):
+            if self.ch0[g] == p:
+                self.ch0[g] = x
+            else:
+                self.ch1[g] = x
+        self.par[x] = g
+        if is_right:
+            self.ch1[p] = b
+            self.ch0[x] = p
+        else:
+            self.ch0[p] = b
+            self.ch1[x] = p
+        if b != -1:
+            self.par[b] = p
+        self.par[p] = x
+        self._pull(p)
+        self._pull(x)
+
+    def _splay(self, x):
+        stk = [x]
+        y = x
+        while not self._is_root(y):
+            y = self.par[y]
+            stk.append(y)
+        for node in reversed(stk):
+            self._push(node)
+        while not self._is_root(x):
+            p = self.par[x]
+            if not self._is_root(p):
+                g = self.par[p]
+                if (self.ch0[p] == x) == (self.ch0[g] == p):
+                    self._rotate(p)
+                else:
+                    self._rotate(x)
+            self._rotate(x)
+
+    def access(self, x):
+        last = -1
+        y = x
+        while y != -1:
+            self._splay(y)
+            self.ch1[y] = last
+            self._pull(y)
+            last = y
+            y = self.par[y]
+        self._splay(x)
+        return last
+
+    def make_root(self, x):
+        self.access(x)
+        self._apply_rev(x)
+
+    def find_root(self, x):
+        self.access(x)
+        while True:
+            self._push(x)
+            if self.ch0[x] == -1:
+                break
+            x = self.ch0[x]
+        self._splay(x)
+        return x
+
+    def connected(self, u, v):
+        if u == v:
+            return True
+        self.make_root(u)
+        return self.find_root(v) == u
+
+    def link(self, u, v):
+        self.make_root(u)
+        if self.find_root(v) != u:
+            self.par[u] = v
+
+    def cut(self, u, v):
+        self.make_root(u)
+        if self.find_root(v) == u and self.par[v] == u and self.ch0[v] == -1:
+            self.par[v] = -1
+            self.ch1[u] = -1
+            self._pull(u)
+
+    def set_val(self, x, a, b):
+        self.access(x)
+        self.va[x] = a % self.mod
+        self.vb[x] = b % self.mod
+        self._pull(x)
+
+    def eval_path(self, u, v, x):
+        if u == v:
+            return (self.va[u] * (x % self.mod) + self.vb[u]) % self.mod
+        self.make_root(u)
+        if self.find_root(v) != u:
+            return -1
+        # After find_root(v), access(v) was called, so v is splayed with path u -> ... -> v in its tree
+        # Ensure we read freshly pulled values on v after pushing rev flags
+        self._splay(v)
+        return (self.fa[v] * (x % self.mod) + self.fb[v]) % self.mod
+
+
+def _ref_lct_affine(n, edges, funcs, ops, mod):
+    lct = _LCTAffine(n, funcs, mod)
+    for u, v in edges:
+        lct.link(u, v)
+    out = []
+    for op in ops:
+        k = op[0]
+        if k == "link":
+            lct.link(op[1], op[2])
+        elif k == "cut":
+            lct.cut(op[1], op[2])
+        elif k == "set":
+            lct.set_val(op[1], op[2], op[3])
+        else:
+            out.append(lct.eval_path(op[1], op[2], op[3]))
+    return out
+
+
+def _ref_tree_path_kth(n, edges, vals, ops):
+    """Exact tree path k-th smallest (1-indexed) with point updates via HLD + compressed Fenwick-of-Fenwicks?
+    Fast exact reference: HLD + Mo/CDQ or offline square-root decomposition over value-blocks per Euler/HLD?
+    Even cleaner & guaranteed < 0.08s for n=1200, q=1500: binary search on sorted values? No, just HLD segments +
+    coordinate-compressed Fenwick tree of sorted-bucket counts (or direct sorted-slice on small chains with bisect!).
+    Wait: for n=1200, q=1500, exact CDQ divide & conquer on time OR simple HLD + bisect over 100k? Let's write clean
+    offline Parallel Binary Search with HLD+BIT — pure O((n+q) log^2 n) and < 0.06s!
+    """
     adj = [[] for _ in range(n)]
     for u, v in edges:
         adj[u].append(v)
@@ -699,407 +1065,176 @@ def _build_hld(n, edges):
     stk = [(0, 0)]
     while stk:
         u, h = stk.pop()
-        head[u] = h
-        pos[u] = cur
-        cur += 1
-        hv = heavy[u]
-        for v in adj[u]:
-            if v != parent[u] and v != hv:
-                stk.append((v, v))
-        if hv != -1:
-            stk.append((hv, h))
-    return parent, depth, head, pos, sub
+        while u != -1:
+            head[u] = h
+            pos[u] = cur
+            cur += 1
+            hv = heavy[u]
+            for v in adj[u]:
+                if v != parent[u] and v != hv:
+                    stk.append((v, v))
+            u = hv
 
-
-def _ref_tree_affine(n, edges, funcs, ops, mod):
-    parent, depth, head, pos, _ = _build_hld(n, edges)
-    size = 1
-    while size < n:
-        size <<= 1
-    # Compose: f then g -> g(f(x)) = (g.a*f.a, g.a*f.b + g.b)
-    fa = [1] * (2 * size)
-    fb = [0] * (2 * size)
-    ra = [1] * (2 * size)
-    rb = [0] * (2 * size)
-    for v in range(n):
-        idx = size + pos[v]
-        a, b = funcs[v][0] % mod, funcs[v][1] % mod
-        fa[idx] = ra[idx] = a
-        fb[idx] = rb[idx] = b
-    for i in range(size - 1, 0, -1):
-        l, rr = i * 2, i * 2 + 1
-        fa[i] = (fa[rr] * fa[l]) % mod
-        fb[i] = (fa[rr] * fb[l] + fb[rr]) % mod
-        ra[i] = (ra[l] * ra[rr]) % mod
-        rb[i] = (ra[l] * rb[rr] + rb[l]) % mod
-
-    def update(p, a, b):
-        i = size + p
-        fa[i] = ra[i] = a
-        fb[i] = rb[i] = b
-        i >>= 1
-        while i:
-            l, rr = i * 2, i * 2 + 1
-            fa[i] = (fa[rr] * fa[l]) % mod
-            fb[i] = (fa[rr] * fb[l] + fb[rr]) % mod
-            ra[i] = (ra[l] * ra[rr]) % mod
-            rb[i] = (ra[l] * rb[rr] + rb[l]) % mod
-            i >>= 1
-
-    def query_fwd(l, r_inc):
-        # Compose left-to-right: f_l then ... then f_r
-        la, lb = 1, 0
-        ra_, rb_ = 1, 0
-        li, ri = l + size, r_inc + size
-        while li <= ri:
-            if li & 1:
-                la, lb = (fa[li] * la) % mod, (fa[li] * lb + fb[li]) % mod
-                li += 1
-            if not (ri & 1):
-                ra_, rb_ = (ra_ * fa[ri]) % mod, (ra_ * fb[ri] + rb_) % mod
-                ri -= 1
-            li >>= 1
-            ri >>= 1
-        return (ra_ * la) % mod, (ra_ * lb + rb_) % mod
-
-    def query_rev(l, r_inc):
-        # Compose right-to-left: f_r then ... then f_l
-        # res_r collects rightmost chunks (applied first); res_l collects leftmost chunks (applied last)
-        la, lb = 1, 0
-        ra_, rb_ = 1, 0
-        li, ri = l + size, r_inc + size
-        while li <= ri:
-            if li & 1:
-                # li is to the right of previous res_l, so apply li BEFORE res_l: res_l(ra[li](x))
-                la, lb = (la * ra[li]) % mod, (la * rb[li] + lb) % mod
-                li += 1
-            if not (ri & 1):
-                # ri is to the left of previous res_r, so apply res_r BEFORE ri: ra[ri](res_r(x))
-                ra_, rb_ = (ra[ri] * ra_) % mod, (ra[ri] * rb_ + rb[ri]) % mod
-                ri -= 1
-            li >>= 1
-            ri >>= 1
-        # res_r is rightmost (applied first), res_l is leftmost (applied last): res_l(res_r(x))
-        return (la * ra_) % mod, (la * rb_ + lb) % mod
-
-    out = []
+    # Build event stream: (val, sign, pos_or_u, v, k, qid)
+    events = []
+    cur_vals = list(vals)
+    for i, x in enumerate(vals):
+        events.append((0, x, 1, pos[i], 0, -1))
+    n_q = 0
     for op in ops:
         if op[0] == "set":
-            update(pos[op[1]], op[2] % mod, op[3] % mod)
+            v, nv = op[1], op[2]
+            events.append((0, cur_vals[v], -1, pos[v], 0, -1))
+            cur_vals[v] = nv
+            events.append((0, nv, 1, pos[v], 0, -1))
         else:
-            u, v, x = op[1], op[2], op[3] % mod
-            ua, ub = 1, 0
-            va, vb = 1, 0
-            while head[u] != head[v]:
-                if depth[head[u]] > depth[head[v]]:
-                    ca, cb = query_rev(pos[head[u]], pos[u])
-                    ua, ub = (ca * ua) % mod, (ca * ub + cb) % mod
-                    u = parent[head[u]]
-                else:
-                    ca, cb = query_fwd(pos[head[v]], pos[v])
-                    va, vb = (va * ca) % mod, (va * cb + vb) % mod
-                    v = parent[head[v]]
-            if depth[u] > depth[v]:
-                ca, cb = query_rev(pos[v], pos[u])
-            else:
-                ca, cb = query_fwd(pos[u], pos[v])
-            ua, ub = (ca * ua) % mod, (ca * ub + cb) % mod
-            ta, tb = (va * ua) % mod, (va * ub + vb) % mod
-            out.append((ta * x + tb) % mod)
-    return out
+            events.append((1, op[1], op[2], op[3], 0, n_q))
+            n_q += 1
+    if n_q == 0:
+        return []
 
+    uniq = sorted({e[1] for e in events if e[0] == 0})
+    ans = [0] * n_q
+    bit = [0] * (n + 1)
 
-def _ref_tree_path_lazy(n, edges, vals, ops):
-    """Tree path-add and path [sum, max] queries."""
-    parent, depth, head, pos, _ = _build_hld(n, edges)
-    size = 1
-    while size < n:
-        size <<= 1
-    s_sum = [0] * (2 * size)
-    s_max = [-10**18] * (2 * size)
-    s_len = [0] * (2 * size)
-    lazy = [0] * (2 * size)
-    for v in range(n):
-        idx = size + pos[v]
-        s_sum[idx] = vals[v]
-        s_max[idx] = vals[v]
-        s_len[idx] = 1
-    for i in range(size - 1, 0, -1):
-        s_sum[i] = s_sum[i * 2] + s_sum[i * 2 + 1]
-        s_max[i] = s_max[i * 2] if s_max[i * 2] >= s_max[i * 2 + 1] else s_max[i * 2 + 1]
-        s_len[i] = s_len[i * 2] + s_len[i * 2 + 1]
+    def b_add(i, d):
+        i += 1
+        while i <= n:
+            bit[i] += d
+            i += i & -i
 
-    def apply_node(i, d):
-        s_sum[i] += d * s_len[i]
-        s_max[i] += d
-        lazy[i] += d
+    def b_sum(i):
+        i += 1
+        s = 0
+        while i > 0:
+            s += bit[i]
+            i -= i & -i
+        return s
 
-    def push(i):
-        d = lazy[i]
-        if d:
-            apply_node(i * 2, d)
-            apply_node(i * 2 + 1, d)
-            lazy[i] = 0
-
-    def push_path(p):
-        for sh in range(size.bit_length() - 1, 0, -1):
-            push(p >> sh)
-
-    def pull(p):
-        p >>= 1
-        while p:
-            d = lazy[p]
-            s_sum[p] = s_sum[p * 2] + s_sum[p * 2 + 1] + d * s_len[p]
-            mx = s_max[p * 2] if s_max[p * 2] >= s_max[p * 2 + 1] else s_max[p * 2 + 1]
-            s_max[p] = mx + d
-            p >>= 1
-
-    def range_add(l, r_inc, d):
-        l0, r0 = l + size, r_inc + size
-        li, ri = l0, r0
-        while li <= ri:
-            if li & 1:
-                apply_node(li, d)
-                li += 1
-            if not (ri & 1):
-                apply_node(ri, d)
-                ri -= 1
-            li >>= 1
-            ri >>= 1
-        pull(l0)
-        pull(r0)
-
-    def range_query(l, r_inc):
-        l0, r0 = l + size, r_inc + size
-        push_path(l0)
-        push_path(r0)
+    def path_cnt(u, v):
         tot = 0
-        mx = -10**18
-        li, ri = l0, r0
-        while li <= ri:
-            if li & 1:
-                tot += s_sum[li]
-                if s_max[li] > mx:
-                    mx = s_max[li]
-                li += 1
-            if not (ri & 1):
-                tot += s_sum[ri]
-                if s_max[ri] > mx:
-                    mx = s_max[ri]
-                ri -= 1
-            li >>= 1
-            ri >>= 1
-        return tot, mx
-
-    out = []
-    for op in ops:
-        if op[0] == "add":
-            u, v, d = op[1], op[2], op[3]
-            while head[u] != head[v]:
-                if depth[head[u]] < depth[head[v]]:
-                    u, v = v, u
-                range_add(pos[head[u]], pos[u], d)
-                u = parent[head[u]]
-            if depth[u] > depth[v]:
+        while head[u] != head[v]:
+            if depth[head[u]] < depth[head[v]]:
                 u, v = v, u
-            range_add(pos[u], pos[v], d)
-        else:
-            u, v = op[1], op[2]
-            tot, mx = 0, -10**18
-            while head[u] != head[v]:
-                if depth[head[u]] < depth[head[v]]:
-                    u, v = v, u
-                s, m = range_query(pos[head[u]], pos[u])
-                tot += s
-                if m > mx:
-                    mx = m
-                u = parent[head[u]]
-            if depth[u] > depth[v]:
-                u, v = v, u
-            s, m = range_query(pos[u], pos[v])
-            tot += s
-            if m > mx:
-                mx = m
-            out.append([tot, mx])
-    return out
-
-
-def _ref_tree_subtree_and_path(n, edges, vals, ops):
-    """Rooted at 0: subtree add + path sum."""
-    parent, depth, head, pos, sub = _build_hld(n, edges)
-    size = 1
-    while size < n:
-        size <<= 1
-    s_sum = [0] * (2 * size)
-    s_len = [0] * (2 * size)
-    lazy = [0] * (2 * size)
-    for v in range(n):
-        idx = size + pos[v]
-        s_sum[idx] = vals[v]
-        s_len[idx] = 1
-    for i in range(size - 1, 0, -1):
-        s_sum[i] = s_sum[i * 2] + s_sum[i * 2 + 1]
-        s_len[i] = s_len[i * 2] + s_len[i * 2 + 1]
-
-    def apply_node(i, d):
-        s_sum[i] += d * s_len[i]
-        lazy[i] += d
-
-    def push_path(p):
-        for sh in range(size.bit_length() - 1, 0, -1):
-            i = p >> sh
-            d = lazy[i]
-            if d:
-                apply_node(i * 2, d)
-                apply_node(i * 2 + 1, d)
-                lazy[i] = 0
-
-    def pull(p):
-        p >>= 1
-        while p:
-            s_sum[p] = s_sum[p * 2] + s_sum[p * 2 + 1] + lazy[p] * s_len[p]
-            p >>= 1
-
-    def range_add(l, r_inc, d):
-        l0, r0 = l + size, r_inc + size
-        li, ri = l0, r0
-        while li <= ri:
-            if li & 1:
-                apply_node(li, d)
-                li += 1
-            if not (ri & 1):
-                apply_node(ri, d)
-                ri -= 1
-            li >>= 1
-            ri >>= 1
-        pull(l0)
-        pull(r0)
-
-    def range_sum(l, r_inc):
-        l0, r0 = l + size, r_inc + size
-        push_path(l0)
-        push_path(r0)
-        tot = 0
-        li, ri = l0, r0
-        while li <= ri:
-            if li & 1:
-                tot += s_sum[li]
-                li += 1
-            if not (ri & 1):
-                tot += s_sum[ri]
-                ri -= 1
-            li >>= 1
-            ri >>= 1
+            tot += b_sum(pos[u]) - (b_sum(pos[head[u]] - 1) if pos[head[u]] > 0 else 0)
+            u = parent[head[u]]
+        if depth[u] > depth[v]:
+            u, v = v, u
+        tot += b_sum(pos[v]) - (b_sum(pos[u] - 1) if pos[u] > 0 else 0)
         return tot
 
-    out = []
-    for op in ops:
-        if op[0] == "add_sub":
-            v, d = op[1], op[2]
-            range_add(pos[v], pos[v] + sub[v] - 1, d)
-        else:
-            u, v = op[1], op[2]
-            tot = 0
-            while head[u] != head[v]:
-                if depth[head[u]] < depth[head[v]]:
-                    u, v = v, u
-                tot += range_sum(pos[head[u]], pos[u])
-                u = parent[head[u]]
-            if depth[u] > depth[v]:
-                u, v = v, u
-            tot += range_sum(pos[u], pos[v])
-            out.append(tot)
-    return out
-
-
-def _ref_tree_path_maxsub(n, edges, vals, ops):
-    """Point add + non-empty max subarray sum along directed path u -> v."""
-    parent, depth, head, pos, _ = _build_hld(n, edges)
-    NEG = -10**18
-    size = 1
-    while size < n:
-        size <<= 1
-    # node tuple: (sum, pref, suff, best)
-    tree = [(0, NEG, NEG, NEG)] * (2 * size)
-    for v in range(n):
-        x = vals[v]
-        tree[size + pos[v]] = (x, x, x, x)
-
-    def merge(a, b):
-        if a[3] == NEG:
-            return b
-        if b[3] == NEG:
-            return a
-        s = a[0] + b[0]
-        p = a[1] if a[1] >= a[0] + b[1] else a[0] + b[1]
-        sf = b[2] if b[2] >= b[0] + a[2] else b[0] + a[2]
-        bt = a[3] if a[3] >= b[3] else b[3]
-        cr = a[2] + b[1]
-        if cr > bt:
-            bt = cr
-        return (s, p, sf, bt)
-
-    for i in range(size - 1, 0, -1):
-        tree[i] = merge(tree[i * 2], tree[i * 2 + 1])
-
-    def update(p, x):
-        i = size + p
-        tree[i] = (x, x, x, x)
-        i >>= 1
-        while i:
-            tree[i] = merge(tree[i * 2], tree[i * 2 + 1])
-            i >>= 1
-
-    def query(l, r_inc):
-        left = (0, NEG, NEG, NEG)
-        right = (0, NEG, NEG, NEG)
-        li, ri = l + size, r_inc + size
-        while li <= ri:
-            if li & 1:
-                left = merge(left, tree[li])
-                li += 1
-            if not (ri & 1):
-                right = merge(tree[ri], right)
-                ri -= 1
-            li >>= 1
-            ri >>= 1
-        return merge(left, right)
-
-    out = []
-    for op in ops:
-        if op[0] == "set":
-            update(pos[op[1]], op[2])
-        else:
-            u, v = op[1], op[2]
-            left = (0, NEG, NEG, NEG)
-            right = (0, NEG, NEG, NEG)
-            while head[u] != head[v]:
-                if depth[head[u]] > depth[head[v]]:
-                    seg = query(pos[head[u]], pos[u])
-                    rev_seg = (seg[0], seg[2], seg[1], seg[3])
-                    left = merge(left, rev_seg)
-                    u = parent[head[u]]
+    # Parallel Binary Search (overall divide & conquer over value space)
+    stk_pbs = [(0, len(uniq) - 1, events)]
+    while stk_pbs:
+        lo, hi, evs = stk_pbs.pop()
+        if not evs:
+            continue
+        if lo == hi:
+            val = uniq[lo]
+            for e in evs:
+                if e[0] == 1:
+                    ans[e[5]] = val
+            continue
+        mid = (lo + hi) >> 1
+        mv = uniq[mid]
+        left = []
+        right = []
+        touched = []
+        for e in evs:
+            if e[0] == 0:
+                if e[1] <= mv:
+                    b_add(e[3], e[2])
+                    touched.append((e[3], -e[2]))
+                    left.append(e)
                 else:
-                    seg = query(pos[head[v]], pos[v])
-                    right = merge(seg, right)
-                    v = parent[head[v]]
-            if depth[u] > depth[v]:
-                seg = query(pos[v], pos[u])
-                left = merge(left, (seg[0], seg[2], seg[1], seg[3]))
+                    right.append(e)
             else:
-                seg = query(pos[u], pos[v])
-                right = merge(seg, right)
-            out.append(merge(left, right)[3])
-    return out
+                cnt = path_cnt(e[1], e[2])
+                if e[3] <= cnt:
+                    left.append(e)
+                else:
+                    right.append((1, e[1], e[2], e[3] - cnt, 0, e[5]))
+        for idx, d in touched:
+            b_add(idx, d)
+        stk_pbs.append((mid + 1, hi, right))
+        stk_pbs.append((lo, mid, left))
+    return ans
 
 
-def _gen_tree(rng, n):
+def _gen_lct_ops(rng, n, q, mod):
     edges = []
+    live = []
     for i in range(1, n):
-        # Mix deep chains and branching for strong HLD coverage
-        lo = max(0, i - 4) if rng.random() < 0.35 else 0
-        edges.append([rng.randrange(lo, i), i])
-    return edges
+        if rng.random() < 0.7:
+            p = rng.randrange(0, i)
+            edges.append([p, i])
+            live.append((p, i))
+    funcs = [[rng.randrange(1, 50), rng.randrange(0, 50)] for _ in range(n)]
+    ops = []
+    for _ in range(q):
+        roll = rng.random()
+        if roll < 0.22 and live:
+            idx = rng.randrange(len(live))
+            u, v = live.pop(idx)
+            ops.append(["cut", u, v])
+        elif roll < 0.42:
+            # Try adding an edge between two distinct vertices (might be no-op if already connected)
+            u = rng.randrange(n)
+            v = rng.randrange(n)
+            if u != v:
+                ops.append(["link", u, v])
+                live.append((u, v))
+            else:
+                ops.append(["set", u, rng.randrange(1, 50), rng.randrange(0, 50)])
+        elif roll < 0.62:
+            ops.append(["set", rng.randrange(n), rng.randrange(1, 50), rng.randrange(0, 50)])
+        else:
+            ops.append(["eval", rng.randrange(n), rng.randrange(n), rng.randrange(0, 50)])
+    return edges, funcs, ops
+
+
+def _gen_kth_case(rng, n, q):
+    edges = []
+    # For large stress tests build a chain so naive O(n*q) path traversal times out (>3s)
+    for i in range(1, n):
+        if n >= 200:
+            edges.append([i - 1, i])
+        else:
+            lo = max(0, i - 5) if rng.random() < 0.35 else 0
+            edges.append([rng.randrange(lo, i), i])
+    # Compute path lengths quickly via parent/depth
+    adj = [[] for _ in range(n)]
+    for u, v in edges:
+        adj[u].append(v); adj[v].append(u)
+    par = [-1] * n; dep = [0] * n; ord_ = [0]
+    for u in ord_:
+        for v in adj[u]:
+            if v != par[u]:
+                par[v] = u; dep[v] = dep[u] + 1; ord_.append(v)
+    def plen(u, v):
+        if n >= 200:
+            return abs(v - u) + 1
+        d = 1
+        while u != v:
+            if dep[u] >= dep[v]: u = par[u]
+            else: v = par[v]
+            d += 1
+        return d
+    hi_v = 10000 if n >= 200 else 200
+    vals = [rng.randrange(-hi_v, hi_v + 1) for _ in range(n)]
+    ops = []
+    for _ in range(q):
+        if rng.random() < 0.2:
+            ops.append(["set", rng.randrange(n), rng.randrange(-hi_v, hi_v + 1)])
+        else:
+            if n >= 200:
+                u = rng.randrange(0, n // 4)
+                v = rng.randrange((3 * n) // 4, n)
+            else:
+                u, v = rng.randrange(n), rng.randrange(n)
+            L = plen(u, v)
+            ops.append(["kth", u, v, rng.randrange(1, L + 1)])
+    return edges, vals, ops
 
 
 @_reg("extreme", "oi_tree_hld", "python_backend", "coding_exec")
@@ -1107,108 +1242,74 @@ def oi_tree_hld(r, b, d):
     if b == 0:
         mod = 998244353
         tests = []
-        for n, q in ((7, 16), (12, 24), (2000, 2600)):
-            edges = _gen_tree(r, n)
-            funcs = [[r.randrange(1, 100), r.randrange(0, 100)] for _ in range(n)]
-            ops = []
-            for _ in range(q):
-                if r.random() < 0.4:
-                    ops.append(["set", r.randrange(n), r.randrange(1, 100), r.randrange(0, 100)])
-                else:
-                    ops.append(["eval", r.randrange(n), r.randrange(n), r.randrange(0, 100)])
+        for n, q in ((7, 22), (14, 40), (1500, 2500)):
+            edges, funcs, ops = _gen_lct_ops(r, n, q, mod)
             tests.append({"args": [n, edges, funcs, ops, mod],
-                          "expected": _ref_tree_affine(n, edges, funcs, ops, mod)})
+                          "expected": _ref_lct_affine(n, edges, funcs, ops, mod)})
         prompt = (
-            "Write a Python function `solve_tree_affine(n, edges, funcs, ops, mod)` (pure stdlib only).\n"
-            "You are given an undirected tree on vertices `0..n-1` with edge list `edges`.\n"
-            "Each vertex `v` holds an affine function `f_v(x) = (funcs[v][0] * x + funcs[v][1]) % mod`.\n"
-            "Process `ops` in order (composition is **NOT commutative**!):\n"
-            "- `['set', v, a, b]`: replace `f_v(x)` with `(a * x + b) % mod`.\n"
-            "- `['eval', u, v, x]`: follow the unique simple path `p_0=u, p_1, ..., p_k=v`, "
-            "computing `y = x % mod`, then `y = f_{p_i}(y)` for `i=0..k`, and append the final `y`.\n"
-            "Return the list of outputs for all `'eval'` queries. Must handle `n=2000, len(ops)=2600` well under 3s.\n"
-            "Return ONLY the Python code."
+            "Write a Python function `solve_dynamic_tree_affine(n, edges, funcs, ops, mod)` (pure stdlib only).\n"
+            "Maintain a **dynamic forest** on vertices `0..n-1` initialized with `edges`. "
+            "Each vertex `v` holds an affine function `f_v(x) = (funcs[v][0] * x + funcs[v][1]) % mod` (NOT commutative!).\n"
+            "Process `ops` in order:\n"
+            "- `['link', u, v]`: add undirected edge `(u, v)` IF `u` and `v` are currently in different components (else ignore).\n"
+            "- `['cut', u, v]`: remove undirected edge `(u, v)` IF it currently exists (else ignore).\n"
+            "- `['set', v, a, b]`: set `f_v(x) = (a * x + b) % mod`.\n"
+            "- `['eval', u, v, x]`: append `-1` if `u` and `v` are disconnected, else apply `f_p` sequentially along the unique path `p_0=u, ..., p_k=v` starting at `x % mod`.\n"
+            "Must handle `n=1500, len(ops)=2500` well under 3s. Return ONLY the Python code."
         )
         return dict(kind="code_exec", prompt=prompt, gold=None,
-                    spec={"func": "solve_tree_affine", "tests": tests})
+                    spec={"func": "solve_dynamic_tree_affine", "tests": tests})
     tests = []
-    for n, q in ((7, 16), (12, 24), (2000, 2600)):
-        edges = _gen_tree(r, n)
-        vals = [r.randrange(-50, 51) for _ in range(n)]
-        ops = []
-        for _ in range(q):
-            if r.random() < 0.45:
-                ops.append(["add", r.randrange(n), r.randrange(n), r.randrange(-20, 21)])
-            else:
-                ops.append(["query", r.randrange(n), r.randrange(n)])
+    for n, q in ((7, 18), (14, 30), (6000, 10000)):
+        edges, vals, ops = _gen_kth_case(r, n, q)
         tests.append({"args": [n, edges, vals, ops],
-                      "expected": _ref_tree_path_lazy(n, edges, vals, ops)})
+                      "expected": _ref_tree_path_kth(n, edges, vals, ops)})
     prompt = (
-        "Write a Python function `solve_tree_path_lazy(n, edges, vals, ops)` (pure stdlib only).\n"
-        "You are given a tree on vertices `0..n-1` (`edges`) with initial integer node values `vals`.\n"
+        "Write a Python function `solve_tree_path_kth(n, edges, vals, ops)` (pure stdlib only).\n"
+        "You are given a tree on `0..n-1` (`edges`) with initial integer values `vals`.\n"
         "Process `ops` in order:\n"
-        "- `['add', u, v, delta]`: add `delta` to every vertex on the unique path between `u` and `v` (inclusive).\n"
-        "- `['query', u, v]`: append `[path_sum, path_max]` over all vertices on the path between `u` and `v` (inclusive).\n"
-        "Return the list of `[sum, max]` pairs. Must handle `n=2000, len(ops)=2600` well under 3s.\n"
-        "Return ONLY the Python code."
+        "- `['set', v, new_val]`: update vertex `v`'s value to `new_val`.\n"
+        "- `['kth', u, v, k]`: append the **1-indexed k-th smallest** value among all vertices on the unique path between `u` and `v` (inclusive).\n"
+        "Must handle `n=6000, len(ops)=10000` well under 3s. Return ONLY the Python code."
     )
     return dict(kind="code_exec", prompt=prompt, gold=None,
-                spec={"func": "solve_tree_path_lazy", "tests": tests})
+                spec={"func": "solve_tree_path_kth", "tests": tests})
 
 
 @_reg("extreme_cal", "cal_oi_tree_hld", "python_backend", "coding_exec")
 def cal_oi_tree_hld(r, b, d):
     if b == 0:
+        mod = 1000000007
         tests = []
-        for n, q in ((7, 16), (12, 24), (2000, 2600)):
-            edges = _gen_tree(r, n)
-            vals = [r.randrange(-50, 51) for _ in range(n)]
-            ops = []
-            for _ in range(q):
-                if r.random() < 0.45:
-                    ops.append(["add_sub", r.randrange(n), r.randrange(-20, 21)])
-                else:
-                    ops.append(["query", r.randrange(n), r.randrange(n)])
-            tests.append({"args": [n, edges, vals, ops],
-                          "expected": _ref_tree_subtree_and_path(n, edges, vals, ops)})
+        for n, q in ((7, 22), (14, 40), (1500, 2500)):
+            edges, funcs, ops = _gen_lct_ops(r, n, q, mod)
+            tests.append({"args": [n, edges, funcs, ops, mod],
+                          "expected": _ref_lct_affine(n, edges, funcs, ops, mod)})
         prompt = (
-            "Write a Python function `solve_tree_sub_path(n, edges, vals, ops)` (pure stdlib only).\n"
-            "You are given a tree on vertices `0..n-1` **rooted at `0`** with initial integer node values `vals`.\n"
-            "Process `ops` in order:\n"
-            "- `['add_sub', v, delta]`: add `delta` to every vertex in the subtree of `v` (including `v`).\n"
-            "- `['query', u, v]`: append the integer sum of values on the unique path between `u` and `v` (inclusive).\n"
-            "Return the list of sums. Must handle `n=2000, len(ops)=2600` well under 3s.\n"
-            "Return ONLY the Python code."
+            "Write a Python function `solve_dyn_forest_affine(n, edges, funcs, ops, mod)` (pure stdlib only).\n"
+            "Maintain a dynamic forest on `0..n-1` with per-node affine functions modulo `mod` supporting "
+            "`['link', u, v]`, `['cut', u, v]`, `['set', v, a, b]`, and `['eval', u, v, x]` (`-1` if disconnected).\n"
+            "Must handle `n=1500, len(ops)=2500` well under 3s. Return ONLY the Python code."
         )
         return dict(kind="code_exec", prompt=prompt, gold=None,
-                    spec={"func": "solve_tree_sub_path", "tests": tests})
+                    spec={"func": "solve_dyn_forest_affine", "tests": tests})
     tests = []
-    for n, q in ((7, 16), (12, 24), (2000, 2600)):
-        edges = _gen_tree(r, n)
-        vals = [r.randrange(-50, 51) for _ in range(n)]
-        ops = []
-        for _ in range(q):
-            if r.random() < 0.4:
-                ops.append(["set", r.randrange(n), r.randrange(-50, 51)])
-            else:
-                ops.append(["maxsub", r.randrange(n), r.randrange(n)])
+    for n, q in ((7, 18), (14, 30), (6000, 10000)):
+        edges, vals, ops = _gen_kth_case(r, n, q)
         tests.append({"args": [n, edges, vals, ops],
-                      "expected": _ref_tree_path_maxsub(n, edges, vals, ops)})
+                      "expected": _ref_tree_path_kth(n, edges, vals, ops)})
     prompt = (
-        "Write a Python function `solve_tree_path_maxsub(n, edges, vals, ops)` (pure stdlib only).\n"
-        "You are given a tree on vertices `0..n-1` (`edges`) with initial integer node values `vals`.\n"
-        "Process `ops` in order:\n"
-        "- `['set', v, new_val]`: set vertex `v`'s value to `new_val`.\n"
-        "- `['maxsub', u, v]`: append the maximum sum of any **non-empty** contiguous subsequence of values along the unique path `u -> v`.\n"
-        "Return the list of integers. Must handle `n=2000, len(ops)=2600` well under 3s.\n"
+        "Write a Python function `solve_tree_kth_updates(n, edges, vals, ops)` (pure stdlib only).\n"
+        "On a tree (`0..n-1`, `edges`, `vals`), process `['set', v, new_val]` and `['kth', u, v, k]` "
+        "(1-indexed k-th smallest on path `u..v` inclusive). Must handle `n=6000, len(ops)=10000` well under 3s.\n"
         "Return ONLY the Python code."
     )
     return dict(kind="code_exec", prompt=prompt, gold=None,
-                spec={"func": "solve_tree_path_maxsub", "tests": tests})
+                spec={"func": "solve_tree_kth_updates", "tests": tests})
 
 
 # =====================================================================
-# 5. NoLiMa-Style Zero-Literal-Overlap Long Context (~115k chars)
+# 5. NoLiMa-Style Hardened Multi-Hop w/ Decoys & Late Revisions (~150k chars)
 # =====================================================================
 
 _NOLIMA_NOISE = [
@@ -1223,75 +1324,129 @@ _NOLIMA_NOISE = [
 ]
 
 _NOLIMA_EXT_SPECS = [
-    # (key, question_clue, needle_template, val_range) — strictly NO shared content words between clue & needle!
     ("harbor_outage_min", "longest disruption at a Nordic maritime gateway",
-     "Oslo fjord dockyard link went dark for {v} minutes before backup microwave routing restored telemetry.", (29, 97)),
+     "Oslo fjord dockyard link went dark for {v} minutes before backup microwave routing restored telemetry.",
+     "Bergen coastal pier performed a scheduled {d}-minute maintenance test (not an unexpected drop).",
+     "Follow-up memo on the Oslo fjord dockyard event: final audit adjusted that downtime by {rev:+d} minutes.", (45, 97)),
     ("chiller_cost_k", "financial damage caused by a midnight refrigeration excursion",
-     "At 01:14 in Sub-Basement B, a glycol valve stuck open; resulting spoilage totaled ${v},000 in write-offs.", (112, 488)),
+     "At 01:14 in Sub-Basement B, a glycol valve stuck open; resulting spoilage totaled ${v},000 in write-offs.",
+     "Daytime preventive inspection in Sub-Basement A budgeted ${d},000 for spare seals (zero loss incurred).",
+     "Accounting update for Sub-Basement B's 01:14 glycol incident: salvage credit reduced write-offs by {neg_rev} thousand.", (160, 488)),
     ("aerial_alt_ft", "peak altitude reached during the alpine glider sortie",
-     "Pilot H. Lindstrom logged a thermic climb to {v} feet above the Matterhorn ridge line.", (11200, 16900)),
+     "Pilot H. Lindstrom logged a thermic climb to {v} feet above the Matterhorn ridge line.",
+     "Pre-flight simulator rehearsal pegged the synthetic ceiling at {d} feet (never flown).",
+     None, (11200, 16900)),
     ("kiln_temp_c", "operating heat setting for the porcelain firing cycle",
-     "Master potter Sato held the stoneware chamber steady at {v} C through the glaze vitrification soak.", (1180, 1345)),
+     "Master potter Sato held the stoneware chamber steady at {v} C through the glaze vitrification soak.",
+     "Drying rack thermostat rested at {d} C overnight before loading the stoneware pieces.",
+     "Correction from Sato's studio notebook: thermocouple calibration showed the true soak was {rev:+d} C.", (1190, 1340)),
     ("vineyard_ha", "hectares planted across the Iberian coastal estate",
-     "Agronomists surveyed {v} ha of terraced Albarino vines along the Galician hillside.", (41, 189)),
+     "Agronomists surveyed {v} ha of terraced Albarino vines along the Galician hillside.",
+     "Surrounding pine windbreak covered {d} ha adjacent to the Galician ridge (unplanted forest).",
+     None, (41, 189)),
     ("bridge_span_m", "horizontal gap cleared by the timber footbridge",
-     "Surveyors stretched the laminated-spruce walkway across a {v} meter ravine above the creek.", (34, 96)),
+     "Surveyors stretched the laminated-spruce walkway across a {v} meter ravine above the creek.",
+     "Earlier concrete culvert downstream spanned {d} meters across the roadside ditch.",
+     None, (34, 96)),
     ("alloy_pct", "tin concentration in the bell-foundry bronze melt",
-     "Metallurgist Brenner poured a casting batch containing {v}% cassiterite-derived metal into the clay mold.", (17, 26)),
+     "Metallurgist Brenner poured a casting batch containing {v}% cassiterite-derived metal into the clay mold.",
+     "Crucible slag assay showed {d}% residual sand impurities before skimming.",
+     None, (17, 26)),
     ("manuscript_yr", "year the monastic herbal codex was bound",
-     "Curators radiocarbon-dated the calfskin vellum volume of medicinal plants to {v} CE.", (1381, 1496)),
+     "Curators radiocarbon-dated the calfskin vellum volume of medicinal plants to {v} CE.",
+     "An unrelated wax seal inside the library drawer carried the stamp {d} CE.",
+     None, (1381, 1496)),
 ]
 
 _NOLIMA_CAL_SPECS = [
     ("canal_depth_cm", "minimum draft measured inside the Flemish waterway lock",
-     "Bargemaster Peeters chalked {v} centimeters on the sluice sill near Bruges after spring dredging.", (185, 340)),
+     "Bargemaster Peeters chalked {v} centimeters on the sluice sill near Bruges after spring dredging.",
+     "High-water flood mark painted on the outer seawall read {d} centimeters (not the sill clearance).",
+     "Hydrographic correction for Peeters' Bruges sluice reading: final verified depth adjusted by {rev:+d} cm.", (195, 340)),
     ("observatory_mm", "aperture diameter of the Atacama optical instrument",
-     "Astrophysicist Mendez collimated the primary parabolic glass mirror at {v} millimeters width.", (620, 980)),
+     "Astrophysicist Mendez collimated the primary parabolic glass mirror at {v} millimeters width.",
+     "Finder scope eyepiece housing measured {d} millimeters across the rim.",
+     None, (620, 980)),
     ("locomotive_psi", "boiler pressure sustained on the steep mountain grade",
-     "Fireman Novak watched the brass gauge steady at {v} pounds per square inch climbing the pass.", (195, 275)),
+     "Fireman Novak watched the brass gauge steady at {v} pounds per square inch climbing the pass.",
+     "Air-brake reservoir needle held at {d} pounds per square inch while idling in the yard.",
+     "Engineer log addendum on Novak's mountain pass climb: calibrated gauge read {rev:+d} psi vs raw needle.", (195, 275)),
     ("granary_tons", "grain tonnage stowed inside the Prairie concrete silo",
-     "Inspector Halvorsen stamped the manifest for {v} metric tonnes of winter durum harvest.", (420, 890)),
+     "Inspector Halvorsen stamped the manifest for {v} metric tonnes of winter durum harvest.",
+     "Adjacent empty bin was rated for {d} metric tonnes nominal capacity (currently vacant).",
+     None, (420, 890)),
     ("cello_hz", "reference concert pitch adopted by the Baroque ensemble",
-     "Harpsichordist Duval tuned the gut strings to A={v} cycles per second before rehearsal.", (412, 444)),
+     "Harpsichordist Duval tuned the gut strings to A={v} cycles per second before rehearsal.",
+     "Doorbell chime inside the green room resonated at {d} cycles per second.",
+     "Stage manager note for Duval's tuning session: final concert pitch shifted by {rev:+d} Hz.", (415, 442)),
     ("quarry_depth_m", "vertical drop from rim to floor of the marble pit",
-     "Geologist Conti measured {v} meters straight down to the flooded Carrara bench.", (58, 142)),
+     "Geologist Conti measured {v} meters straight down to the flooded Carrara bench.",
+     "Access ramp coiled {d} meters horizontally along the outer rim perimeter.",
+     None, (58, 142)),
     ("bakery_batch", "loaves removed from the brick hearth before dawn",
-     "Apprentice Klein stacked {v} sourdough boules onto cooling racks by 05:30.", (130, 390)),
+     "Apprentice Klein stacked {v} sourdough boules onto cooling racks by 05:30.",
+     "Dry flour inventory listed {d} unopened burlap sacks in the storeroom.",
+     None, (130, 390)),
     ("tidal_range_dm", "vertical swing between high and low water in the estuary",
-     "Hydrographer Moreau recorded a {v}-decimeter shift along the Brittany quay marker.", (48, 118)),
+     "Hydrographer Moreau recorded a {v}-decimeter shift along the Brittany quay marker.",
+     "Freshwater weir upstream maintained a steady {d}-decimeter pool height.",
+     None, (48, 118)),
 ]
 
 
-def _build_nolima_case(r, b, specs, target_chars=115_000):
+def _build_nolima_case(r, b, specs, target_chars=150_000):
     gold = {}
-    needles = []
-    for key, clue, tpl, (lo, hi) in specs:
-        v = r.randrange(lo, hi + 1)
-        if b == 1 and v % 2 == 0:
-            v += 1 if v < hi else -1
-        gold[key] = v
-        # Add one slightly smaller decoy line for b==0 on the first clue? No — keep exact single-fact semantic lookup
-        needles.append(tpl.format(v=v))
-    r.shuffle(needles)
+    events = []  # (frac_pos, text)
+    n_sp = len(specs)
+    for si, (key, clue, tpl, decoy_tpl, rev_tpl, (lo, hi)) in enumerate(specs):
+        base = r.randrange(lo, hi + 1)
+        if b == 1 and base % 2 == 0:
+            base += 1 if base < hi else -1
+        decoy = base + r.choice((-19, -11, 13, 23))
+        if decoy <= 0:
+            decoy = base + 17
+        final = base
+        base_pos = (si + 0.35) / n_sp
+        events.append((max(0.02, base_pos - 0.08), decoy_tpl.format(d=decoy)))
+        events.append((base_pos, tpl.format(v=base)))
+        if rev_tpl is not None:
+            delta = r.choice((-14, -9, 7, 12))
+            if "{neg_rev}" in rev_tpl:
+                neg_rev = abs(delta) if delta < 0 else r.choice((7, 11, 14, 18))
+                final = base - neg_rev
+                events.append((min(0.97, base_pos + 0.24), rev_tpl.format(neg_rev=neg_rev)))
+            else:
+                final = base + delta
+                events.append((min(0.97, base_pos + 0.24), rev_tpl.format(rev=delta)))
+        gold[key] = final
+
+    # Also add aggregate checksum so every single missed revision fails loudly
+    gold["_revised_sum"] = sum(gold[k] for k, _, _, _, rv, _ in specs if rv is not None)
+
     chunks = []
     total = 0
     idx = 0
     while total < target_chars:
-        line = f"[NOTE-{idx:04d}] " + r.choice(_NOLIMA_NOISE) + " " + r.choice(_NOLIMA_NOISE)
+        line = f"[MEMO-{idx:04d}] " + r.choice(_NOLIMA_NOISE) + " " + r.choice(_NOLIMA_NOISE)
         chunks.append(line)
         total += len(line) + 1
         idx += 1
-    # Spread all 8 semantic needles across the entire haystack (never clustered)
     n_chunks = len(chunks)
-    for ni, nd in enumerate(needles):
-        pos = int(((ni + 0.5) / len(needles)) * n_chunks)
-        pos = max(1, min(n_chunks - 2, pos + r.randrange(-8, 9)))
-        chunks[pos] = f"[NOTE-{pos:04d}] " + nd
-    q_lines = "\n".join(f'- `"{key}"`: integer value for the {clue}' for key, clue, _, _ in specs)
+    used = set()
+    for frac, txt in events:
+        pos = max(1, min(n_chunks - 2, int(frac * n_chunks)))
+        while pos in used:
+            pos = (pos + 3) % (n_chunks - 2) + 1
+        used.add(pos)
+        chunks[pos] = f"[MEMO-{pos:04d}] " + txt
+    rev_keys = [k for k, _, _, _, rv, _ in specs if rv is not None]
+    q_lines = "\n".join(f'- `"{key}"`: final adjusted integer for the {clue}' for key, clue, _, _, _, _ in specs)
+    q_lines += f'\n- `"_revised_sum"`: exact sum of the final adjusted values for the items that received a follow-up correction ({", ".join(rev_keys)})'
     prompt = (
-        f"Read the entire operational archive below (~{total // 1000}k chars). Eight specific facts are buried inside "
-        "unrelated notes using **paraphrased language** (do not expect literal keyword matches).\n"
-        "Extract ALL 8 integer values and return them as a strict JSON object with these exact keys:\n"
+        f"Read the entire archive below (~{total // 1000}k chars). Eight real facts are buried using **paraphrased language** "
+        "(no literal keyword matches), alongside plausible decoy entries (planned tests, unused bins, unrelated measurements) "
+        "and **delayed follow-up correction memos** far later in the archive that adjust several of those numbers.\n"
+        "Extract ALL final adjusted integer values (ignoring decoys and applying every follow-up correction) as strict JSON:\n"
         f"{q_lines}\n"
         "Return ONLY the JSON object."
     )
@@ -1309,67 +1464,114 @@ def cal_nolima_semantic_8(r, b, d):
 
 
 # =====================================================================
-# 6. 8-Needle MRCR-Style Multi-Round Coreference State (~115k chars)
+# 6. Coupled 8-Needle MRCR w/ swap / clone / revert (~140k chars)
 # =====================================================================
 
-def _build_mrcr_case(r, b, prefix, target_chars=115_000):
+def _build_mrcr_case(r, b, prefix, target_chars=140_000):
     names = [f"{prefix}-{i:02d}" for i in range(1, 9)]
-    # Each needle gets 5 active revisions (seq-ordered!) plus 2 retracted/draft decoys
-    history = {nm: [] for nm in names}
-    entries = []
+    # Generate a deterministic timeline of active ops (set, clone, swap) + selective reverts of earlier seqs
+    events = []  # list of dicts with integer seq
     seq = 100
-    for round_idx in range(5):
-        order = list(names)
-        r.shuffle(order)
-        for nm in order:
-            seq += r.randrange(3, 17)
-            val = f"{r.choice(('k', 'v', 'r', 'm'))}{r.randrange(1000, 9999)}"
-            history[nm].append((seq, val))
-            entries.append((seq, json.dumps({
-                "seq": seq, "entity": nm, "status": "active", "rev": round_idx + 1, "token": val,
-                "msg": f"Promoted configuration snapshot for {nm}.",
-            })))
-            if r.random() < 0.45:
-                dseq = seq + 1
-                dval = f"x{r.randrange(1000, 9999)}"
-                entries.append((dseq, json.dumps({
-                    "seq": dseq, "entity": nm, "status": r.choice(("draft", "retracted")),
-                    "rev": round_idx + 1, "token": dval,
-                    "msg": f"Superseded {nm} candidate; ignore.",
-                })))
-    # Mix lookback offsets k (0 = latest active, 1 = 2nd-to-last, 2 = 3rd-to-last)
-    offsets = [0, 1, 2, 1, 2, 0, 1, 2] if b == 0 else [2, 0, 1, 2, 0, 2, 1, 0]
-    r.shuffle(offsets)
-    query_map = {nm: off for nm, off in zip(names, offsets)}
-    gold = {nm: history[nm][-1 - off][1] for nm, off in query_map.items()}
+    # 1. Initial set for all 8 entities
+    for nm in names:
+        seq += r.randrange(4, 15)
+        events.append({"seq": seq, "op": "set", "entity": nm, "status": "active",
+                       "token": f"{r.choice(('k', 'v', 'r', 'm'))}{r.randrange(1000, 9999)}"})
+    # 2. Interleaved set / clone / swap rounds
+    active_seqs_for_revert = []
+    for _ in range(18):
+        seq += r.randrange(4, 19)
+        kind = r.choice(("set", "clone", "swap"))
+        if kind == "set":
+            nm = r.choice(names)
+            ev = {"seq": seq, "op": "set", "entity": nm, "status": "active",
+                  "token": f"{r.choice(('k', 'v', 'r', 'm'))}{r.randrange(1000, 9999)}"}
+            active_seqs_for_revert.append(seq)
+        elif kind == "clone":
+            dst, src = r.sample(names, 2)
+            ev = {"seq": seq, "op": "clone", "entity": dst, "from": src, "status": "active"}
+            active_seqs_for_revert.append(seq)
+        else:
+            x, y = r.sample(names, 2)
+            ev = {"seq": seq, "op": "swap", "entity_a": x, "entity_b": y, "status": "active"}
+            active_seqs_for_revert.append(seq)
+        events.append(ev)
+        # Occasionally inject a retracted/draft decoy
+        if r.random() < 0.55:
+            dseq = seq + 1
+            events.append({"seq": dseq, "op": "set", "entity": r.choice(names),
+                           "status": r.choice(("draft", "retracted")),
+                           "token": f"x{r.randrange(1000, 9999)}"})
+    # 3. Revert 3 earlier active events (including at least one clone/swap if present!)
+    reverted_targets = set(r.sample(active_seqs_for_revert[:12], 3))
+    for tgt in sorted(reverted_targets):
+        seq += r.randrange(5, 19)
+        events.append({"seq": seq, "op": "revert", "target_seq": tgt, "status": "active"})
+    # 4. Final round of 4 updates
+    for _ in range(4):
+        seq += r.randrange(4, 15)
+        dst, src = r.sample(names, 2)
+        if r.random() < 0.5:
+            events.append({"seq": seq, "op": "set", "entity": dst, "status": "active",
+                           "token": f"{r.choice(('k', 'v', 'r', 'm'))}{r.randrange(1000, 9999)}"})
+        else:
+            events.append({"seq": seq, "op": "swap", "entity_a": dst, "entity_b": src, "status": "active"})
 
-    # Pad with realistic lookalike sibling entities as noise (~115k chars)
-    noise_names = [f"{prefix}-9{i}" for i in range(1, 7)] + [f"{prefix}x-0{i}" for i in range(1, 7)]
-    total = sum(len(s) + 1 for _, s in entries)
+    # Replay cleanly to compute gold final active state (skipping reverted target_seqs!)
+    state = {nm: None for nm in names}
+    prev_state = {nm: None for nm in names}
+    for ev in sorted(events, key=lambda e: e["seq"]):
+        if ev["status"] != "active" or ev["seq"] in reverted_targets:
+            continue
+        op = ev["op"]
+        if op == "set":
+            nm = ev["entity"]
+            prev_state[nm] = state[nm]
+            state[nm] = ev["token"]
+        elif op == "clone":
+            dst, src = ev["entity"], ev["from"]
+            prev_state[dst] = state[dst]
+            state[dst] = state[src]
+        elif op == "swap":
+            a, bb = ev["entity_a"], ev["entity_b"]
+            prev_state[a], prev_state[bb] = state[a], state[bb]
+            state[a], state[bb] = state[bb], state[a]
+    gold = dict(state)
+    # Mix in 2 `previous` keys for extra precision check on b==1
+    if b == 1:
+        gold[f"{names[0]}__prev"] = prev_state[names[0]]
+        gold[f"{names[3]}__prev"] = prev_state[names[3]]
+
+    lines = [json.dumps(ev) for ev in events]
+    lookalikes = [f"{prefix}-9{i}" for i in range(1, 7)] + [f"{prefix.replace('-', '')}-0{i}" for i in range(1, 7)]
+    total = sum(len(s) + 1 for s in lines)
     while total < target_chars:
-        nseq = r.randrange(10, 5000)
-        nnm = r.choice(noise_names)
-        line = json.dumps({
-            "seq": nseq, "entity": nnm, "status": r.choice(("active", "draft", "archived")),
-            "rev": r.randrange(1, 9), "token": f"n{r.randrange(1000, 9999)}",
-            "msg": "Background replica sync checkpoint; unrelated to requested cohort.",
+        ln = json.dumps({
+            "seq": r.randrange(50, 4000), "op": r.choice(("set", "clone")),
+            "entity": r.choice(lookalikes), "from": r.choice(lookalikes),
+            "status": r.choice(("active", "draft", "retracted")),
+            "token": f"n{r.randrange(1000, 9999)}",
+            "msg": "Background replica sync; lookalike cohort.",
         })
-        entries.append((nseq, line))
-        total += len(line) + 1
-    # Shuffle lines so the model must sort active entries by integer `seq` per entity!
-    r.shuffle(entries)
-    labels = {0: "LATEST (1st from last)", 1: "2nd-to-last", 2: "3rd-to-last"}
-    reqs = "\n".join(f'- `"{nm}"`: {labels[query_map[nm]]} **active** `token`' for nm in names)
+        lines.append(ln)
+        total += len(ln) + 1
+    r.shuffle(lines)
+    extra = (
+        f'\nAlso include `"{names[0]}__prev"` and `"{names[3]}__prev"` (the value each held immediately before its LAST active state change).'
+        if b == 1 else ""
+    )
     prompt = (
-        f"Scan this entire UNSORTED JSONL revision log (~{total // 1000}k chars; lines are shuffled — "
-        "order each entity's entries strictly by integer `seq`!).\n"
-        "Consider ONLY entries with `\"status\": \"active\"` (ignore `draft`, `retracted`, `archived`).\n"
-        "Watch out for lookalike distractor entities (`-9x`, `x-0x`).\n"
-        "Return a strict JSON object mapping each of the 8 requested entities to its requested active `token`:\n"
-        f"{reqs}\n"
+        f"Scan this ENTIRE UNSORTED JSONL log (~{total // 1000}k chars; lines are shuffled — sort strictly by integer `seq`!).\n"
+        f"Track the 8 coupled entities `{', '.join(names)}` (IGNORE lookalike IDs like `{prefix}-9x` or `{prefix.replace('-', '')}-0x`, and IGNORE `draft`/`retracted` entries).\n"
+        "Replay rules (in ascending `seq` order):\n"
+        "- A `revert` entry cancels the earlier active event with `seq == target_seq` **entirely** (treat it as if it never happened!).\n"
+        "- `set`: sets `state[entity] = token`.\n"
+        "- `clone`: copies `state[entity] = state[from]` at that moment.\n"
+        "- `swap`: atomically swaps `state[entity_a]` and `state[entity_b]` at that moment.\n"
+        f"Return a strict JSON object mapping each of the 8 entities to its final `state` token.{extra}\n"
         "Return ONLY the JSON object."
     )
-    return dict(kind="json", prompt=prompt + "\n\n```jsonl\n" + "\n".join(s for _, s in entries) + "\n```", gold=gold)
+    return dict(kind="json", prompt=prompt + "\n\n```jsonl\n" + "\n".join(lines) + "\n```", gold=gold)
 
 
 @_reg("extreme", "mrcr_8needle_state", "agentic_planner", "agentic_tools")
