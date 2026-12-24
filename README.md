@@ -40,7 +40,7 @@ What actually breaks strong reasoning models isn't boilerplate length — it's *
 
 ## Design choices
 
-- **Toggleable token cap (default `32,768`)**: thinking models and token-reducing control vectors shouldn't get tripped by tiny limits. Override with `--max-tokens N` or turn it off with `--no-cap`.
+- **Toggleable token cap (default `131,072`)**: thinking models and token-reducing control vectors shouldn't get tripped by tiny limits. Override with `--max-tokens N` or turn it off with `--no-cap`.
 - **5× repeated runs at `temperature=1.0` by default** (`--seeds 42 43 44 45 46`) for stabler estimates; pass `--temperature 0` for greedy decoding or `--seeds 42` for a quick 1× smoke test.
 - **All-Items vs. Matched-Completed** comparisons so verbosity doesn't masquerade as quality — every report breaks out both overall scores and prompts where neither arm hit the cap.
 - **Backend config auditing**: pass `--config` on `report` to embed a **Radiance YAML**, **Saber TOML**, or **Xenithium `.env`** config directly into the HTML report and flag lossy settings automatically.
@@ -78,7 +78,7 @@ python scripts/build_site.py
 Match `--workers` to your server's parallel slots (`max_slots`). Bump `--timeout` up from the `120s` default if your model spends a long time inside `<think>…</think>`.
 
 ```bash
-# Standard run (5 seeds, temp=1.0, 32k cap, 4 parallel requests)
+# Standard run (5 seeds, temp=1.0, 128k cap, 4 parallel requests)
 python -m microbenchmark run tasks.jsonl run.jsonl \
   --base-url http://127.0.0.1:8098/v1 --model your-model \
   --label stock --allow-exec --workers 4 --timeout 600

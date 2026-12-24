@@ -12,7 +12,7 @@ from .cases import BANK, dump
 # QualityBench-parity unstarved output budget so reasoning models never hit an
 # artificial ceiling (confounding token-reducing control vectors with cutoffs).
 # Use `run --max-tokens N` separately for tight-budget stress slices.
-DEFAULT_CAP = 32768
+DEFAULT_CAP = 131072
 
 
 def _reg(domain, route, category):

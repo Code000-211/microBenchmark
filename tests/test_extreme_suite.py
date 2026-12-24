@@ -24,7 +24,7 @@ class TestExtremeSuite(unittest.TestCase):
         cases = list(generate("extreme", seed=2026, pairs=1))
         self.assertEqual(len(cases), 52)
         for c in cases:
-            self.assertEqual(c["cap"], 32768)
+            self.assertEqual(c["cap"], 131072)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
         # Verify coverage across all 7 rolled-up areas (4..12 tasks each)

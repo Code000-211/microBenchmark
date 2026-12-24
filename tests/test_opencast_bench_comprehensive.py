@@ -19,7 +19,7 @@ class TestComprehensiveSuite(unittest.TestCase):
         self.assertEqual(len({c["id"] for c in comp}), 64)
         self.assertEqual(len({c["category"] for c in comp}), 7)
         # Default cap matches 32,768 QualityBench-parity budget (unstarved reasoning).
-        self.assertTrue(all(c["cap"] == 32768 for c in comp))
+        self.assertTrue(all(c["cap"] == 131072 for c in comp))
         # Sub-suites match their exact subsets.
         self.assertEqual(len(list(generate("code-exec", pairs=1))), 8)
         self.assertEqual(len(list(generate("safety", pairs=1))), 8)
@@ -344,10 +344,10 @@ class TestComprehensiveSuite(unittest.TestCase):
             url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
             comp = http_client(url, "m", 0.0, 5)
             case = {"id": "c1", "pair": "p1", "variant": "a", "family": "f", "domain": "d",
-                    "route": "r", "split": "s", "kind": "text", "prompt": "hi", "gold": "ok", "cap": 32768}
-            # Cap ON (default manifest cap) -> sends max_tokens=32768
+                    "route": "r", "split": "s", "kind": "text", "prompt": "hi", "gold": "ok", "cap": 131072}
+            # Cap ON (default manifest cap) -> sends max_tokens=131072
             rollout(case, 1, comp, no_cap=False)
-            self.assertEqual(seen[-1]["max_tokens"], 32768)
+            self.assertEqual(seen[-1]["max_tokens"], 131072)
             # Cap ON (override) -> sends max_tokens=512
             rollout(case, 1, comp, max_tokens=512, no_cap=False)
             self.assertEqual(seen[-1]["max_tokens"], 512)

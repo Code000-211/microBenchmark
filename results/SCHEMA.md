@@ -8,7 +8,7 @@ Each file in `results/*.json` describes one benchmark run. All fields below are 
   "model": "Muse-Glimmer-1.5-30B",
   "quantization": "IQ4R",
   "suite": "comprehensive",
-  "max_tokens": 32768,
+  "max_tokens": 131072,
   "label": "stock",
   "backend": "radiance",
   "hardware": "1x Radeon AI PRO R9700 32GB",

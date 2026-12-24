@@ -14,7 +14,7 @@ class TestHardSuite(unittest.TestCase):
         self.assertEqual(len(hard), 24)
         self.assertEqual(len(BANK["hard"]), 12)
         self.assertEqual(len({c["family"] for c in hard}), 12)
-        self.assertTrue(all(c["cap"] == 32768 for c in hard))
+        self.assertTrue(all(c["cap"] == 131072 for c in hard))
         with tempfile.TemporaryDirectory() as tmp:
             p_hard = Path(tmp) / "hard.jsonl"
             p_comp = Path(tmp) / "comp.jsonl"

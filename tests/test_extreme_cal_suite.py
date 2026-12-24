@@ -17,6 +17,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         ext = list(generate("extreme", seed=2026, pairs=1))
         self.assertEqual(len(cal), 52)
         self.assertEqual(len(BANK["extreme_cal"]), 26)
+        self.assertTrue(all(c["cap"] == 131072 for c in cal))
         cal_areas = Counter(group_of(c["domain"]) for c in cal)
         ext_areas = Counter(group_of(c["domain"]) for c in ext)
         cal_cats = Counter(c.get("category", "core") for c in cal)

@@ -1379,7 +1379,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         '<label class="pr-field">Label *<input type="text" id="oc-pr-label" placeholder="e.g. stock"></label>'
         '<label class="pr-field">Backend / Engine *<input type="text" id="oc-pr-backend" placeholder="e.g. radiance, vllm, saber"></label>'
         '<label class="pr-field">Hardware *<input type="text" id="oc-pr-hardware" placeholder="e.g. 2x R9700 32GB"></label>'
-        '<label class="pr-field">Max Tokens (empty = no cap)<input type="text" id="oc-pr-max_tokens" placeholder="32768"></label>'
+        '<label class="pr-field">Max Tokens (empty = no cap)<input type="text" id="oc-pr-max_tokens" placeholder="131072"></label>'
         '<label class="pr-field">Date (YYYY-MM-DD) *<input type="text" id="oc-pr-date" placeholder="2026-12-23"></label>'
         '<label class="pr-field">GitHub Handle<input type="text" id="oc-pr-submitter" placeholder="your-github-handle"></label>'
         '<label class="pr-field full">Notes<textarea id="oc-pr-notes" rows="2" placeholder="Sampling settings, KV cache, control vector notes..."></textarea></label>'
