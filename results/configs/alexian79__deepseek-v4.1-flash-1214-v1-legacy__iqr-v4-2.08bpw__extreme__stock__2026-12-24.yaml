@@ -1,0 +1,111 @@
+# Radiance v303 fleet: DeepSeek-V4.1-Flash-1214 current IQR-V4 + Profundus Native
+# One process, port 8013, exclusive group -> only one model resident at a time.
+server:
+  host: "::"
+  port: 8013
+  api-key-env: RADIANCE_API_KEY
+  live: true
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-memory-mib: 31296
+  host-mib: 233472
+models:
+  ds41-current:
+    model: /models-current/deepseek-v4.1-flash-1214-yoco-rco-u2fast.rad
+    override-chat-template: /runtime-current/deepseek41-1214-minja.jinja
+    preload: true
+    ttl: 0
+    park: unload
+    tp: 4
+    tp-wire: exact
+    placement: expert_tiered
+    place-shadow-slots: 8
+    place-turnover-floor: 8
+    draft-expert-placement: auto
+    embedding-placement: ram
+    vision-tower-placement: ram
+    mm-max-patches: 16380
+    ngram-placement: disk
+    host-pool-mib: 77824
+    weights-disk-tier: false
+    expert-profile: /runtime-current/ds41-1214-live-expert-profile-43l.json
+    expert-pin-top: 0.0245
+    max-model-len: 400000
+    max-num-seqs: 4
+    max-num-batched-tokens: 4096
+    checkpoint-interval: 8192
+    checkpoint-draft-window: true
+    prefill-span: 4
+    prefill-span-min: 0
+    prefill-span-first: on
+    busy-prefill-chunk: 4096
+    prefill-span-pass: step
+    prefix-cache-mib: 8192
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    kv-cache-dtype: fp8
+    num-speculative-tokens: 5
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-stop: 0
+    draft-depth-min: 3
+    draft-depth-max: 3
+    draft-hybrid: "on"
+    draft-max-lanes: 6
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+  ds41-profundus:
+    model: /models-profundus/Profundus-v1-native.rad
+    override-chat-template: /runtime-profundus/deepseek41-1214-minja.jinja
+    preload: false
+    ttl: 0
+    park: unload
+    tp: 4
+    tp-wire: exact
+    priority: 0
+    placement: expert_tiered
+    expert-profile: /runtime-profundus/profundus-expert-profile.json
+    expert-pin-top: 0.3
+    draft-expert-placement: auto
+    embedding-placement: ram
+    ngram-placement: disk
+    vision-tower-placement: ram
+    host-pool-mib: 202752
+    weights-disk-tier: true
+    max-model-len: 400000
+    max-num-seqs: 4
+    kv-cache-dtype: fp8
+    num-speculative-tokens: 5
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-min: 1
+    draft-depth-max: 3
+    draft-hybrid: "on"
+    draft-depth-stop: 0
+    busy-prefill-chunk: 8192
+    max-num-batched-tokens: 8192
+    checkpoint-interval: 65536
+    checkpoint-draft-window: true
+    prefix-cache-mib: 12288
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+  deepseek-v4.1-flash:
+    pool: [ds41-current, ds41-profundus]
+    aliases: [ds41, deepseek41, deepseek-v4.1-flash-1214]
+    metadata:
+      display_name: "DeepSeek-V4.1-Flash-1214 (ds41)"
+cards: all
+scheduler:
+  load-timeout: 900s
+  drain-timeout: 30s
+  swap-hold: 0
+  warm-up: false
+groups:
+  heavy:
+    exclusive: [ds41-current, ds41-profundus]
