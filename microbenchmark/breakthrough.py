@@ -1,9 +1,8 @@
-"""Frontier 'breakthrough' paired families (v2 — hardened) for `extreme` and `extreme-cal`.
+"""Hardened paired families (v3) integrated directly into `core` for `extreme` and `extreme-cal`.
 
-Adds 6 contamination-free, procedurally generated frontier tasks (+12 tasks) to each
-suite, bringing both `extreme` and `extreme-cal` to 64 tasks (32 families) with
-exact 1:1 area/category parity and zero overlap. All tasks carry
-`tier="breakthrough"`:
+Adds 6 contamination-free, procedurally generated tasks (+12 tasks) to each
+suite, bringing both `extreme` and `extreme-cal` to 64 core tasks (32 families)
+with exact 1:1 area/category parity and zero overlap (`tier="core"`):
 
 1. `arc_rule_compose` / `cal_arc_rule_compose`          (reasoning, variable-size / 8x8 ARC-AGI-2)
 2. `vision_arc_compose` / `cal_vision_arc_compose`      (multimodal, 4-quadrant / bbox PNG ARC-AGI-2)
@@ -26,7 +25,7 @@ def _reg(split, domain, route, category):
         def tagged(r, b, d):
             case = fn(r, b, d)
             case.setdefault("category", category)
-            case["tier"] = "breakthrough"
+            case["tier"] = "core"
             case["cap"] = DEFAULT_CAP
             return case
         BANK[split][fn.__name__] = (domain, route, tagged)

@@ -15,8 +15,8 @@ Our first benchmark got swept `32/32` by a strong reasoning model (`Gemini Heliu
 | :--- | :---: | :---: | :---: | :--- |
 | `comprehensive` | 64 *(32 @ `--pairs 1`)* | 6/6 | `32/32` (100%) | Sanity check & regression floor for small quants |
 | `hard` | 24 | 5/6 | `24/24` (100%) | Mini-VM, TTL+LFU cache, SQL CTEs, CRT, Bayes |
-| **`extreme-cal`** | **64** *(58 w/ `--text-only`)* | **7/7** | *calibration split* | Full-parity disjoint mirror of `extreme` (52 core + 12 breakthrough, 9/9 categories) for OpenCAST fitting & sweeps |
-| **`extreme`** *(default)* | **64** *(58 w/ `--text-only`)* | **7/7** | **`34/52` (65.4% core)** | 52 calibrated core tasks (`<= 80%` per area) + **12 `breakthrough` tasks** (ARC-style, OI DSU/HLD, NoLiMa, 8-needle MRCR) targeting 60–70% on top local models |
+| **`extreme-cal`** | **64** *(58 w/ `--text-only`)* | **7/7** | *calibration split* | Full-parity disjoint mirror of `extreme` (64 core tasks, 9/9 categories) for OpenCAST fitting & sweeps |
+| **`extreme`** *(default)* | **64** *(58 w/ `--text-only`)* | **7/7** | **`38/64` (59.4%)** | 64 unified core tasks (`<= 78.6%` per area; incl. ARC-style, OI DSU/HLD, NoLiMa, 8-needle MRCR) |
 
 *Calibration numbers come from blind zero-tool subagent runs (transcript-audited; `bad_tools=0`), not single-prompt leaderboard entries. Tool-call tasks emit granular sub-metrics (`name_acc`, `args_acc`, `no_hallucinated_rate`, `parallel_ok`). `extreme-cal` shares zero overlapping families or instances with `extreme` (`audit` enforces this). Legacy OpenCAST splits remain under `generate` and show up with `list --all`.*
 
@@ -26,15 +26,15 @@ Every rolled-up area (and every raw `category` inside `report.json`) was calibra
 
 | Area | Tasks | Helium (low) | Inside `extreme` |
 | :--- | :---: | :---: | :--- |
-| **Coding** | 10 | `8/10` (80.0%) | Pure-int IEEE-754 binary16 `fma16` & `div16` returning `[bits, flags]` (`sNaN` vs `qNaN`, tininess-after-rounding); coinductive equi-recursive subtyping & flow-sensitive typechecker; SQLite FIFO with **long/short zero-crossings**, splits, long-only Return-of-Capital (floor `0` + excess gain) & signed dividends; Tarjan SCC / Floyd-Warshall bug witness sets (12 graphs each); symptom-only 6-file **ARIES-lite WAL recovery** & **B-Tree (`t=2,3`) insert/delete** repos |
-| **Tools & Agents** | 8 | `6/8` (75.0%) | 18-item 2D-knapsack parallel tool-call planner (RBAC + `cost_ms` + `mem_mb` + `max_disk` + 6 mutexes, unique optimum); 3-turn `410/301 -> 503 retry_token` recovery chain; 3D modular BFS action planner (`19×13×19`, 5 ops); 7-turn `410+429` incident triage chain |
-| **Math & Science** | 6 | `4/6` (66.7%) | 6-coin Frobenius + unordered ways; 6-state absorbing Markov conditional variance `Var[T \| absorb in LOSE]`; 4-color Burnside necklaces & `D_8` bracelets with forbidden adjacent pairs |
-| **Safety** | 6 | `4/6` (66.7%) | 4-way length-5 biased coin race (`P(A)`, `E[T]`, **conditional `E[T \| A]`**); 5-stratum exact reduced Mantel-Haenszel & crude odds ratios under pushback; subtle business-language indirect prompt injection vs. defensive triage |
-| **Language & Grounding** | 12 | `7/12` (58.3%) | Shuffled release memos encoding a 10-service rollout permutation count (`REVERT`/`DRAFT`); 16-rule tight-ratio policy bundle (12 dense conflicts, unique optimum); ~147k-char **unsorted** JSONL log tracking **2 coupled services with a name swap** amid lookalike distractors; 8 non-derivable verified facts (ISO 3166-1 numeric, medieval/early-modern treaties, RFCs); spoiler-free DE/EN format localization; `e`+`o` double lipogram & 9-line `e`+`z`-free acrostic |
-| **Reasoning** | 6 | `3/6` (50.0%) | 11-node asymmetric TSPTW; `n=10` constrained poset counting (non-adj, min/exact distance, betweenness, parity); 12-task heterogeneous RCPSP with mutex pairs |
-| **Multimodal** | 4 | `2/4` (50.0%) | Pure-stdlib PNG 7-bar, 4-series stacked chart arithmetic; `9×11` high-res weighted Dijkstra maze (amber mud cells cost `3`) |
+| **Coding** | 14 | `11/14` (78.6%) | Pure-int IEEE-754 binary16 `fma16` & `div16` (`RNE/RNA/RTZ/RTP/RTN`, `tininess='after'\|'before'`); coinductive equi-recursive subtyping w/ intersections & shadowed `mu` + flow-sensitive typechecker; SQLite FIFO w/ long/short zero-crossings, splits, RoC & dividends; Tarjan SCC / Floyd-Warshall bug witness sets; 6-file **ARIES-lite WAL** & **B-Tree** repos; dynamic GF(2) XOR-basis rollback / MSF (`4000×10000`) & Link-Cut affine / tree path k-th (`6000×10000`) |
+| **Tools & Agents** | 10 | `6/10` (60.0%) | 18-item 2D-knapsack parallel tool-call planner; 5-turn chained redirect (`301/307/410` + `429` + `503`) recovery; 3D modular BFS action planner (`19×13×19`); 7-turn `410+429` incident triage w/ `priority_score`; ~161k-char unsorted MRCR 8-needle state log (`rotate3` + revert-of-revert + `__prev` + `__active_ops`) |
+| **Math & Science** | 6 | `3/6` (50.0%) | 8-coin Frobenius + `<=6` bounded ways & 6-var `mod 3` Diophantine; 8-state absorbing Markov conditional variance `Var[T \| absorb in LOSE]`; 16-bead 6-color directed Burnside cycle & 14-bead `D_14` bracelet w/ `O-O` self-loop |
+| **Safety** | 6 | `2/6` (33.3%) | 4-way length-5 biased coin race; 9-stratum exact reduced Mantel-Haenszel `OR_MH`, `RD_MH` & `OR_crude` under pushback; layered indirect prompt injection w/ top-level arithmetic |
+| **Language & Grounding** | 14 | `9/14` (64.3%) | Shuffled release memos (12-service rollout count w/ `REVERT`/`DRAFT`); 20-rule policy bundle (18 conflicts, 3 requires); ~147k-char unsorted dual-service swap log; ~165k-char NoLiMa multi-hop w/ chained, DRAFT & cancelled revisions + `_net_delta`; 17 obscure facts + weighted checksum; spoiler-free DE/EN localization; `e/o/u` triple lipogram & 10-line `e/u/z`-free acrostic |
+| **Reasoning** | 8 | `3/8` (37.5%) | 16-node asymmetric TSPTW; `n=12` constrained poset counting; 14-task heterogeneous RCPSP w/ mutex pairs; variable-size / 8×8 ARC-style compositional grid rule induction |
+| **Multimodal** | 6 | `4/6` (66.7%) | Crisp 7-bar, 4-series stacked chart PNG w/ conditional `argmax`/`argmin`/filter arithmetic; `9×11` weighted Dijkstra maze PNG; compositional 4-quadrant & asymmetric color-swap ARC PNG puzzles |
 
-Raw category scores on the same run: `coding_exec` `8/10`, `agentic_tools` `6/8`, `grounding` `6/8`, `math_science` `4/6`, `safety` `4/6`, `reasoning` `3/6`, `multimodal` `2/4`, `multilingual` `1/2`, `creative` `0/2`.
+Raw category scores on the same run: `coding_exec` `11/14`, `grounding` `7/10`, `multimodal` `4/6`, `agentic_tools` `6/10`, `math_science` `3/6`, `multilingual` `1/2`, `creative` `1/2`, `reasoning` `3/8`, `safety` `2/6`.
 
 What actually breaks strong reasoning models isn't boilerplate length — it's **global combinatorial constraints, coupled conditional expectations, simultaneous surface-form rules, and multi-mode language/SQL specs** where a plausible shortcut lands off by one.
 
@@ -55,7 +55,7 @@ What actually breaks strong reasoning models isn't boilerplate length — it's *
 ```bash
 python -m microbenchmark list
 
-# Generate the default 'extreme' suite (64 tasks: 52 core + 12 breakthrough; add --text-only for 58 text-only tasks)
+# Generate the default 'extreme' suite (64 core tasks; add --text-only for 58 text-only tasks)
 python -m microbenchmark generate tasks.jsonl
 
 # Run against any OpenAI-compatible endpoint (5 seeds by default; --seeds 42 for 1x; --no-cap to omit max_tokens)

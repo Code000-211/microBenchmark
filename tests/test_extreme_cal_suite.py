@@ -89,9 +89,9 @@ class TestExtremeCalSuite(unittest.TestCase):
         self.assertTrue(grade(i0, json.dumps(i0["gold"])))
         self.assertEqual(i0["gold"]["status"], "pending_review")
         self.assertEqual(i1["gold"]["status"], "hold_fraud")
-        self.assertEqual(by_fam["cal_burnside_bracelet"][0]["gold"], 262)
-        self.assertEqual(by_fam["cal_burnside_bracelet"][1]["gold"], 27)
-        self.assertEqual(by_fam["cal_frob_6coin"][0]["gold"], [58, 6])
+        self.assertEqual(by_fam["cal_burnside_bracelet"][0]["gold"], 268439172)
+        self.assertEqual(by_fam["cal_burnside_bracelet"][1]["gold"], 19111123)
+        self.assertEqual(by_fam["cal_frob_6coin"][0]["gold"], [73, 48, 15])
 
         # Vision PNGs valid
         for fam in ("cal_vision_chart_qa", "cal_vision_grid_path"):

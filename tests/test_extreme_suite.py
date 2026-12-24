@@ -27,7 +27,7 @@ class TestExtremeSuite(unittest.TestCase):
             self.assertEqual(c["cap"], 131072)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
-            self.assertIn(c.get("tier"), ("core", "breakthrough"))
+            self.assertEqual(c.get("tier"), "core")
         # Verify coverage across all 7 rolled-up areas (6..14 tasks each)
         from collections import Counter
         area_counts = Counter(group_of(c["domain"]) for c in cases)
@@ -35,7 +35,7 @@ class TestExtremeSuite(unittest.TestCase):
         for area, cnt in area_counts.items():
             self.assertTrue(6 <= cnt <= 14, f"unbalanced area {area}: {cnt}")
         tier_counts = Counter(c.get("tier") for c in cases)
-        self.assertEqual(tier_counts, Counter({"core": 52, "breakthrough": 12}))
+        self.assertEqual(tier_counts, Counter({"core": 64}))
         # --text-only / include_vision=False cleanly skips the 3 vision families (58 tasks)
         text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
         self.assertEqual(len(text_only), 58)

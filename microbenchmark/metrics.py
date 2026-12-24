@@ -185,7 +185,9 @@ def report(path):
     if any("category" in r for r in rows):
         out["categories"] = {c: scores(group) for c, group in groups(rows, lambda r: r.get("category", "core")).items()}
     if any("tier" in r for r in rows):
-        out["tiers"] = {t: scores(group) for t, group in groups(rows, lambda r: r.get("tier", "core")).items()}
+        t_groups = groups(rows, lambda r: r.get("tier", "core"))
+        if len(t_groups) > 1:
+            out["tiers"] = {t: scores(group) for t, group in t_groups.items()}
     return out
 
 
