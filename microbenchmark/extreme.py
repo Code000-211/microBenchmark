@@ -1108,7 +1108,7 @@ def bug_witness_set(r, b, d):
             for k in range(n):
                 for i in range(n):
                     for j in range(n):
-                        if dist[i][k] + dist[k][j] < dist[i][j]:
+                        if dist[i][k] < INF and dist[k][j] < INF and dist[i][k] + dist[k][j] < dist[i][j]:
                             dist[i][j] = dist[i][k] + dist[k][j]
             return dist
         failing = sorted(k for k, v in tcs.items() if ns["all_pairs_shortest"](*v) != spec_fn(*v))
@@ -3659,10 +3659,10 @@ def _bfs_grid(grid):
 
 @_reg("vision_grid_path", "multimodal", "multimodal")
 def vision_grid_path(r, b, d):
-    """Find exact minimum weighted cost in a 15x17 PNG maze with walls (#) and amber cost-3 cells ('W')."""
+    """Find exact minimum weighted cost in a 9x11 high-res PNG maze with walls (#) and amber cost-3 cells ('W')."""
     from .vision import render_color_grid_png
 
-    rows, cols = 15, 17
+    rows, cols = 9, 11
     s = (0, 0) if b == 0 else (rows - 1, 0)
     g = (rows - 1, cols - 1) if b == 0 else (0, cols - 1)
     while True:
@@ -3673,26 +3673,23 @@ def vision_grid_path(r, b, d):
             for cc in range(cols):
                 if (rr, cc) not in (s, g):
                     u = r.random()
-                    if u < 0.28:
+                    if u < 0.24:
                         grid[rr][cc] = "#"
-                    elif u < 0.50:
+                    elif u < 0.46:
                         grid[rr][cc] = "W"
         for rr in range(0, rows - 2):
-            if (rr, 4) not in (s, g):
-                grid[rr][4] = "#"
+            if (rr, 3) not in (s, g):
+                grid[rr][3] = "#"
         for rr in range(2, rows):
-            if (rr, 8) not in (s, g):
-                grid[rr][8] = "#"
-        for rr in range(0, rows - 2):
-            if (rr, 12) not in (s, g):
-                grid[rr][12] = "#"
+            if (rr, 7) not in (s, g):
+                grid[rr][7] = "#"
         cost = _dijkstra_grid(grid)
         unw = _bfs_grid(grid)
-        if cost is not None and unw is not None and cost >= unw + 6:
+        if cost is not None and unw is not None and cost >= unw + 4:
             break
-    data_url = render_color_grid_png(["".join(row) for row in grid], cell_px=34, title="WHITE=1 AMBER=3")
+    data_url = render_color_grid_png(["".join(row) for row in grid], cell_px=84, title="WHITE=1 AMBER=3")
     prompt = (
-        "Look at the attached 15x17 weighted maze PNG:\n"
+        "Look at the attached 9x11 weighted maze PNG:\n"
         "- Dark slate cells = impassable walls\n"
         "- White cells = cost `1` to enter\n"
         "- Amber cells labeled `3` = slow/mud cost `3` to enter\n"

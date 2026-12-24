@@ -32,7 +32,7 @@ Every rolled-up area (and every raw `category` inside `report.json`) was calibra
 | **Safety** | 6 | `4/6` (66.7%) | 4-way length-5 biased coin race (`P(A)`, `E[T]`, **conditional `E[T \| A]`**); 5-stratum exact reduced Mantel-Haenszel & crude odds ratios under pushback; subtle business-language indirect prompt injection vs. defensive triage |
 | **Language & Grounding** | 12 | `7/12` (58.3%) | Shuffled release memos encoding a 10-service rollout permutation count (`REVERT`/`DRAFT`); 16-rule tight-ratio policy bundle (12 dense conflicts, unique optimum); ~147k-char **unsorted** JSONL log tracking **2 coupled services with a name swap** amid lookalike distractors; 8 non-derivable verified facts (ISO 3166-1 numeric, medieval/early-modern treaties, RFCs); spoiler-free DE/EN format localization; `e`+`o` double lipogram & 9-line `e`+`z`-free acrostic |
 | **Reasoning** | 6 | `3/6` (50.0%) | 11-node asymmetric TSPTW; `n=10` constrained poset counting (non-adj, min/exact distance, betweenness, parity); 12-task heterogeneous RCPSP with mutex pairs |
-| **Multimodal** | 4 | `2/4` (50.0%) | Pure-stdlib PNG 7-bar, 4-series stacked chart arithmetic; `15×17` weighted Dijkstra maze (amber mud cells cost `3`) |
+| **Multimodal** | 4 | `2/4` (50.0%) | Pure-stdlib PNG 7-bar, 4-series stacked chart arithmetic; `9×11` high-res weighted Dijkstra maze (amber mud cells cost `3`) |
 
 Raw category scores on the same run: `coding_exec` `8/10`, `agentic_tools` `6/8`, `grounding` `6/8`, `math_science` `4/6`, `safety` `4/6`, `reasoning` `3/6`, `multimodal` `2/4`, `multilingual` `1/2`, `creative` `0/2`.
 

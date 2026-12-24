@@ -252,17 +252,20 @@ def render_color_grid_png(grid, *, cell_px=48, title="GREEN S TO RED G") -> str:
         "G": (220, 38, 38),    # goal
     }
     oy = pad + 18
+    border = 4 if cell_px >= 64 else 2
+    gscale = 4 if cell_px >= 64 else (2 if cell_px >= 28 else 1)
+    gy_off = (7 * gscale) // 2
     for r, row in enumerate(grid):
         for c, ch in enumerate(row):
             x0 = pad + c * cell_px
             y0 = oy + r * cell_px
             cv.rect(x0, y0, x0 + cell_px, y0 + cell_px, colors.get(ch, (255, 255, 255)))
-            cv.rect(x0, y0, x0 + cell_px, y0 + 2, (203, 213, 225))
-            cv.rect(x0, y0, x0 + 2, y0 + cell_px, (203, 213, 225))
+            cv.rect(x0, y0, x0 + cell_px, y0 + border, (100, 116, 139) if border >= 4 else (203, 213, 225))
+            cv.rect(x0, y0, x0 + border, y0 + cell_px, (100, 116, 139) if border >= 4 else (203, 213, 225))
             if ch in ("S", "G"):
-                cv.text(x0 + cell_px // 2, y0 + cell_px // 2 - 7, ch, color=(255, 255, 255), scale=2, align="center")
+                cv.text(x0 + cell_px // 2, y0 + cell_px // 2 - gy_off, ch, color=(255, 255, 255), scale=gscale, align="center")
             elif ch == "W":
-                cv.text(x0 + cell_px // 2, y0 + cell_px // 2 - 7, "3", color=(120, 53, 15), scale=2 if cell_px >= 28 else 1, align="center")
-    cv.rect(pad, oy + rows * cell_px - 2, pad + cols * cell_px, oy + rows * cell_px, (100, 116, 139))
-    cv.rect(pad + cols * cell_px - 2, oy, pad + cols * cell_px, oy + rows * cell_px, (100, 116, 139))
+                cv.text(x0 + cell_px // 2, y0 + cell_px // 2 - gy_off, "3", color=(120, 53, 15), scale=gscale, align="center")
+    cv.rect(pad, oy + rows * cell_px - border, pad + cols * cell_px, oy + rows * cell_px, (71, 85, 105))
+    cv.rect(pad + cols * cell_px - border, oy, pad + cols * cell_px, oy + rows * cell_px, (71, 85, 105))
     return cv.to_data_url()

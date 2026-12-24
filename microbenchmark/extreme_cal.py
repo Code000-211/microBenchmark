@@ -1636,7 +1636,7 @@ def cal_vision_chart_qa(r, b, d):
 def cal_vision_grid_path(r, b, d):
     from .vision import render_color_grid_png
 
-    rows, cols = 15, 17
+    rows, cols = 9, 11
     s = (0, cols - 1) if b == 0 else (rows - 1, cols - 1)
     g = (rows - 1, 0) if b == 0 else (0, 0)
     while True:
@@ -1647,17 +1647,17 @@ def cal_vision_grid_path(r, b, d):
             for cc in range(cols):
                 if (rr, cc) not in (s, g):
                     u = r.random()
-                    if u < 0.27:
+                    if u < 0.24:
                         grid[rr][cc] = "#"
-                    elif u < 0.45:
+                    elif u < 0.44:
                         grid[rr][cc] = "W"
         d_cost = _dijkstra_grid(grid)
         b_cost = _bfs_grid(grid)
         if d_cost is not None and b_cost is not None and d_cost >= b_cost + 4:
             break
-    data_url = render_color_grid_png(grid, cell_px=34, title="CAL WEIGHTED MAZE S TO G")
+    data_url = render_color_grid_png(grid, cell_px=84, title="CAL WEIGHTED MAZE S TO G")
     prompt = (
-        "Look at the attached 15x17 weighted maze PNG:\n"
+        "Look at the attached 9x11 weighted maze PNG:\n"
         "- Dark slate cells = impassable walls\n"
         "- White cells = cost 1\n"
         "- Amber cells labeled `3` = cost 3\n"
