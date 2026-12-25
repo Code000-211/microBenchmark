@@ -1,0 +1,21 @@
+server:
+  radiance-home: /mnt/gostar_data/radiance-builds/hy41dfly/radiance_home
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+  host: 127.0.0.1
+  port: 11443
+models:
+  hy4.1-flash-iq4r-cand-d:
+    model: hy4.1-flash-cand-d-best.rad
+    tp: 4
+    tp-wire: exact
+    kv-cache-dtype: bf16
+    ngram-placement: disk
+    embedding-placement: ram
+    max-model-len: 131072
+    max-num-seqs: 8
+    max-num-batched-tokens: 4095
+    num-speculative-tokens: 4
+    draft-window: fixed
+    draft-coupling: on
+    draft-verify: traversal
+    draft-suffix: "on"
