@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from microbenchmark.html_report import render_report_html
-from microbenchmark.leaderboard import load_results, render_leaderboard_html
+from microbenchmark.leaderboard import load_legacy_results, load_results, render_leaderboard_html
 
 
 def main():
@@ -15,11 +15,32 @@ def main():
     docs_dir = ROOT / "docs"
     docs_dir.mkdir(exist_ok=True)
     entries = load_results(results_dir)
-    print(f"Validated {len(entries)} submission(s) from {results_dir}")
+    legacy_entries = load_legacy_results(results_dir)
+    print(f"Validated {len(entries)} current submission(s) and {len(legacy_entries)} legacy submission(s) from {results_dir}")
 
     # Page 2: Public Leaderboard (docs/index.html)
-    lb_html = render_leaderboard_html(entries, report_href="report.html")
+    lb_html = render_leaderboard_html(
+        entries,
+        report_href="report.html",
+        is_legacy=False,
+        legacy_href="legacy.html",
+        current_href="index.html",
+        current_count=len(entries),
+        legacy_count=len(legacy_entries),
+    )
     (docs_dir / "index.html").write_text(lb_html, encoding="utf-8")
+
+    # Page 3: Legacy Archive Leaderboard (docs/legacy.html)
+    leg_html = render_leaderboard_html(
+        legacy_entries,
+        report_href="report.html",
+        is_legacy=True,
+        legacy_href="legacy.html",
+        current_href="index.html",
+        current_count=len(entries),
+        legacy_count=len(legacy_entries),
+    )
+    (docs_dir / "legacy.html").write_text(leg_html, encoding="utf-8")
 
     # Page 1: Latest featured run report (docs/report.html)
     if entries:

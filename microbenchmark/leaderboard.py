@@ -864,16 +864,24 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     return entry
 
 
-def load_results(results_dir):
+CURRENT_SUITE_VERSION = "v2"
+LEGACY_SUITE_VERSION = "v1-legacy"
+
+
+def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir=None):
     """Load and validate every *.json submission in results_dir."""
     root = Path(results_dir)
-    base_dir = root.resolve().parent
+    if not root.exists():
+        return []
+    resolved_base = Path(base_dir).resolve() if base_dir is not None else root.resolve().parent
     entries = []
     for path in sorted(root.glob("*.json")):
         obj = json.loads(path.read_text(encoding="utf-8"))
-        validate_submission(obj, origin=str(path), base_dir=base_dir)
-        cfg_text, cfg_info = _resolve_radiance_config(obj, str(path), base_dir)
+        validate_submission(obj, origin=str(path), base_dir=resolved_base)
+        cfg_text, cfg_info = _resolve_radiance_config(obj, str(path), resolved_base)
         entry = dict(obj)
+        if not entry.get("suite_version"):
+            entry["suite_version"] = default_version
         for sfield, inferred_key in (("model", "inferred_model"), ("quantization", "inferred_quantization")):
             cur = entry.get(sfield)
             if cur is None or (isinstance(cur, str) and cur.strip().lower() in ("", "auto")):
@@ -884,6 +892,15 @@ def load_results(results_dir):
             entry["_config_yaml"] = cfg_text
         entries.append(entry)
     return entries
+
+
+def load_legacy_results(results_dir):
+    """Load and validate archived pre-hardening *.json submissions from results/legacy/."""
+    root = Path(results_dir)
+    legacy_dir = root / "legacy"
+    if not legacy_dir.exists():
+        return []
+    return load_results(legacy_dir, default_version=LEGACY_SUITE_VERSION, base_dir=root.resolve().parent)
 
 
 def compute_pareto_flags(entries):
@@ -1367,8 +1384,10 @@ _LB_JS = """
     const ci = e._config_info || {has_config: false, status: 'missing', flags: [], notes: []};
     const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
     dTitle.textContent = e.model + ' · ' + e.quantization;
+    const verPill = e.suite_version ? '<span class="pill">' + esc(e.suite_version) + '</span>' : '';
     dBadges.innerHTML =
       '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
+      verPill +
       (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
       cfgBadgeHtml(ci);
 
@@ -1488,8 +1507,18 @@ _LB_JS = """
 """
 
 
-def render_leaderboard_html(entries, *, report_href="report.html", repo_url="https://github.com/Code000-211/microBenchmark"):
-    """Render Page 2: Public PR-driven Leaderboard showing Model, Quantization & Pareto front."""
+def render_leaderboard_html(
+    entries,
+    *,
+    report_href="report.html",
+    repo_url="https://github.com/Code000-211/microBenchmark",
+    is_legacy=False,
+    legacy_href=None,
+    current_href="index.html",
+    current_count=None,
+    legacy_count=None,
+):
+    """Render Public PR-driven Leaderboard (Current v2 or Legacy v1 archive)."""
     ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
     flags = compute_pareto_flags(ranked)
     best_score = ranked[0] if ranked else None
@@ -1503,19 +1532,40 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
     def opts(vals):
         return "".join(f'<option value="{escape(v)}">{escape(v)}</option>' for v in vals)
 
+    cur_lbl = f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
+    leg_link = ""
+    if legacy_href:
+        leg_lbl = f"Legacy ({legacy_count})" if legacy_count is not None else "Legacy"
+        leg_cls = "navlink active" if is_legacy else "navlink"
+        leg_link = f'<a class="{leg_cls}" href="{escape(legacy_href)}">{escape(leg_lbl)}</a>'
+    cur_cls = "navlink" if is_legacy else "navlink active"
     nav = (
         '<nav class="topnav"><div class="topnav-inner">'
         '<div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div>'
         f'<div class="navlinks"><a class="navlink" href="{escape(report_href)}">Latest Report</a>'
-        '<a class="navlink active" href="index.html">Leaderboard</a>'
+        f'<a class="{cur_cls}" href="{escape(current_href)}">{escape(cur_lbl)}</a>'
+        f'{leg_link}'
         '<button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div>'
         '</div></nav>'
     )
 
+    if is_legacy:
+        hero_title = 'Legacy Results (v1 · pre-hardening)'
+        hero_sub = (
+            'Archived submissions from earlier suite versions (e.g. 52-task <code>v1-legacy</code>). '
+            '<strong>Not directly comparable</strong> to the current hardened 64-task <code>v2</code> leaderboard.'
+        )
+    else:
+        hero_title = 'Best Benchmark Results (v2)'
+        hero_sub = (
+            'Community leaderboard for the unified 64-task <code>v2</code> suite (58 w/ <code>--text-only</code>), '
+            'tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.'
+        )
+
     body = [
         '<header class="hero"><div>',
-        '<h1>Best Benchmark Results</h1>',
-        '<div class="sub"><span>Community leaderboard tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.</span></div>',
+        f'<h1>{hero_title}</h1>',
+        f'<div class="sub"><span>{hero_sub}</span></div>',
         '</div></header>',
         '<div class="grid">',
         '<div class="card highlight"><div class="label">Top Overall Score</div>'
@@ -1596,7 +1646,8 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         if block:
             cfg_blocks.append(block)
         rcls = f" rank-{i}" if i <= 3 else ""
-        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']}".lower()
+        ver_txt = str(e.get("suite_version") or (LEGACY_SUITE_VERSION if is_legacy else CURRENT_SUITE_VERSION))
+        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         body.append(
             f'<tr class="lb-row-click" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
@@ -1611,7 +1662,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
             f'<td class="left"><strong>{escape(e["model"])}</strong></td>'
             f'<td class="left"><span class="quant-tag">{escape(e["quantization"])}</span></td>'
             f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
-            f'<td class="left">{escape(e["suite"])} <span class="muted">({escape(str(e["max_tokens"]) if e["max_tokens"] else "no cap")})</span></td>'
+            f'<td class="left">{escape(e["suite"])} <span class="muted">[{escape(ver_txt)}] ({escape(str(e["max_tokens"]) if e["max_tokens"] else "no cap")})</span></td>'
             f'<td><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></td>'
             f'<td>{_pct(ov["format_accuracy"]) if ov.get("format_accuracy") is not None else "—"}</td>'
             f'<td>{_num(ov["token_efficiency_score"])}</td>'
@@ -1648,7 +1699,7 @@ def render_leaderboard_html(entries, *, report_href="report.html", repo_url="htt
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        '<title>microBenchmark Leaderboard</title>\n'
+        f'<title>{"microBenchmark Legacy Leaderboard" if is_legacy else "microBenchmark Leaderboard"}</title>\n'
         f"<style>{_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
         + "\n".join(body) +
         f'\n<footer>microBenchmark Leaderboard · Click any entry for full details · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'

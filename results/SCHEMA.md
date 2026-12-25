@@ -40,6 +40,7 @@ Attach the exact serving/build config using **either** field (not both; `config*
 
 Optional companion fields:
 
+- `suite_version`: optional version tag (e.g. `"v2"` for the current hardened 64-task suite, `"v1-legacy"` for archived pre-hardening 52-task runs stored under `results/legacy/`). Defaults to `"v2"` in `results/` and `"v1-legacy"` in `results/legacy/`.
 - `config_sha256` / `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact config text (verified in CI).
 - `lossless`: optional boolean claim (`true` / `false`).
 - `model` / `quantization`: may be omitted or set to `"auto"` when an attached config allows auto-detection.

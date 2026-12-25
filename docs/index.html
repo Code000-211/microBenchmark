@@ -388,11 +388,11 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
 </style>
 </head>
 <body>
-<nav class="topnav"><div class="topnav-inner"><div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div><div class="navlinks"><a class="navlink" href="report.html">Latest Report</a><a class="navlink active" href="index.html">Leaderboard</a><button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div></div></nav>
+<nav class="topnav"><div class="topnav-inner"><div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div><div class="navlinks"><a class="navlink" href="report.html">Latest Report</a><a class="navlink active" href="index.html">Leaderboard (0)</a><a class="navlink" href="legacy.html">Legacy (6)</a><button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div></div></nav>
 <div class="wrap">
 <header class="hero"><div>
-<h1>Best Benchmark Results</h1>
-<div class="sub"><span>Community leaderboard tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.</span></div>
+<h1>Best Benchmark Results (v2)</h1>
+<div class="sub"><span>Community leaderboard for the unified 64-task <code>v2</code> suite (58 w/ <code>--text-only</code>), tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.</span></div>
 </div></header>
 <div class="grid">
 <div class="card highlight"><div class="label">Top Overall Score</div><div class="value">—</div><div class="meta">no results</div></div>
@@ -715,8 +715,10 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
     const ci = e._config_info || {has_config: false, status: 'missing', flags: [], notes: []};
     const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
     dTitle.textContent = e.model + ' · ' + e.quantization;
+    const verPill = e.suite_version ? '<span class="pill">' + esc(e.suite_version) + '</span>' : '';
     dBadges.innerHTML =
       '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
+      verPill +
       (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
       cfgBadgeHtml(ci);
 

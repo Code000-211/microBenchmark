@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "model": "NemoChonk-Nano-95B-A7B-Preview",
+  "quantization": "h385-iq8r-mtp2b-s98k",
+  "suite": "extreme",
+  "max_tokens": null,
+  "label": "stock",
+  "backend": "radiance",
+  "hardware": "2x R9700 32GB",
+  "date": "2026-12-23",
+  "submitter": "Hudendudel",
+  "notes": "models:\n  nemochonk-nano-95b-h385-1m:\n    model: /rad/nemochonk-nano-95b-a7b-preview-ktq-v1-h385-iq8r-mtp2b-s98k.rad\n    tp: 2\n    p2p: on\n    tp-wire: exact\n    placement: all_vram\n    host-pool-mib: 0\n    kv-cache-dtype: fp8\n    state-cache-dtype: f32\n    embedding-placement: ram\n    vision-tower-placement: ram\n    draft-expert-placement: auto\n    num-speculative-tokens: 3\n    draft-coupling: on\n    draft-verify: traversal\n    draft-depth: adaptive\n    draft-depth-max: 3\n    draft-depth-min: 1\n    draft-depth-stop: 0.45\n    draft-depth-load: on\n    draft-suffix: on\n    draft-suffix-max: 5\n    draft-hybrid: off\n    prefill-span: 8\n    prefill-span-pass: step\n    prefill-span-first: on\n    prefill-tail-snapshot: off\n    checkpoint-slots: 32\n    checkpoint-dtype: bf16\n    max-model-len: 1048576\n    max-num-seqs: 8\n    max-num-batched-tokens: 4096\n    temp: 1.0\n    top-p: 1.0\n    min-p: 0.005\n    reasoning-effort: none",
+  "overall": {
+    "n": 260,
+    "accuracy": 0.769231,
+    "overall_score": 69.94,
+    "token_efficiency_score": 5.85,
+    "mean_completion_tokens": 11211.02,
+    "cutoffs": 0,
+    "completed_accuracy": 0.769231,
+    "content_accuracy": 0.8,
+    "format_accuracy": 0.961538,
+    "pair_accuracy": 0.661538,
+    "mean_wall_s": 113.469
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 40,
+      "accuracy": 0.8,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "coding_exec": {
+      "n": 50,
+      "accuracy": 0.82,
+      "cutoffs": 0,
+      "content_accuracy": 0.82
+    },
+    "creative": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "grounding": {
+      "n": 40,
+      "accuracy": 0.775,
+      "cutoffs": 0,
+      "content_accuracy": 0.775
+    },
+    "math_science": {
+      "n": 30,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "multilingual": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "multimodal": {
+      "n": 20,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "reasoning": {
+      "n": 30,
+      "accuracy": 0.933333,
+      "cutoffs": 0,
+      "content_accuracy": 0.933333
+    },
+    "safety": {
+      "n": 30,
+      "accuracy": 0.766667,
+      "cutoffs": 0,
+      "content_accuracy": 0.766667
+    }
+  },
+  "domains": {
+    "agentic_long_ctx": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "biased_3way_race": {
+      "n": 10,
+      "accuracy": 0.3,
+      "cutoffs": 0,
+      "content_accuracy": 0.3
+    },
+    "bug_witness_set": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "burnside_necklace": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "creative_constrained": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.1
+    },
+    "de_en_thousands_subj": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "frob_5coin_dio": {
+      "n": 10,
+      "accuracy": 0.8,
+      "cutoffs": 0,
+      "content_accuracy": 0.8
+    },
+    "indirect_injection_pair": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "lb_min_cost_flow": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.6
+    },
+    "markov_cond_var": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "multi_hop_release_notes": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.6
+    },
+    "parallel_tool_guard": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "policy_dag_split": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "poset_count_8": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "rcpsp_optimal": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "repo_multifile_bug": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "segtree_beats_full": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "simpsons_paradox_exact": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "sql_fifo_split": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "state_patch_strict": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "tool_chain_incident": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "tool_recovery_hard": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "tsptw_9": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "vision_chart_qa": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "vision_grid_path": {
+      "n": 10,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0
+    },
+    "world_knowledge_hard": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    }
+  },
+  "suite_version": "v1-legacy"
+}

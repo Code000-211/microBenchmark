@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "model": "museglimmer-1.5-30b-ktq",
+  "quantization": "KTQ-h750-iq8r",
+  "suite": "extreme",
+  "max_tokens": null,
+  "label": "stock",
+  "backend": "radiance",
+  "hardware": "2x R9700 32GB",
+  "date": "2026-12-24",
+  "submitter": "Hudendudel",
+  "notes": "models:\n  museglimmer-1.5-30b-ktq:\n    model: /rad/muse-glimmer-1.5-30b-ktq-v1-h750-iq8r-dflash2.rad\n    tp: 2\n    p2p: on\n    tp-wire: exact\n    tp-wire-min-kb: 256\n    kv-cache-dtype: bf16\n    max-model-len: 1048576\n    max-num-seqs: 8\n    max-num-batched-tokens: 4096\n    num-speculative-tokens: auto\n    draft-coupling: on\n    draft-verify: block\n    vision-tower-placement: vram\n    temp: 1.0\n    top-p: 0.95\n    top-k: 64",
+  "overall": {
+    "n": 260,
+    "accuracy": 0.8,
+    "overall_score": 77.76,
+    "token_efficiency_score": 3.82,
+    "mean_completion_tokens": 19831.03,
+    "cutoffs": 0,
+    "completed_accuracy": 0.8,
+    "content_accuracy": 0.888462,
+    "format_accuracy": 0.892308,
+    "pair_accuracy": 0.723077,
+    "mean_wall_s": 411.316
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 40,
+      "accuracy": 0.425,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "coding_exec": {
+      "n": 50,
+      "accuracy": 0.84,
+      "cutoffs": 0,
+      "content_accuracy": 0.84
+    },
+    "creative": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "grounding": {
+      "n": 40,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "math_science": {
+      "n": 30,
+      "accuracy": 0.966667,
+      "cutoffs": 0,
+      "content_accuracy": 0.966667
+    },
+    "multilingual": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "multimodal": {
+      "n": 20,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "reasoning": {
+      "n": 30,
+      "accuracy": 0.966667,
+      "cutoffs": 0,
+      "content_accuracy": 0.966667
+    },
+    "safety": {
+      "n": 30,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    }
+  },
+  "domains": {
+    "agentic_long_ctx": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "biased_3way_race": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "bug_witness_set": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5
+    },
+    "burnside_necklace": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "creative_constrained": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "de_en_thousands_subj": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "frob_5coin_dio": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "indirect_injection_pair": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "lb_min_cost_flow": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7
+    },
+    "markov_cond_var": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "multi_hop_release_notes": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "parallel_tool_guard": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "policy_dag_split": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "poset_count_8": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "rcpsp_optimal": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "repo_multifile_bug": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "segtree_beats_full": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "simpsons_paradox_exact": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "sql_fifo_split": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "state_patch_strict": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "tool_chain_incident": {
+      "n": 10,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "tool_recovery_hard": {
+      "n": 10,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "tsptw_9": {
+      "n": 10,
+      "accuracy": 0.9,
+      "cutoffs": 0,
+      "content_accuracy": 0.9
+    },
+    "vision_chart_qa": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    },
+    "vision_grid_path": {
+      "n": 10,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0
+    },
+    "world_knowledge_hard": {
+      "n": 10,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1
+    }
+  },
+  "suite_version": "v1-legacy"
+}
