@@ -1663,7 +1663,7 @@ def render_leaderboard_html(
             f'<td class="left"><span class="quant-tag">{escape(e["quantization"])}</span></td>'
             f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
             f'<td class="left">{escape(e["suite"])} <span class="muted">[{escape(ver_txt)}] ({escape(str(e["max_tokens"]) if e["max_tokens"] else "no cap")})</span></td>'
-            f'<td><strong>{_num(ov["overall_score"])}</strong> <span class="muted">({_pct(ov["accuracy"])})</span></td>'
+            f'<td><strong>{_num(ov["overall_score"])}</strong></td>'
             f'<td>{_pct(ov["format_accuracy"]) if ov.get("format_accuracy") is not None else "—"}</td>'
             f'<td>{_num(ov["token_efficiency_score"])}</td>'
             f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'
