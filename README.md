@@ -1,5 +1,7 @@
 # microBenchmark
 
+**[Live Leaderboard (`v2` · 64 tasks)](https://code000-211.github.io/microBenchmark/)** · **[Legacy Leaderboard (`v1-legacy` · 52 tasks)](https://code000-211.github.io/microBenchmark/legacy.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
+
 A small, zero-dependency benchmark suite built to answer two practical questions before you burn an afternoon of GPU time:
 
 1. Does this model (or quant, backend config, or control vector) still get hard work right?
@@ -94,6 +96,10 @@ Drop `--seeds 42` on the single-request preset if you want the full 5× run, and
 `--allow-exec` evaluates generated Python, SQLite, regex, and multi-file repo patches inside an isolated `python -I` subprocess with timeouts, rlimits, and an AST import/call blocklist (including forbidding `float`/`struct`/`decimal`/`math` where specified). It is off by default.
 
 ## Leaderboard submissions
+
+- **Current (`v2` · 64 tasks):** https://code000-211.github.io/microBenchmark/ (`results/*.json`)
+- **Legacy (`v1-legacy` · pre-hardening 52 tasks):** https://code000-211.github.io/microBenchmark/legacy.html (`results/legacy/*.json`)
+- **Latest featured report:** https://code000-211.github.io/microBenchmark/report.html
 
 Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md) and [results/SCHEMA.md](results/SCHEMA.md)). CI validates the schema, verifies the efficiency formula, runs the unit tests, and rebuilds GitHub Pages on merge.
 
