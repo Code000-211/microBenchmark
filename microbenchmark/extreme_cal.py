@@ -1419,7 +1419,7 @@ def cal_de_en_localize(r, b, d):
 def cal_creative_constrained(r, b, d):
     if b == 0:
         scene = "A harbor mechanic repairs a brass foghorn while dusk settles over empty piers."
-        motifs = ["brass", "pier", "mist"]
+        motifs = ["brass", "mast", "mist"]
         prompt = (
             f"Write vivid plain-text micro-fiction (95-125 words, 7-9 sentences, NO markdown, NO lists) "
             f"about: {scene}\n"

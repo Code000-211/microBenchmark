@@ -409,7 +409,7 @@ def _samp_asym8(rng):
     ]
     asym_shapes = [
         [(0, 0), (1, 0), (2, 0), (2, 1)],         # L (asymmetric)
-        [(0, 0), (0, 1), (1, 1), (1, 2)],         # S (asymmetric)
+        [(0, 0), (1, 0), (1, 1), (1, 2), (2, 1)], # F-pentomino (strictly asymmetric)
         [(0, 0), (1, 0), (1, 1), (2, 1), (2, 2)], # stair (asymmetric)
     ]
     while True:
@@ -454,7 +454,7 @@ def _make_vis_arc_case(r, rule_fn, sampler, title):
     while True:
         test_in = sampler(r)
         test_out = rule_fn(test_in)
-        if test_out != test_in and all(test_in != ex[0] for ex in examples):
+        if test_out != test_in and any(v != 0 for row in test_out for v in row) and all(test_in != ex[0] for ex in examples):
             break
     data_url = render_arc_puzzle_png(examples, test_in, cell_px=34, title=title)
     prompt = (
