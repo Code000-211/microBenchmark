@@ -82,6 +82,24 @@ def main():
             ),
             encoding="utf-8",
         )
+    else:
+        empty_html = (
+            "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>microBenchmark — Latest Report</title>"
+            "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
+            "background:#0d1117;color:#e6edf3;font-family:system-ui,-apple-system,sans-serif;padding:24px}"
+            ".card{max-width:520px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:28px 32px;text-align:center}"
+            "h1{margin:0 0 10px;font-size:20px}p{margin:0 0 18px;color:#8b949e;line-height:1.5}"
+            "a{display:inline-block;padding:9px 16px;border-radius:8px;background:#238636;color:#fff;text-decoration:none;font-weight:600;font-size:14px}"
+            "</style></head><body><div class='card'>"
+            "<h1>No reports yet</h1>"
+            "<p>The leaderboard was reset for the hardened 64-task <code>extreme</code> suite. "
+            "Submit a PR with a summary JSON in <code>results/</code> to appear here.</p>"
+            "<a href='index.html'>Back to Leaderboard</a>"
+            "</div></body></html>"
+        )
+        (docs_dir / "report.html").write_text(empty_html, encoding="utf-8")
     print(f"Built {docs_dir / 'index.html'} and {docs_dir / 'report.html'}")
 
 
