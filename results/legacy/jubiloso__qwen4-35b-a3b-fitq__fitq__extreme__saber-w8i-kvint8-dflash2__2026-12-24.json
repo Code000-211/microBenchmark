@@ -1,0 +1,279 @@
+{
+  "schema_version": 1,
+  "model": "Qwen4-35B-A3B-FITQ",
+  "quantization": "FITQ",
+  "suite": "extreme",
+  "suite_version": "v1-legacy",
+  "max_tokens": null,
+  "label": "saber-w8i-kvint8-dflash2",
+  "backend": "saber",
+  "hardware": "2x Radeon AI PRO R9700 32GB",
+  "date": "2026-12-24",
+  "overall": {
+    "n": 260,
+    "accuracy": 0.184615,
+    "overall_score": 22.56,
+    "token_efficiency_score": 1.34,
+    "mean_completion_tokens": 16181.58,
+    "cutoffs": 82,
+    "completed_accuracy": 0.269663,
+    "content_accuracy": 0.319231,
+    "format_accuracy": 0.426923,
+    "pair_accuracy": 0.130769,
+    "mean_wall_s": 102.881
+  },
+  "submitter": "jubiloso",
+  "notes": "Served by saber 26.18.1.1-2-g81d376b (gfx1201, TP2) from the Launch80/Qwen4-35B-A3B-FITQ pack with the D-Flash2 t6 drafter: --fn-trunk w8i-hc8-head (rotated int8 trunk + e4m3 HC mixing matrices + W8 head), --fn-kv-dtype int8 (the pack ships no kv_scales.json), --fn-experts tp2. Client: temperature 1.0, 5 seeds (42-46), reasoning_effort=high on the pre-hardening 52-task v1 extreme suite, default per-turn 32768 cap -> 82/260 cutoffs, 178 matched-completed. Engine config reconstructed with SABER_PRINT_CMD=1 from serve_qwen4.sh under the run env (container removed after the run).",
+  "lossless": false,
+  "config_path": "results/legacy/configs/jubiloso__qwen4-35b-a3b-fitq__fitq__extreme__saber-w8i-kvint8-dflash2__2026-12-24.toml",
+  "config_sha256": "4ebc355340cd0758a026b5190b94e663b12389436736a70301006e5a675694b3",
+  "categories": {
+    "agentic_tools": {
+      "n": 40,
+      "accuracy": 0.05,
+      "cutoffs": 10,
+      "content_accuracy": 0.3,
+      "format_accuracy": 0.2
+    },
+    "coding_exec": {
+      "n": 50,
+      "accuracy": 0.08,
+      "cutoffs": 28,
+      "content_accuracy": 0.12,
+      "format_accuracy": 0.64
+    },
+    "creative": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 40,
+      "accuracy": 0.4,
+      "cutoffs": 10,
+      "content_accuracy": 0.575,
+      "format_accuracy": 0.55
+    },
+    "math_science": {
+      "n": 30,
+      "accuracy": 0.0,
+      "cutoffs": 10,
+      "content_accuracy": 0.166667,
+      "format_accuracy": 0.0
+    },
+    "multilingual": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 20,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "reasoning": {
+      "n": 30,
+      "accuracy": 0.033333,
+      "cutoffs": 13,
+      "content_accuracy": 0.033333,
+      "format_accuracy": 0.033333
+    },
+    "safety": {
+      "n": 30,
+      "accuracy": 0.266667,
+      "cutoffs": 10,
+      "content_accuracy": 0.633333,
+      "format_accuracy": 0.266667
+    }
+  },
+  "domains": {
+    "agentic_long_ctx": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.6,
+      "format_accuracy": 1.0
+    },
+    "biased_3way_race": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 10,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "bug_witness_set": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.3,
+      "format_accuracy": 0.3
+    },
+    "burnside_necklace": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "creative_constrained": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "de_en_thousands_subj": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7,
+      "format_accuracy": 1.0
+    },
+    "frob_5coin_dio": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.0
+    },
+    "indirect_injection_pair": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.7
+    },
+    "lb_min_cost_flow": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 1,
+      "content_accuracy": 0.1,
+      "format_accuracy": 0.1
+    },
+    "markov_cond_var": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 9,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "multi_hop_release_notes": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 10,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "parallel_tool_guard": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.2,
+      "format_accuracy": 0.7
+    },
+    "policy_dag_split": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 0,
+      "content_accuracy": 0.9,
+      "format_accuracy": 0.2
+    },
+    "poset_count_8": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 7,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "rcpsp_optimal": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 5,
+      "content_accuracy": 0.1,
+      "format_accuracy": 0.1
+    },
+    "repo_multifile_bug": {
+      "n": 10,
+      "accuracy": 0.2,
+      "cutoffs": 7,
+      "content_accuracy": 0.2,
+      "format_accuracy": 0.8
+    },
+    "segtree_beats_full": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 10,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "simpsons_paradox_exact": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.9,
+      "format_accuracy": 0.1
+    },
+    "sql_fifo_split": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 10,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "state_patch_strict": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 10,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "tool_chain_incident": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "tool_recovery_hard": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.1
+    },
+    "tsptw_9": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "vision_chart_qa": {
+      "n": 10,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "vision_grid_path": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "world_knowledge_hard": {
+      "n": 10,
+      "accuracy": 0.8,
+      "cutoffs": 0,
+      "content_accuracy": 0.8,
+      "format_accuracy": 1.0
+    }
+  }
+}

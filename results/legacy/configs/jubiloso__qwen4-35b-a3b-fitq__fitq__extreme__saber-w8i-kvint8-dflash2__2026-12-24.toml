@@ -1,0 +1,61 @@
+# Saber engine config for the Qwen4-35B-A3B-FITQ `extreme` run (2026-12-24).
+#
+# Booted with (saber-engine tools/serve_qwen4.sh, --no-build, podman, TP2 on 2x Radeon AI PRO R9700 32GB):
+#   SABER_NVME=/home/user/saber-nvme SABER_SHARED=/home/user/saber-cache PORT=8100 MAX_CTX=262144 \
+#     tools/serve_qwen4.sh --no-build
+# Engine build: saber 26.18.1.1-2-g81d376b (gfx1201 prebuilt).
+#
+# Effective command line (SABER_PRINT_CMD=1, same env and pack on disk):
+#   saber engine --pack /home/user/saber-nvme/models/fitq-qwen4/Qwen4-35B-A3B-FITQ \
+#     --fn-trunk w8i-hc8-head --fn-kv-dtype int8 --fn-vram-elastic-kv-max-gib 4.0 \
+#     --fn-experts tp2 --fn-mtp 0 --fn-mtp-experts auto --tp 2 \
+#     --hip-lib /opt/rocm/lib/libamdhip64.so.7 --prebuilt /work/prebuilt/gfx1201 \
+#     --fn-out /home/user/saber-cache/serve-qwen4/run --fn-serve 8100 \
+#     --fn-kv-lazy 1024 --fn-prefill-yield 1 --fn-ring-idle --spec-couple on \
+#     --fn-thinking on --fn-max-ctx 262144 --fn-kv-dir /home/user/saber-nvme/saber-kv \
+#     --fn-ple-resident --fn-spec dflash2 \
+#     --fn-draft-pack /home/user/saber-nvme/models/fitq-qwen4/Qwen4-35B-A3B-DFlash2-FITQ-t6
+
+engine = "saber"
+target_gfx = "gfx1201"
+
+[[model]]
+name = "Qwen4-35B-A3B-FITQ"
+served_id = "Qwen4-35B-A3B-FITQ"
+path = "/home/user/saber-nvme/models/fitq-qwen4/Qwen4-35B-A3B-FITQ"
+quantization = "FITQ"
+
+[serve]
+port = 8100
+tp = 2
+max_ctx = 262144
+kv_dir = "/home/user/saber-nvme/saber-kv"
+kv_lazy = 1024
+vram_elastic_kv_max_gib = 4.0
+ring_idle = "on"
+prefill_yield = "on"
+
+[precision]
+# --fn-trunk w8i-hc8-head: int8 trunk (rotated plain8 for the GDN in/out and QSA q|k|v/o),
+# W8 head, HC mixing matrices at e4m3; the MTP layer and bf16 suffix rows stay bf16.
+fn_trunk = "w8i-hc8-head"
+fn_hc_backend = "auto"
+hc_quant = "e4m3"
+# --fn-kv-dtype int8: the FITQ pack ships no kv_scales.json, so serve_qwen4.sh drops the KV cache to int8.
+kv_dtype = "int8"
+# --fn-experts tp2: routed experts TP-split over the 2 cards, read from the FITQ pack.
+fn_experts = "tp2"
+
+[speculative]
+# --fn-spec dflash2: output-identical D-Flash 2 t6 drafter (target tokens unchanged by construction).
+fn_spec = "dflash2"
+fn_mtp = 0
+spec_couple = "on"
+draft_pack = "/home/user/saber-nvme/models/fitq-qwen4/Qwen4-35B-A3B-DFlash2-FITQ-t6"
+
+[client]
+# microbenchmark run: 52 tasks x 5 seeds (42-46), temperature 1.0, reasoning_effort=high,
+# default per-turn cap 32768 (no --max-tokens / --no-cap).
+model = "Qwen4-35B-A3B-FITQ"
+temperature = 1.0
+reasoning_effort = "high"
