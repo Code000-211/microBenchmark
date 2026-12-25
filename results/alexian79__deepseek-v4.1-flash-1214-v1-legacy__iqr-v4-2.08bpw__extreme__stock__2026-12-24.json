@@ -10,72 +10,56 @@
   "date": "2026-12-24",
   "overall": {
     "n": 320,
-    "accuracy": 0.9125,
-    "overall_score": 89.3,
-    "token_efficiency_score": 5.2,
-    "mean_completion_tokens": 16576.05,
-    "cutoffs": 0,
-    "completed_accuracy": 0.9125,
-    "content_accuracy": 0.9125,
-    "format_accuracy": 0.915625,
-    "pair_accuracy": 0.85625,
-    "mean_wall_s": 324.754
+    "accuracy": 0.88125,
+    "overall_score": 85.96,
+    "token_efficiency_score": 3.7,
+    "mean_completion_tokens": 22738.72,
+    "cutoffs": 3,
+    "completed_accuracy": 0.88959,
+    "content_accuracy": 0.88125,
+    "format_accuracy": 0.934375,
+    "pair_accuracy": 0.81875,
+    "mean_wall_s": 445.168
   },
   "submitter": "alexian79",
-  "notes": "Model: https://huggingface.co/Pearcenator/DeepSeek-V4.1-Flash-1214-V1-Legacy-IQR-V4-2.08bpw-RAD. Combined 64-task extreme run: 52 core tasks (260 episodes) ran on the 52-task manifest at commit 13979e3; 12 breakthrough tasks (60 episodes) ran on the current 64-task manifest. Core payloads are identical; IDs/pair/tier were remapped for the new manifest digest. Seeds 42-46, temp 1.0, workers 4, --allow-exec, per-task cap 131072. Old exec answers re-graded under current evaluator (0 verdict changes). Live Radiance v303 config attached (TP4, kv-cache-dtype fp8).",
+  "notes": "Model: https://huggingface.co/Pearcenator/DeepSeek-V4.1-Flash-1214-V1-Legacy-IQR-V4-2.08bpw-RAD. Hardened 64-task extreme run (manifest at commit 92589d6, all tasks tier core): 115 episodes (23 unchanged tasks x5) reused from an earlier run; 205 episodes (41 hardened tasks x5) executed on the hardened manifest. Reused payloads are byte-identical excluding id/pair/tier; IDs/pairs were remapped to the hardened manifest digest. Grading code unchanged. Seeds 42-46, temp 1.0, workers 4, --allow-exec, per-task cap 131072. Live Radiance v303 config attached (TP4, kv-cache-dtype fp8).",
   "lossless": false,
   "config_path": "results/configs/alexian79__deepseek-v4.1-flash-1214-v1-legacy__iqr-v4-2.08bpw__extreme__stock__2026-12-24.yaml",
   "config_sha256": "b6276407bf7adff8875c183a82cff5f3de60023ac4074ca0e7d84f6bbfce243a",
-  "tiers": {
-    "breakthrough": {
-      "n": 60,
-      "accuracy": 0.75,
-      "cutoffs": 0,
-      "content_accuracy": 0.75,
-      "format_accuracy": 0.95
-    },
-    "core": {
-      "n": 260,
-      "accuracy": 0.95,
-      "cutoffs": 0,
-      "content_accuracy": 0.95,
-      "format_accuracy": 0.907692
-    }
-  },
   "categories": {
     "agentic_tools": {
       "n": 50,
-      "accuracy": 0.92,
+      "accuracy": 0.94,
       "cutoffs": 0,
-      "content_accuracy": 0.92,
-      "format_accuracy": 0.64
+      "content_accuracy": 0.94,
+      "format_accuracy": 0.8
     },
     "coding_exec": {
       "n": 70,
-      "accuracy": 0.928571,
+      "accuracy": 0.914286,
       "cutoffs": 0,
-      "content_accuracy": 0.928571,
-      "format_accuracy": 0.871429
+      "content_accuracy": 0.914286,
+      "format_accuracy": 0.857143
     },
     "creative": {
       "n": 10,
       "accuracy": 0.8,
-      "cutoffs": 0,
+      "cutoffs": 2,
       "content_accuracy": 0.8,
       "format_accuracy": 1.0
     },
     "grounding": {
       "n": 50,
-      "accuracy": 0.98,
+      "accuracy": 0.94,
       "cutoffs": 0,
-      "content_accuracy": 0.98,
+      "content_accuracy": 0.94,
       "format_accuracy": 1.0
     },
     "math_science": {
       "n": 30,
-      "accuracy": 1.0,
+      "accuracy": 0.9,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.9,
       "format_accuracy": 1.0
     },
     "multilingual": {
@@ -87,10 +71,10 @@
     },
     "multimodal": {
       "n": 30,
-      "accuracy": 0.833333,
-      "cutoffs": 0,
-      "content_accuracy": 0.833333,
-      "format_accuracy": 1.0
+      "accuracy": 0.666667,
+      "cutoffs": 1,
+      "content_accuracy": 0.666667,
+      "format_accuracy": 0.966667
     },
     "reasoning": {
       "n": 40,
@@ -146,7 +130,7 @@
     "creative_constrained": {
       "n": 10,
       "accuracy": 0.8,
-      "cutoffs": 0,
+      "cutoffs": 2,
       "content_accuracy": 0.8,
       "format_accuracy": 1.0
     },
@@ -159,9 +143,9 @@
     },
     "frob_5coin_dio": {
       "n": 10,
-      "accuracy": 1.0,
+      "accuracy": 0.8,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.8,
       "format_accuracy": 1.0
     },
     "indirect_injection_pair": {
@@ -176,27 +160,27 @@
       "accuracy": 0.7,
       "cutoffs": 0,
       "content_accuracy": 0.7,
-      "format_accuracy": 0.6
+      "format_accuracy": 0.8
     },
     "markov_cond_var": {
       "n": 10,
-      "accuracy": 1.0,
+      "accuracy": 0.9,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.9,
       "format_accuracy": 1.0
     },
     "mrcr_8needle_state": {
       "n": 10,
-      "accuracy": 1.0,
+      "accuracy": 0.8,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.8,
       "format_accuracy": 1.0
     },
     "multi_hop_release_notes": {
       "n": 10,
-      "accuracy": 1.0,
+      "accuracy": 0.7,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.7,
       "format_accuracy": 1.0
     },
     "nolima_semantic_8": {
@@ -211,7 +195,7 @@
       "accuracy": 0.9,
       "cutoffs": 0,
       "content_accuracy": 0.9,
-      "format_accuracy": 0.9
+      "format_accuracy": 0.6
     },
     "oi_tree_hld": {
       "n": 10,
@@ -229,9 +213,9 @@
     },
     "policy_dag_split": {
       "n": 10,
-      "accuracy": 0.9,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.9,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "poset_count_8": {
@@ -257,9 +241,9 @@
     },
     "segtree_beats_full": {
       "n": 10,
-      "accuracy": 1.0,
+      "accuracy": 0.9,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.9,
       "format_accuracy": 0.8
     },
     "simpsons_paradox_exact": {
@@ -285,17 +269,17 @@
     },
     "tool_chain_incident": {
       "n": 10,
-      "accuracy": 0.7,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.7,
-      "format_accuracy": 0.2
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.6
     },
     "tool_recovery_hard": {
       "n": 10,
       "accuracy": 1.0,
       "cutoffs": 0,
       "content_accuracy": 1.0,
-      "format_accuracy": 0.4
+      "format_accuracy": 0.8
     },
     "tsptw_9": {
       "n": 10,
@@ -306,10 +290,10 @@
     },
     "vision_arc_compose": {
       "n": 10,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
-      "format_accuracy": 1.0
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.9
     },
     "vision_chart_qa": {
       "n": 10,
