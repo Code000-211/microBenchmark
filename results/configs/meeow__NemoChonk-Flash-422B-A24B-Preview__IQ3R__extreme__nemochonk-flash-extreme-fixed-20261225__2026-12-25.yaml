@@ -1,0 +1,57 @@
+# Radiance 2.13.0-ml5-prs serving config for microBenchmark submission.
+# Model: nemochonk-flash-422b-pearce-iq3r-pruned-165g.rad (pruned IQ3R/IQR-V4 GPTQ container, BF16 Pixtral vision, u3 MTP-3 drafter).
+# Hardware: 4x AMD Radeon AI PRO R9700 32GB (gfx1201), TP4, tp-wire exact.
+# Published copy: server.api-key removed; kv-cache-dtype: fp8 is lossy.
+server:
+  host: "0.0.0.0"
+  port: 8000
+  radiance-home: /opt/radiance/share/radiance
+
+memory:
+  gpu-headroom-mib: 96
+  queue-reserve: 8
+
+models:
+  nemochonk-flash:
+    model: /models/pearce165g/nemochonk-flash-422b-pearce-iq3r-pruned-165g.rad
+    tp: 4
+    tp-wire: exact
+    p2p: on
+    preload: true
+    park: unload
+    kv-cache-dtype: fp8
+    weight-prefetch: "off"
+    placement: expert_tiered
+    host-pool-mib: 72704
+    vision-tower-placement: ram
+    embedding-placement: ram
+    gpu-headroom-mib: 128
+    host-headroom-mib: 2048
+    max-num-seqs: 3
+    max-model-len: 262144
+    max-num-batched-tokens: 4096
+    prefill-staging: "off"
+    prefill-span-first: "on"
+    prefill-span-min: 0
+    prefill-span: 2
+    prefill-tail-snapshot: "on"
+    prefix-cache-mib: 16384
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-interval: 8192
+    checkpoint-slots: 64
+    num-speculative-tokens: 3
+    draft-verify: traversal
+    draft-coupling: on
+    draft-depth: adaptive
+    draft-depth-load: "off"
+    draft-depth-load-min: 1
+    place-shadow-slots: 12
+    place-turnover-floor: 4
+    plugin-options:
+      mistrallarge5:
+        draft-vocab: /models/nemochonk-draft-vocab.txt
+        draft-vocab-rows: 49152
+        expert-split: width
+        shortcut-overlap: "off"
+        weight-prefetch: "off"
