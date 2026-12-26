@@ -64,8 +64,9 @@ class TestLeaderboard(unittest.TestCase):
             _sample("B", "IQ4R", "comprehensive", 75.0, 600.0),   # dominated by A
             _sample("C", "Q4", "comprehensive", 65.0, 150.0),     # Pareto (faster!)
             _sample("D", "FP8", "other-suite", 20.0, 2000.0),     # Pareto in its own suite
+            dict(_sample("E", "IQ4R", "comprehensive", 70.0, 800.0), suite_version="v1-legacy"),  # Pareto in v1-legacy!
         ]
-        self.assertEqual(compute_pareto_flags(entries), [True, False, True, True])
+        self.assertEqual(compute_pareto_flags(entries), [True, False, True, True, True])
 
     def test_leaderboard_html_and_xss_escaping(self):
         evil = _sample(model="<script>alert(1)</script>", quant="IQ4R")
@@ -95,17 +96,49 @@ class TestLeaderboard(unittest.TestCase):
         self.assertNotIn("</script><script>alert(2)", html_det)
 
     def test_repo_results_all_valid(self):
-        from microbenchmark.leaderboard import load_legacy_results
+        from microbenchmark.leaderboard import (
+            load_legacy_results,
+            load_legacy_v1_results,
+            load_legacy_v2_results,
+        )
         results_dir = Path(__file__).resolve().parent.parent / "results"
         entries = load_results(results_dir)
         self.assertIsInstance(entries, list)
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
+        v2 = load_legacy_v2_results(results_dir)
+        v1 = load_legacy_v1_results(results_dir)
+        self.assertGreaterEqual(len(v2), 10)
+        self.assertGreaterEqual(len(v1), 7)
+        self.assertTrue(all(e.get("suite_version") == "v2-legacy" for e in v2))
+        self.assertTrue(all(e.get("suite_version") == "v1-legacy" for e in v1))
         legacy = load_legacy_results(results_dir)
-        self.assertGreaterEqual(len(legacy), 12)
-        self.assertTrue(any(e.get("suite_version") == "v2-legacy" for e in legacy))
-        self.assertTrue(any(e.get("suite_version") == "v1-legacy" for e in legacy))
+        self.assertEqual(len(legacy), len(v2) + len(v1))
+        html_v2 = render_leaderboard_html(
+            v2,
+            is_legacy=True,
+            active_tab="v2",
+            legacy_v2_href="legacy-v2.html",
+            legacy_v1_href="legacy-v1.html",
+            current_count=len(entries),
+            legacy_v2_count=len(v2),
+            legacy_v1_count=len(v1),
+        )
+        html_v1 = render_leaderboard_html(
+            v1,
+            is_legacy=True,
+            active_tab="v1",
+            legacy_v2_href="legacy-v2.html",
+            legacy_v1_href="legacy-v1.html",
+            current_count=len(entries),
+            legacy_v2_count=len(v2),
+            legacy_v1_count=len(v1),
+        )
+        self.assertIn("Legacy v2 Results (64-task archive)", html_v2)
+        self.assertIn('<a class="navlink active" href="legacy-v2.html">', html_v2)
+        self.assertIn("Legacy v1 Results (52-task archive)", html_v1)
+        self.assertIn('<a class="navlink active" href="legacy-v1.html">', html_v1)
 
     def test_round2_audit_regressions(self):
         from microbenchmark.html_report import DOMAIN_GROUPS, group_of, render_compare_html

@@ -921,25 +921,35 @@ def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir
     return entries
 
 
+def load_legacy_v2_results(results_dir):
+    """Load and validate archived 64-task v2 submissions from results/legacy-v2/."""
+    root = Path(results_dir)
+    v2_dir = root / "legacy-v2"
+    if not v2_dir.exists():
+        return []
+    return load_results(v2_dir, default_version=LEGACY_V2_VERSION, base_dir=root.resolve().parent)
+
+
+def load_legacy_v1_results(results_dir):
+    """Load and validate archived 52-task v1 submissions from results/legacy/."""
+    root = Path(results_dir)
+    v1_dir = root / "legacy"
+    if not v1_dir.exists():
+        return []
+    return load_results(v1_dir, default_version=LEGACY_SUITE_VERSION, base_dir=root.resolve().parent)
+
+
 def load_legacy_results(results_dir):
     """Load and validate archived submissions from results/legacy-v2/ and results/legacy/."""
-    root = Path(results_dir)
-    base = root.resolve().parent
-    out = []
-    v2_dir = root / "legacy-v2"
-    if v2_dir.exists():
-        out.extend(load_results(v2_dir, default_version=LEGACY_V2_VERSION, base_dir=base))
-    legacy_dir = root / "legacy"
-    if legacy_dir.exists():
-        out.extend(load_results(legacy_dir, default_version=LEGACY_SUITE_VERSION, base_dir=base))
-    return out
+    return load_legacy_v2_results(results_dir) + load_legacy_v1_results(results_dir)
 
 
 def compute_pareto_flags(entries):
-    """Compute Pareto optimality separately within each suite (apples-to-apples!)."""
+    """Compute Pareto optimality separately within each (suite, suite_version) (apples-to-apples!)."""
     by_suite = {}
     for idx, e in enumerate(entries):
-        by_suite.setdefault(e["suite"], []).append(idx)
+        key = (e["suite"], e.get("suite_version") or CURRENT_SUITE_VERSION)
+        by_suite.setdefault(key, []).append(idx)
     flags = [False] * len(entries)
     for idxs in by_suite.values():
         for i in idxs:
@@ -1566,11 +1576,16 @@ def render_leaderboard_html(
     repo_url="https://github.com/Code000-211/microBenchmark",
     is_legacy=False,
     legacy_href=None,
+    legacy_v2_href=None,
+    legacy_v1_href=None,
     current_href="index.html",
     current_count=None,
     legacy_count=None,
+    legacy_v2_count=None,
+    legacy_v1_count=None,
+    active_tab=None,
 ):
-    """Render Public PR-driven Leaderboard (Current v2 or Legacy v1 archive)."""
+    """Render Public PR-driven Leaderboard (Current v3, Legacy v2, or Legacy v1 archive)."""
     ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
     flags = compute_pareto_flags(ranked)
     best_score = ranked[0] if ranked else None
@@ -1584,35 +1599,69 @@ def render_leaderboard_html(
     def opts(vals):
         return "".join(f'<option value="{escape(v)}">{escape(v)}</option>' for v in vals)
 
-    cur_lbl = f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
-    leg_link = ""
-    if legacy_href:
+    tab = active_tab or ("legacy" if is_legacy else "v3")
+    is_any_legacy = tab in ("legacy", "v2", "v1") or is_legacy
+
+    cur_lbl = f"Leaderboard v3 ({current_count})" if (current_count is not None and (legacy_v2_href or legacy_v1_href)) else (
+        f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
+    )
+    leg_links = []
+    if legacy_v2_href or legacy_v1_href:
+        if legacy_v2_href:
+            v2_lbl = f"Legacy v2 ({legacy_v2_count})" if legacy_v2_count is not None else "Legacy v2"
+            v2_cls = "navlink active" if tab == "v2" else "navlink"
+            leg_links.append(f'<a class="{v2_cls}" href="{escape(legacy_v2_href)}">{escape(v2_lbl)}</a>')
+        if legacy_v1_href:
+            v1_lbl = f"Legacy v1 ({legacy_v1_count})" if legacy_v1_count is not None else "Legacy v1"
+            v1_cls = "navlink active" if tab == "v1" else "navlink"
+            leg_links.append(f'<a class="{v1_cls}" href="{escape(legacy_v1_href)}">{escape(v1_lbl)}</a>')
+    elif legacy_href:
         leg_lbl = f"Legacy ({legacy_count})" if legacy_count is not None else "Legacy"
-        leg_cls = "navlink active" if is_legacy else "navlink"
-        leg_link = f'<a class="{leg_cls}" href="{escape(legacy_href)}">{escape(leg_lbl)}</a>'
-    cur_cls = "navlink" if is_legacy else "navlink active"
+        leg_cls = "navlink active" if is_any_legacy else "navlink"
+        leg_links.append(f'<a class="{leg_cls}" href="{escape(legacy_href)}">{escape(leg_lbl)}</a>')
+    cur_cls = "navlink active" if tab == "v3" else "navlink"
     nav = (
         '<nav class="topnav"><div class="topnav-inner">'
         '<div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div>'
         f'<div class="navlinks"><a class="navlink" href="{escape(report_href)}">Latest Report</a>'
         f'<a class="{cur_cls}" href="{escape(current_href)}">{escape(cur_lbl)}</a>'
-        f'{leg_link}'
+        f'{"".join(leg_links)}'
         '<button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div>'
         '</div></nav>'
     )
 
-    if is_legacy:
+    if tab == "v2":
+        hero_title = 'Legacy v2 Results (64-task archive)'
+        hero_sub = (
+            'Archived submissions from the 64-task <code>v2-legacy</code> suite (7 areas, pre-polyglot / pre-ML-kernels). '
+            '<strong>Not directly comparable</strong> to the current 100-task <code>v3</code> leaderboard or the 52-task <code>v1</code> archive.'
+        )
+        page_title = "microBenchmark Legacy v2 Leaderboard"
+        default_ver_lbl = LEGACY_V2_VERSION
+    elif tab == "v1":
+        hero_title = 'Legacy v1 Results (52-task archive)'
+        hero_sub = (
+            'Archived submissions from the original 52-task <code>v1-legacy</code> suite. '
+            '<strong>Not directly comparable</strong> to the current 100-task <code>v3</code> leaderboard or the 64-task <code>v2</code> archive.'
+        )
+        page_title = "microBenchmark Legacy v1 Leaderboard"
+        default_ver_lbl = LEGACY_SUITE_VERSION
+    elif is_any_legacy:
         hero_title = 'Legacy Results (v2 & v1 archives)'
         hero_sub = (
             'Archived submissions from earlier suite versions (64-task <code>v2-legacy</code> &amp; 52-task <code>v1-legacy</code>). '
             '<strong>Not directly comparable</strong> to the current 100-task <code>v3</code> polyglot &amp; ML/kernel leaderboard.'
         )
+        page_title = "microBenchmark Legacy Leaderboard"
+        default_ver_lbl = LEGACY_SUITE_VERSION
     else:
         hero_title = 'Best Benchmark Results (v3)'
         hero_sub = (
             'Community leaderboard for the 100-task <code>v3</code> suite (8 areas · 6 programming languages · DeepRSI-style ML &amp; Kernels · 90 w/ <code>--text-only</code>), '
             'tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.'
         )
+        page_title = "microBenchmark Leaderboard"
+        default_ver_lbl = CURRENT_SUITE_VERSION
 
     body = [
         '<header class="hero"><div>',
@@ -1697,7 +1746,7 @@ def render_leaderboard_html(
         if block:
             cfg_blocks.append(block)
         rcls = f" rank-{i}" if i <= 3 else ""
-        ver_txt = str(e.get("suite_version") or (LEGACY_SUITE_VERSION if is_legacy else CURRENT_SUITE_VERSION))
+        ver_txt = str(e.get("suite_version") or default_ver_lbl)
         search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         fmt_val = ov.get("format_accuracy")
@@ -1752,7 +1801,7 @@ def render_leaderboard_html(
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        f'<title>{"microBenchmark Legacy Leaderboard" if is_legacy else "microBenchmark Leaderboard"}</title>\n'
+        f'<title>{escape(page_title)}</title>\n'
         f"<style>{_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
         + "\n".join(body) +
         f'\n<footer>microBenchmark Leaderboard · Click any entry for full details · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'

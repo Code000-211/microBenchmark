@@ -1,6 +1,6 @@
 # microBenchmark
 
-**[Live Leaderboard (`v3` · 100 tasks)](https://code000-211.github.io/microBenchmark/)** · **[Legacy Leaderboard (`v2-legacy` · 64 tasks & `v1-legacy` · 52 tasks)](https://code000-211.github.io/microBenchmark/legacy.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
+**[Live Leaderboard (`v3` · 100 tasks)](https://code000-211.github.io/microBenchmark/)** · **[Legacy `v2` (64 tasks)](https://code000-211.github.io/microBenchmark/legacy-v2.html)** · **[Legacy `v1` (52 tasks)](https://code000-211.github.io/microBenchmark/legacy-v1.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
 
 A zero-dependency benchmark suite built to answer three practical questions before you burn an afternoon of GPU time:
 
