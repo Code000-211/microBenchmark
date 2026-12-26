@@ -1,0 +1,53 @@
+server:
+  host: 0.0.0.0
+  port: 11437
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-headroom-mib: 96
+models:
+  nemochonk-nano:
+    aliases: [mistral-5-nano, nemochonk-nano-95b]
+    model: /models/nemochonk-nano-iq8r-head-tp4.rad
+    preload: true
+    tp: 4
+    tp-wire: exact
+    placement: all_vram
+    embedding-placement: vram
+    vision-tower-placement: ram
+    kv-cache-dtype: fp8
+    max-model-len: 131072
+    max-num-seqs: 16
+    max-num-batched-tokens: 8192
+    prefill-span: 4
+    prefill-span-first: "on"
+    prefill-span-min: 0
+    prefix-cache-mib: 16384
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    num-speculative-tokens: 4
+    draft-hybrid: "off"
+    draft-coupling: "on"
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-load: "on"
+    draft-depth-load-from: 2
+    draft-suffix: "on"
+    weight-prefetch: "off"
+    reasoning-effort: high
+    reasoning-effort-map:
+      off: low
+      none: low
+      minimal: low
+      medium: high
+      auto: high
+      xhigh: max
+    plugin-options:
+      mistrallarge5:
+        draft-vocab: /models/nemochonk-draft-vocab.txt
+        draft-vocab-rows: 49152
+        expert-split: width
+        shortcut-overlap: "off"
+        weight-prefetch: "off"
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
