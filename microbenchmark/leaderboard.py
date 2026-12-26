@@ -1142,8 +1142,9 @@ def _multi_pareto_svg(entries, flags):
         flip_left = (x + 14 + est_w) > (w - pad_r)
         lx = (x - 14) if flip_left else (x + 14)
         anchor = "end" if flip_left else "start"
+        ly_init = (y - 13) if (is_p or ocm["is_oc"]) else (y + 4)
         placed.append({
-            "idx": idx, "e": e, "is_p": is_p, "oc": ocm, "x": x, "y": y, "lx": lx, "ly": y + 4,
+            "idx": idx, "e": e, "is_p": is_p, "oc": ocm, "x": x, "y": y, "lx": lx, "ly": ly_init,
             "anchor": anchor, "lbl": lbl, "est_w": est_w,
         })
     # Sort top-to-bottom and nudge labels apart if they overlap horizontally and vertically.
@@ -1187,7 +1188,7 @@ def _multi_pareto_svg(entries, flags):
             f'<g class="lb-click" data-idx="{p["idx"]}"><title>{escape(tip)}</title>{halo}{leader}'
             f'{marker}'
             f'<text x="{p["lx"]:.1f}" y="{p["ly"]:.1f}" font-size="11.5" font-weight="{txt_weight}" '
-            f'text-anchor="{p["anchor"]}" fill="{txt_fill}">{escape(p["lbl"])}</text></g>'
+            f'text-anchor="{p["anchor"]}" fill="{txt_fill}" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">{escape(p["lbl"])}</text></g>'
         )
 
     legend_suites = "".join(
@@ -1606,7 +1607,8 @@ _LB_JS = """
       const lbl = isOc ? ('⚡ ' + (oc.tag || 'OpenCAST') + ' · ' + sm) : (sm + ' (' + e.quantization + ')');
       const estW = Math.max(84, lbl.length * 6.8 + 18);
       const flip = (x + 14 + estW) > (w - padR);
-      return {e, isP, isOc, x, y, lx: flip ? x - 14 : x + 14, ly: y + 4, anchor: flip ? 'end' : 'start', lbl, estW};
+      const lyInit = (isP || isOc) ? (y - 13) : (y + 4);
+      return {e, isP, isOc, x, y, lx: flip ? x - 14 : x + 14, ly: lyInit, anchor: flip ? 'end' : 'start', lbl, estW};
     }).sort((a, b) => a.ly - b.ly || a.x - b.x);
     for (let i = 0; i < placed.length; i++) {
       for (let j = 0; j < i; j++) {
@@ -1631,7 +1633,7 @@ _LB_JS = """
       } else {
         svg += '<circle class="lb-dot" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
       }
-      svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11.5" font-weight="' + (p.isOc ? 780 : (p.isP ? 720 : 560)) + '" text-anchor="' + p.anchor + '" fill="' + (p.isOc ? 'var(--oc)' : (p.isP ? 'var(--fg)' : 'var(--muted)')) + '">' + esc(p.lbl) + '</text></g>';
+      svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11.5" font-weight="' + (p.isOc ? 780 : (p.isP ? 720 : 560)) + '" text-anchor="' + p.anchor + '" fill="' + (p.isOc ? 'var(--oc)' : (p.isP ? 'var(--fg)' : 'var(--muted)')) + '" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">' + esc(p.lbl) + '</text></g>';
     });
     svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 12) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>';
     svg += '<text x="18" y="' + (padT + plotH / 2).toFixed(1) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 ' + (padT + plotH / 2).toFixed(1) + ')">Overall Score (↑ better)</text>';
