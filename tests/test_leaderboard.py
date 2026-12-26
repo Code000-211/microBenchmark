@@ -139,6 +139,14 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn('<a class="navlink active" href="legacy-v2.html">', html_v2)
         self.assertIn("Legacy v1 Results (52-task archive)", html_v1)
         self.assertIn('<a class="navlink active" href="legacy-v1.html">', html_v1)
+        # OpenCAST #1 champion spotlight, stock delta, and 4 interactive layout views on legacy-v2
+        self.assertIn('id="lb-champion"', html_v2)
+        self.assertIn("⚡ OpenCAST v2.3", html_v2)
+        self.assertIn("+7.81 vs Stock", html_v2)
+        self.assertIn('id="lb-oc-only"', html_v2)
+        self.assertIn('id="lb-pareto-zoom"', html_v2)
+        for view_name in ("table", "cards", "bars", "matrix"):
+            self.assertIn(f'data-view="{view_name}"', html_v2)
 
     def test_round2_audit_regressions(self):
         from microbenchmark.html_report import DOMAIN_GROUPS, group_of, render_compare_html

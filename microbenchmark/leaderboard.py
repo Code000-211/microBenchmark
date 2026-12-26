@@ -944,6 +944,65 @@ def load_legacy_results(results_dir):
     return load_legacy_v2_results(results_dir) + load_legacy_v1_results(results_dir)
 
 
+_OPENCAST_RE = re.compile(r"\bopen\s*cast(?:\s*[-_ ]?(v\d+(?:\.\d+)*[a-z0-9]*))?\b", re.IGNORECASE)
+
+
+def _parse_opencast_meta(entry):
+    """Detect OpenCAST control-vector runs and split clean base quant + version badge."""
+    q = str(entry.get("quantization") or "")
+    lbl = str(entry.get("label") or "")
+    m = _OPENCAST_RE.search(q) or _OPENCAST_RE.search(lbl)
+    if not m:
+        return {"is_oc": False, "tag": "", "base_quant": q}
+    ver = m.group(1)
+    tag = f"OpenCAST {ver}" if ver else "OpenCAST"
+    base_q = _OPENCAST_RE.sub("", q).strip(" -·/|+")
+    base_q = re.sub(r"\s{2,}", " ", base_q).strip() or q
+    return {"is_oc": True, "tag": tag, "base_quant": base_q}
+
+
+def _compute_opencast_metas(ranked):
+    """Return per-entry OpenCAST metadata including automatic matched-Stock score/token deltas."""
+    metas = [_parse_opencast_meta(e) for e in ranked]
+    stock_by_key = {}
+    for e, m in zip(ranked, metas):
+        if m["is_oc"]:
+            continue
+        key = (
+            str(e.get("suite") or "").lower(),
+            str(e.get("model") or "").strip().lower(),
+            re.sub(r"[\s_-]+", "", m["base_quant"].lower()),
+        )
+        prev = stock_by_key.get(key)
+        if prev is None or e["overall"]["overall_score"] > prev["overall"]["overall_score"]:
+            stock_by_key[key] = e
+    for e, m in zip(ranked, metas):
+        m["score_delta"] = None
+        m["tok_pct"] = None
+        m["base_score"] = None
+        if not m["is_oc"]:
+            continue
+        key = (
+            str(e.get("suite") or "").lower(),
+            str(e.get("model") or "").strip().lower(),
+            re.sub(r"[\s_-]+", "", m["base_quant"].lower()),
+        )
+        base = stock_by_key.get(key)
+        if base is not None:
+            b_sc = float(base["overall"]["overall_score"])
+            b_tk = float(base["overall"]["mean_completion_tokens"])
+            m["score_delta"] = round(float(e["overall"]["overall_score"]) - b_sc, 2)
+            m["base_score"] = round(b_sc, 2)
+            if b_tk > 0:
+                m["tok_pct"] = round(100.0 * (float(e["overall"]["mean_completion_tokens"]) - b_tk) / b_tk, 1)
+    return metas
+
+
+def _fmt_tok_short(v):
+    v = float(v)
+    return f"{v / 1000.0:.1f}k" if v >= 1000.0 else f"{v:.0f}"
+
+
 def compute_pareto_flags(entries):
     """Compute Pareto optimality separately within each (suite, suite_version) (apples-to-apples!)."""
     by_suite = {}
@@ -1073,17 +1132,18 @@ def _multi_pareto_svg(entries, flags):
 
     # Smart collision-free label placement for ALL points.
     placed = []
-    for e, is_p in zip(entries, flags):
+    oc_metas = _compute_opencast_metas(entries)
+    for idx, (e, is_p, ocm) in enumerate(zip(entries, flags, oc_metas)):
         ov = e["overall"]
         x, y = sx(ov["mean_completion_tokens"]), sy(ov["overall_score"])
         short_model = e["model"] if len(e["model"]) <= 22 else e["model"][:21] + "…"
-        lbl = f"{short_model} ({e['quantization']})"
-        est_w = max(80.0, len(lbl) * 6.8 + 16.0)
+        lbl = f"⚡ {ocm['tag']} · {short_model}" if ocm["is_oc"] else f"{short_model} ({e['quantization']})"
+        est_w = max(84.0, len(lbl) * 6.8 + 18.0)
         flip_left = (x + 14 + est_w) > (w - pad_r)
         lx = (x - 14) if flip_left else (x + 14)
         anchor = "end" if flip_left else "start"
         placed.append({
-            "e": e, "is_p": is_p, "x": x, "y": y, "lx": lx, "ly": y + 4,
+            "idx": idx, "e": e, "is_p": is_p, "oc": ocm, "x": x, "y": y, "lx": lx, "ly": y + 4,
             "anchor": anchor, "lbl": lbl, "est_w": est_w,
         })
     # Sort top-to-bottom and nudge labels apart if they overlap horizontally and vertically.
@@ -1099,25 +1159,33 @@ def _multi_pareto_svg(entries, flags):
         p["ly"] = min(h - pad_b - 6, max(pad_t + 12, p["ly"]))
 
     dots = []
+    has_oc = any(m["is_oc"] for m in oc_metas)
     for p in placed:
-        e, is_p = p["e"], p["is_p"]
+        e, is_p, ocm = p["e"], p["is_p"], p["oc"]
         ov = e["overall"]
         x, y = p["x"], p["y"]
-        col = suite_color_map.get(e["suite"], "var(--accent)") if is_p else "var(--neu)"
-        r = 8.5 if is_p else 6.0
+        is_oc = ocm["is_oc"]
+        col = "var(--oc)" if is_oc else (suite_color_map.get(e["suite"], "var(--accent)") if is_p else "var(--neu)")
+        r = 9.0 if is_oc else (8.5 if is_p else 6.0)
         tip = (f"{e['model']} ({e['quantization']}) · {e['label']} | {e['suite']} | "
                f"Score {ov['overall_score']:.2f} | Eff {ov['token_efficiency_score']:.2f} | {ov['mean_completion_tokens']:.1f} tok")
-        halo = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="15" fill="{col}" opacity="0.16"/>' if is_p else ""
+        halo = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="16" fill="{col}" opacity="0.20"/>' if (is_p or is_oc) else ""
         leader = (
             f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{p["lx"] + (4 if p["anchor"] == "end" else -4):.1f}" y2="{p["ly"] - 4:.1f}" '
             f'stroke="var(--muted)" stroke-width="1" opacity="0.55"/>'
             if abs((p["ly"] - 4) - y) > 8 else ""
         )
-        txt_fill = "var(--fg)" if is_p else "var(--muted)"
-        txt_weight = "720" if is_p else "560"
-        dots.append(
-            f'<g><title>{escape(tip)}</title>{halo}{leader}'
+        txt_fill = "var(--oc)" if is_oc else ("var(--fg)" if is_p else "var(--muted)")
+        txt_weight = "780" if is_oc else ("720" if is_p else "560")
+        marker = (
+            f'<polygon points="{x:.1f},{y - 9.5:.1f} {x + 9.5:.1f},{y:.1f} {x:.1f},{y + 9.5:.1f} {x - 9.5:.1f},{y:.1f}" '
+            f'fill="{col}" stroke="var(--card)" stroke-width="2.2"/>'
+            if is_oc else
             f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{col}" stroke="var(--card)" stroke-width="2.2"/>'
+        )
+        dots.append(
+            f'<g class="lb-click" data-idx="{p["idx"]}"><title>{escape(tip)}</title>{halo}{leader}'
+            f'{marker}'
             f'<text x="{p["lx"]:.1f}" y="{p["ly"]:.1f}" font-size="11.5" font-weight="{txt_weight}" '
             f'text-anchor="{p["anchor"]}" fill="{txt_fill}">{escape(p["lbl"])}</text></g>'
         )
@@ -1126,6 +1194,7 @@ def _multi_pareto_svg(entries, flags):
         f'<span class="legend-item"><span class="legend-dot" style="background:{col}"></span>{escape(s_name)} frontier</span>'
         for s_name, col in suite_color_map.items()
     )
+    oc_leg = '<span class="legend-item"><span class="legend-dot" style="background:var(--oc);border-radius:2px;transform:rotate(45deg)"></span>OpenCAST steered</span>' if has_oc else ""
     return (
         f'<svg viewBox="0 0 {w} {h}" class="pareto-svg" style="max-width:1040px;width:100%" role="img" aria-label="Leaderboard Pareto Frontier">'
         f"{grid}{x_grid}"
@@ -1136,11 +1205,216 @@ def _multi_pareto_svg(entries, flags):
         f'<text x="18" y="{pad_t + plot_h / 2:.1f}" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 {pad_t + plot_h / 2:.1f})">Overall Score (↑ better)</text>'
         "</svg>"
         '<div class="legend">'
-        f"{legend_suites}"
+        f"{legend_suites}{oc_leg}"
         '<span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span>'
         '<span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span>'
         '</div>'
     )
+
+
+_LB_EXTRA_CSS = """
+:root {
+  --oc: #6d28d9;
+  --oc-2: #0d9488;
+  --oc-bg: rgba(109,40,217,0.10);
+  --oc-border: rgba(109,40,217,0.32);
+  --oc-grad: linear-gradient(135deg, #6d28d9 0%, #4f46e5 52%, #0d9488 100%);
+  --hm-hi-bg: rgba(15,118,110,0.16); --hm-hi-fg: #0f766e;
+  --hm-mid-bg: rgba(13,148,136,0.10); --hm-mid-fg: #0f766e;
+  --hm-low-bg: rgba(217,119,6,0.14); --hm-low-fg: #b45309;
+  --hm-bad-bg: rgba(190,18,60,0.12); --hm-bad-fg: #be123c;
+}
+[data-theme="dark"] {
+  --oc: #c4b5fd;
+  --oc-2: #2dd4bf;
+  --oc-bg: rgba(139,92,246,0.20);
+  --oc-border: rgba(167,139,250,0.42);
+  --oc-grad: linear-gradient(135deg, #7c3aed 0%, #6366f1 52%, #14b8a6 100%);
+  --hm-hi-bg: rgba(45,212,191,0.22); --hm-hi-fg: #5eead4;
+  --hm-mid-bg: rgba(45,212,191,0.11); --hm-mid-fg: #99f6e4;
+  --hm-low-bg: rgba(251,191,36,0.16); --hm-low-fg: #fcd34d;
+  --hm-bad-bg: rgba(251,113,133,0.16); --hm-bad-fg: #fda4af;
+}
+.oc-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap;
+  background: var(--oc-grad); color: #ffffff;
+  box-shadow: 0 3px 12px -3px rgba(109,40,217,0.55);
+}
+.oc-badge.lg { padding: 4px 12px; font-size: 0.78rem; }
+.delta-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 0.71rem; font-weight: 760; white-space: nowrap;
+}
+.delta-pill.pos { background: var(--pos-bg); color: var(--pos); border: 1px solid color-mix(in srgb, var(--pos) 28%, transparent); }
+.delta-pill.neg { background: var(--neg-bg); color: var(--neg); border: 1px solid color-mix(in srgb, var(--neg) 28%, transparent); }
+
+/* #1 Leader Spotlight */
+.lb-champion {
+  position: relative; overflow: hidden; cursor: pointer;
+  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+  padding: 20px 24px; margin: 0 0 20px; box-shadow: var(--shadow-lg);
+  display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  transition: transform .15s, border-color .15s, box-shadow .15s;
+}
+.lb-champion:hover { transform: translateY(-1px); border-color: var(--accent); }
+.lb-champion.is-oc {
+  border-color: var(--oc-border);
+  background: linear-gradient(125deg, color-mix(in srgb, #7c3aed 8%, var(--card)) 0%, var(--card) 58%, color-mix(in srgb, var(--accent) 6%, var(--card)) 100%);
+  box-shadow: 0 4px 14px -4px rgba(109,40,217,0.22), var(--shadow-lg);
+}
+.lb-champion.is-oc::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--oc-grad);
+}
+.lb-champ-left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lb-champ-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lb-champ-title { font-size: 1.28rem; font-weight: 840; letter-spacing: -0.025em; line-height: 1.2; }
+.lb-champ-meta { font-size: 0.83rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lb-champ-right { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.lb-champ-score-box { text-align: right; }
+.lb-champ-score { font-size: 2.15rem; font-weight: 860; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
+.lb-champ-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.lb-champ-btn {
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  border-radius: 10px; padding: 8px 14px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+}
+.lb-champion:hover .lb-champ-btn { border-color: var(--accent); color: var(--accent); }
+
+/* Segmented View Switcher */
+.lb-toolbar-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  margin: 28px 0 12px;
+}
+.lb-toolbar-head h2 { margin: 0; }
+.view-bar {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+}
+.view-btn {
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  border-radius: 9px; padding: 6px 13px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.view-btn:hover { color: var(--fg); background: var(--card-2); }
+.view-btn.active {
+  background: var(--accent-bg); color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* View 1: Upgraded Ranked Table */
+.lb-tbl-panel { display: block; }
+.lb-tbl-panel.hidden, .lb-dyn-panel.hidden { display: none; }
+tr.is-oc { background: color-mix(in srgb, #7c3aed 5.5%, transparent); }
+tr.is-oc td:first-child { box-shadow: inset 3px 0 0 #7c3aed; }
+.lb-model-cell { display: flex; flex-direction: column; gap: 3px; white-space: normal; min-width: 240px; }
+.lb-model-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lb-model-sub { font-size: 0.76rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lb-score-inline { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.lb-score-bar { width: 68px; height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; display: inline-block; }
+.lb-score-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--stripe); }
+.lb-score-bar.is-oc > span { background: var(--oc-grad); }
+.eff-chip {
+  display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.75rem; font-weight: 740;
+  background: var(--accent-2-bg); color: var(--accent-2);
+}
+
+/* View 2: Podium + Cards */
+.lb-podium {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 15px; margin-bottom: 16px;
+}
+.lb-pod-card {
+  position: relative; overflow: hidden; cursor: pointer;
+  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+  padding: 20px 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 11px;
+  transition: transform .15s, border-color .15s, box-shadow .15s;
+}
+.lb-pod-card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-lg); }
+.lb-pod-card.p1 { border-color: color-mix(in srgb, var(--gold) 45%, var(--border)); }
+.lb-pod-card.p1::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.lb-pod-card.p1.is-oc { border-color: var(--oc-border); background: linear-gradient(160deg, color-mix(in srgb, #7c3aed 7%, var(--card)) 0%, var(--card) 55%); }
+.lb-pod-card.p1.is-oc::before { background: var(--oc-grad); height: 5px; }
+.lb-pod-card.p2::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--accent); }
+.lb-pod-card.p3::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--bronze); }
+.lb-pod-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lb-pod-score { font-size: 1.95rem; font-weight: 860; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+.lb-pod-name { font-size: 1.02rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.25; }
+.lb-pod-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lb-pod-sparks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; margin-top: 2px; }
+.lb-spark { display: flex; flex-direction: column; gap: 3px; }
+.lb-spark-h { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lb-spark-t { height: 5px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.lb-spark-f { height: 100%; border-radius: 999px; background: var(--accent); }
+.lb-pod-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 0.76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.lb-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 13px; }
+.lb-mcard {
+  cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 15px;
+  padding: 15px 17px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 9px;
+  transition: transform .12s, border-color .12s;
+}
+.lb-mcard:hover { transform: translateY(-1px); border-color: var(--accent); }
+.lb-mcard.is-oc { border-color: var(--oc-border); background: linear-gradient(155deg, color-mix(in srgb, #7c3aed 5%, var(--card)) 0%, var(--card) 60%); }
+.lb-mcard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.lb-mcard-score { font-size: 1.32rem; font-weight: 840; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+/* View 3: Clean Dual-Scale Score Bars (zero truncated names, independent Eff scale!) */
+.lb-sbars { display: flex; flex-direction: column; gap: 10px; }
+.lb-sbar-row {
+  cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 15px;
+  padding: 14px 18px; box-shadow: var(--shadow);
+  display: grid; grid-template-columns: 34px minmax(230px, 1.15fr) minmax(240px, 1.65fr) minmax(150px, 0.7fr);
+  gap: 14px; align-items: center; transition: transform .12s, border-color .12s;
+}
+.lb-sbar-row:hover { transform: translateY(-1px); border-color: var(--accent); }
+.lb-sbar-row.is-oc {
+  border-color: var(--oc-border); border-left: 4px solid #7c3aed;
+  background: linear-gradient(120deg, color-mix(in srgb, #7c3aed 5.5%, var(--card)) 0%, var(--card) 55%);
+}
+.lb-sbar-row.is-pareto:not(.is-oc) { border-left: 4px solid var(--accent); }
+.lb-sbar-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lb-sbar-name { font-weight: 790; font-size: 0.94rem; line-height: 1.25; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lb-sbar-sub { font-size: 0.76rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lb-sbar-tracks { display: flex; flex-direction: column; gap: 7px; }
+.lb-sbar-line { display: grid; grid-template-columns: 58px 1fr 56px; gap: 9px; align-items: center; }
+.lb-sbar-lbl { font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.055em; font-weight: 740; color: var(--muted); }
+.lb-sbar-bg { height: 11px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.lb-sbar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0d9488, #2dd4bf); }
+.lb-sbar-fill.oc { background: var(--oc-grad); }
+.lb-sbar-fill.eff { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.lb-sbar-val { font-size: 0.85rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.lb-sbar-meta { text-align: right; font-size: 0.77rem; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+@media (max-width: 860px) {
+  .lb-sbar-row { grid-template-columns: 34px 1fr; }
+  .lb-sbar-tracks, .lb-sbar-meta { grid-column: 1 / -1; text-align: left; align-items: flex-start; }
+}
+
+/* View 4: Category Heatmap Matrix */
+.lb-matrix-wrap {
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+  overflow-x: auto; box-shadow: var(--shadow);
+}
+.lb-matrix-tbl { width: 100%; border-collapse: collapse; font-size: 0.83rem; font-variant-numeric: tabular-nums; }
+.lb-matrix-tbl th, .lb-matrix-tbl td { padding: 10px 10px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+.lb-matrix-tbl th.m-sticky, .lb-matrix-tbl td.m-sticky {
+  text-align: left; position: sticky; left: 0; z-index: 2; background: var(--card);
+  border-right: 1px solid var(--border); padding: 10px 14px; min-width: 250px; white-space: normal;
+}
+.lb-matrix-tbl thead th.m-sticky { background: var(--card-2); z-index: 3; }
+.lb-matrix-tbl tr.is-oc td.m-sticky { background: color-mix(in srgb, #7c3aed 7%, var(--card)); box-shadow: inset 3px 0 0 #7c3aed; }
+.hm-cell { font-weight: 740; border-radius: 7px; padding: 4px 7px; display: inline-block; min-width: 48px; }
+.hm-hi { background: var(--hm-hi-bg); color: var(--hm-hi-fg); }
+.hm-mid { background: var(--hm-mid-bg); color: var(--hm-mid-fg); }
+.hm-low { background: var(--hm-low-bg); color: var(--hm-low-fg); }
+.hm-bad { background: var(--hm-bad-bg); color: var(--hm-bad-fg); }
+.hm-na { color: var(--muted); font-weight: 500; }
+
+/* Pareto Header + Outlier Zoom Toggle */
+.lb-pareto-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 30px 0 12px; }
+.lb-pareto-head h2 { margin: 0; }
+.lb-pareto-ctrl { display: inline-flex; align-items: center; gap: 12px; font-size: 0.82rem; color: var(--muted); }
+.lb-pareto-ctrl label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 650; color: var(--fg); }
+"""
 
 
 _LB_JS = """
@@ -1151,19 +1425,65 @@ _LB_JS = """
   const fBack = document.getElementById('lb-backend');
   const fCfg = document.getElementById('lb-config');
   const fPareto = document.getElementById('lb-pareto');
+  const fOc = document.getElementById('lb-oc-only');
+  const fZoom = document.getElementById('lb-pareto-zoom');
   const fSort = document.getElementById('lb-sort');
   const tbl = document.getElementById('lb-table');
+  const tblPanel = document.getElementById('lb-panel-table');
+  const dynPanel = document.getElementById('lb-panel-dyn');
   const paretoBox = document.getElementById('lb-pareto-box');
   const chartBox = document.getElementById('lb-chart');
+  const champBox = document.getElementById('lb-champion');
   const rawEl = document.getElementById('opencast-leaderboard-data');
-  if (!chartBox || !rawEl) return;
+  const viewBtns = Array.from(document.querySelectorAll('.view-btn[data-view]'));
+  if (!rawEl) return;
   const allData = JSON.parse(rawEl.textContent || '[]');
   const tbody = tbl ? tbl.querySelector('tbody') : null;
+
+  const VALID_VIEWS = ['table', 'cards', 'bars', 'matrix'];
+  let currentView = 'table';
+  try {
+    const qp = new URLSearchParams(window.location.search).get('view');
+    const saved = localStorage.getItem('oc_lb_view');
+    if (qp && VALID_VIEWS.includes(qp)) currentView = qp;
+    else if (saved && VALID_VIEWS.includes(saved)) currentView = saved;
+  } catch (e) {}
+
+  // Default zoom ON automatically when low outlier stretches Y-axis heavily
+  if (fZoom && allData.length >= 4) {
+    const ys0 = allData.map(e => e.overall.overall_score).sort((a, b) => a - b);
+    const med = ys0[Math.floor(ys0.length / 2)];
+    if (ys0[0] < 55 && med >= 68 && (ys0[ys0.length - 1] - ys0[0]) > 35) {
+      fZoom.checked = true;
+    }
+  }
 
   function esc(s) {
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
-
+  function fmtTok(v) {
+    return (typeof v === 'number' && isFinite(v)) ? (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v.toFixed(0)) : '—';
+  }
+  function ocBadgeHtml(e, lg) {
+    const oc = e._oc || {};
+    if (!oc.is_oc) return '';
+    return '<span class="oc-badge' + (lg ? ' lg' : '') + '">⚡ ' + esc(oc.tag || 'OpenCAST') + '</span>';
+  }
+  function deltaHtml(e) {
+    const oc = e._oc || {};
+    if (!oc.is_oc || oc.score_delta == null) return '';
+    const sgn = oc.score_delta >= 0 ? '+' : '';
+    const cls = oc.score_delta >= 0 ? 'pos' : 'neg';
+    let txt = sgn + oc.score_delta.toFixed(2) + ' vs Stock';
+    if (oc.tok_pct != null) txt += ' · ' + (oc.tok_pct > 0 ? '+' : '') + oc.tok_pct.toFixed(1) + '% tok';
+    return '<span class="delta-pill ' + cls + '">' + esc(txt) + '</span>';
+  }
+  function cfgBadgeHtml(ci) {
+    if (!ci || !ci.has_config) return '<span class="muted">no cfg</span>';
+    if (ci.status === 'lossless') return '<span class="pill pos">LOSSLESS</span>';
+    if (ci.status === 'lossy') return '<span class="pill neg">LOSSY</span>';
+    return '<span class="pill">CONFIG</span>';
+  }
   function niceRange(lo, hi, hardMin, hardMax, padFrac, minSpan, ticks) {
     let span = hi - lo;
     if (span < minSpan) {
@@ -1191,16 +1511,35 @@ _LB_JS = """
     return [tLo, tHi, vals];
   }
 
+  const CAT_LABELS = {
+    agentic_tools: 'Tools', coding_exec: 'Coding', coding: 'Coding', ml_kernels: 'ML & Kernels',
+    math_science: 'Math', grounding: 'Grounding', language: 'Language', reasoning: 'Reasoning',
+    multimodal: 'Vision', safety: 'Safety', multilingual: 'Multiling.', creative: 'Creative',
+  };
+  function catShort(k) { return Object.prototype.hasOwnProperty.call(CAT_LABELS, k) ? CAT_LABELS[k] : k; }
+
   function renderPareto(items) {
     if (!paretoBox) return;
     if (!items.length) {
       paretoBox.innerHTML = '<div class="empty">No matching results.</div>';
       return;
     }
+    let plotItems = items;
+    let hiddenOutliers = 0;
+    if (fZoom && fZoom.checked && items.length >= 4) {
+      const ys0 = items.map(e => e.overall.overall_score).sort((a, b) => a - b);
+      const med = ys0[Math.floor(ys0.length / 2)];
+      const cut = med - 28;
+      const kept = items.filter(e => e.overall.overall_score >= cut);
+      if (kept.length >= 3 && kept.length < items.length) {
+        hiddenOutliers = items.length - kept.length;
+        plotItems = kept;
+      }
+    }
     const w = 960, h = 400, padL = 64, padR = 48, padT = 34, padB = 54;
     const plotW = w - padL - padR, plotH = h - padT - padB;
-    const xs = items.map(e => e.overall.mean_completion_tokens);
-    const ys = items.map(e => e.overall.overall_score);
+    const xs = plotItems.map(e => e.overall.mean_completion_tokens);
+    const ys = plotItems.map(e => e.overall.overall_score);
     const [minX, maxX, xTicks] = niceRange(Math.min(...xs), Math.max(...xs), 0, null, 0.14, 40, 5);
     const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.18, 8, 5);
     const sx = t => padL + ((t - minX) / (maxX - minX)) * plotW;
@@ -1209,7 +1548,7 @@ _LB_JS = """
     const palette = ['var(--accent)', 'var(--accent-2)', '#f59e0b', '#10b981', '#ec4899'];
 
     const bySuite = {};
-    items.forEach(e => { (bySuite[e.suite] = bySuite[e.suite] || []).push(e); });
+    plotItems.forEach(e => { (bySuite[e.suite] = bySuite[e.suite] || []).push(e); });
     const frontSet = new Set();
     const bySuiteFront = {};
     Object.keys(bySuite).sort().forEach(s => {
@@ -1258,14 +1597,16 @@ _LB_JS = """
       }
     });
 
-    const placed = items.map(e => {
+    const placed = plotItems.map(e => {
       const isP = frontSet.has(e);
+      const oc = e._oc || {};
+      const isOc = !!oc.is_oc;
       const x = sx(e.overall.mean_completion_tokens), y = sy(e.overall.overall_score);
       const sm = e.model.length <= 22 ? e.model : e.model.slice(0, 21) + '…';
-      const lbl = sm + ' (' + e.quantization + ')';
-      const estW = Math.max(80, lbl.length * 6.8 + 16);
+      const lbl = isOc ? ('⚡ ' + (oc.tag || 'OpenCAST') + ' · ' + sm) : (sm + ' (' + e.quantization + ')');
+      const estW = Math.max(84, lbl.length * 6.8 + 18);
       const flip = (x + 14 + estW) > (w - padR);
-      return {e, isP, x, y, lx: flip ? x - 14 : x + 14, ly: y + 4, anchor: flip ? 'end' : 'start', lbl, estW};
+      return {e, isP, isOc, x, y, lx: flip ? x - 14 : x + 14, ly: y + 4, anchor: flip ? 'end' : 'start', lbl, estW};
     }).sort((a, b) => a.ly - b.ly || a.x - b.x);
     for (let i = 0; i < placed.length; i++) {
       for (let j = 0; j < i; j++) {
@@ -1276,74 +1617,159 @@ _LB_JS = """
       }
       placed[i].ly = Math.min(h - padB - 6, Math.max(padT + 12, placed[i].ly));
     }
+    const hasOc = placed.some(p => p.isOc);
     placed.forEach(p => {
       const e = p.e, ov = e.overall;
-      const col = p.isP ? (colMap[e.suite] || 'var(--accent)') : 'var(--neu)';
-      const r = p.isP ? 8.5 : 6.0;
+      const col = p.isOc ? 'var(--oc)' : (p.isP ? (colMap[e.suite] || 'var(--accent)') : 'var(--neu)');
+      const r = p.isOc ? 9.0 : (p.isP ? 8.5 : 6.0);
       const tip = e.model + ' (' + e.quantization + ') · ' + e.label + ' | ' + e.suite + ' | Score ' + ov.overall_score.toFixed(2) + ' | Eff ' + ov.token_efficiency_score.toFixed(2) + ' | ' + ov.mean_completion_tokens.toFixed(1) + ' tok (click for details)';
       svg += '<g class="lb-click" data-idx="' + e._idx + '" role="button" tabindex="0" aria-label="' + esc(e.model + ' ' + e.quantization + ' details') + '"><title>' + esc(tip) + '</title>';
-      if (p.isP) svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="15" fill="' + col + '" opacity="0.16"/>';
+      if (p.isP || p.isOc) svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="16" fill="' + col + '" opacity="0.20"/>';
       if (Math.abs((p.ly - 4) - p.y) > 8) svg += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + (p.lx + (p.anchor === 'end' ? 4 : -4)).toFixed(1) + '" y2="' + (p.ly - 4).toFixed(1) + '" stroke="var(--muted)" stroke-width="1" opacity="0.55"/>';
-      svg += '<circle class="lb-dot" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
-      svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11.5" font-weight="' + (p.isP ? 720 : 560) + '" text-anchor="' + p.anchor + '" fill="' + (p.isP ? 'var(--fg)' : 'var(--muted)') + '">' + esc(p.lbl) + '</text></g>';
+      if (p.isOc) {
+        svg += '<polygon class="lb-dot" points="' + p.x.toFixed(1) + ',' + (p.y - 9.5).toFixed(1) + ' ' + (p.x + 9.5).toFixed(1) + ',' + p.y.toFixed(1) + ' ' + p.x.toFixed(1) + ',' + (p.y + 9.5).toFixed(1) + ' ' + (p.x - 9.5).toFixed(1) + ',' + p.y.toFixed(1) + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
+      } else {
+        svg += '<circle class="lb-dot" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + col + '" stroke="var(--card)" stroke-width="2.2"/>';
+      }
+      svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11.5" font-weight="' + (p.isOc ? 780 : (p.isP ? 720 : 560)) + '" text-anchor="' + p.anchor + '" fill="' + (p.isOc ? 'var(--oc)' : (p.isP ? 'var(--fg)' : 'var(--muted)')) + '">' + esc(p.lbl) + '</text></g>';
     });
     svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 12) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>';
     svg += '<text x="18" y="' + (padT + plotH / 2).toFixed(1) + '" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 ' + (padT + plotH / 2).toFixed(1) + ')">Overall Score (↑ better)</text>';
     svg += '</svg><div class="legend">';
     suites.forEach(s => { svg += '<span class="legend-item"><span class="legend-dot" style="background:' + colMap[s] + '"></span>' + esc(s) + ' frontier</span>'; });
+    if (hasOc) svg += '<span class="legend-item"><span class="legend-dot" style="background:var(--oc);border-radius:2px;transform:rotate(45deg)"></span>OpenCAST steered</span>';
     svg += '<span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span>';
+    if (hiddenOutliers > 0) svg += '<span class="pill">' + hiddenOutliers + ' low outlier hidden · uncheck Zoom to show all</span>';
     svg += '<span class="legend-item">Solid step line = Pareto frontier · click any point for details</span></div>';
     paretoBox.innerHTML = svg;
   }
 
-  function renderChart(items) {
-    if (!items.length) {
-      chartBox.innerHTML = '<div class="empty">No matching results.</div>';
-      return;
-    }
-    const rowH = 48, labelW = 240, rightPad = 76, topPad = 32, botPad = 34, chartW = 580;
-    const w = labelW + chartW + rightPad;
-    const h = topPad + items.length * rowH + botPad;
-    const maxV = Math.max(20, ...items.flatMap(e => [e.overall.overall_score, e.overall.token_efficiency_score]));
-    const sx = v => labelW + (Math.max(0, Math.min(maxV, v)) / maxV) * chartW;
-    let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="pareto-svg" style="max-width:1020px" role="img" aria-label="Model benchmark comparison">';
-    [0, 0.25, 0.5, 0.75, 1].forEach(f => {
-      const tv = maxV * f, x = sx(tv);
-      svg += '<line x1="' + x.toFixed(1) + '" y1="' + (topPad - 6) + '" x2="' + x.toFixed(1) + '" y2="' + (h - botPad) + '" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/>';
-      svg += '<text x="' + x.toFixed(1) + '" y="' + (h - botPad + 16) + '" font-size="10.5" text-anchor="middle" fill="var(--muted)">' + tv.toFixed(0) + '</text>';
-    });
-    svg += '<rect x="' + labelW + '" y="6" width="12" height="12" rx="3" fill="var(--accent)"/>';
-    svg += '<text x="' + (labelW + 17) + '" y="16" font-size="11.5" font-weight="680" fill="var(--fg)">Overall Score</text>';
-    svg += '<rect x="' + (labelW + 135) + '" y="6" width="12" height="12" rx="3" fill="var(--accent-2)"/>';
-    svg += '<text x="' + (labelW + 152) + '" y="16" font-size="11.5" font-weight="680" fill="var(--fg)">Token-Efficiency</text>';
-    items.forEach((e, i) => {
-      const y0 = topPad + i * rowH, ym = y0 + rowH / 2;
-      if (i % 2 === 1) svg += '<rect x="0" y="' + y0 + '" width="' + w + '" height="' + rowH + '" rx="6" fill="var(--card-2)" opacity="0.55"/>';
-      const lbl = e.model + ' · ' + e.quantization;
-      const short = lbl.length <= 32 ? lbl : lbl.slice(0, 31) + '…';
-      const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
-      const fmtTxt = e.overall.format_accuracy != null ? (' · fmt ' + (e.overall.format_accuracy * 100).toFixed(1) + '%') : '';
-      const sub = e.backend + ' · ' + e.suite + ' (' + capLbl + ') · ' + e.overall.mean_completion_tokens.toFixed(1) + ' tok' + fmtTxt;
-      const tip = lbl + ' | ' + sub + ' | Score ' + e.overall.overall_score.toFixed(2) + ' | Eff ' + e.overall.token_efficiency_score.toFixed(2);
-      const sw = Math.max(e.overall.overall_score > 0 ? 3 : 0, sx(e.overall.overall_score) - labelW);
-      const ew = Math.max(e.overall.token_efficiency_score > 0 ? 3 : 0, sx(e.overall.token_efficiency_score) - labelW);
-      svg += '<g class="lb-click" data-idx="' + e._idx + '" role="button" tabindex="0" aria-label="' + esc(lbl + ' details') + '"><title>' + esc(tip + ' (click for details)') + '</title>';
-      svg += '<rect class="lb-hit" x="0" y="' + y0 + '" width="' + w + '" height="' + rowH + '" rx="6" fill="transparent"/>';
-      svg += '<text x="' + (labelW - 14) + '" y="' + (ym - 3).toFixed(1) + '" font-size="11.8" font-weight="720" text-anchor="end" fill="var(--fg)">' + esc(short) + '</text>';
-      svg += '<text x="' + (labelW - 14) + '" y="' + (ym + 11).toFixed(1) + '" font-size="9.6" text-anchor="end" fill="var(--muted)">' + esc(sub) + '</text>';
-      svg += '<rect x="' + labelW + '" y="' + (ym - 14).toFixed(1) + '" width="' + sw.toFixed(1) + '" height="12" rx="4" fill="var(--accent)"/>';
-      svg += '<text x="' + (labelW + sw + 7).toFixed(1) + '" y="' + (ym - 4).toFixed(1) + '" font-size="10.5" font-weight="740" fill="var(--fg)">' + e.overall.overall_score.toFixed(2) + '</text>';
-      svg += '<rect x="' + labelW + '" y="' + (ym + 2).toFixed(1) + '" width="' + ew.toFixed(1) + '" height="12" rx="4" fill="var(--accent-2)"/>';
-      svg += '<text x="' + (labelW + ew + 7).toFixed(1) + '" y="' + (ym + 12).toFixed(1) + '" font-size="10.5" font-weight="740" fill="var(--fg)">' + e.overall.token_efficiency_score.toFixed(2) + '</text>';
-      svg += '</g>';
-    });
-    svg += '</svg>';
-    chartBox.innerHTML = svg;
+  function renderCardsView(items) {
+    if (!items.length) return '<div class="chart-card"><div class="empty">No matching results.</div></div>';
+    const top3 = items.slice(0, 3);
+    const rest = items.slice(3);
+    const podHtml = top3.map((e, idx) => {
+      const ov = e.overall, oc = e._oc || {}, ci = e._config_info || {};
+      const r = idx + 1;
+      const cats = e.categories && typeof e.categories === 'object'
+        ? Object.entries(e.categories).sort((a, b) => (b[1].n - a[1].n) || a[0].localeCompare(b[0])).slice(0, 4) : [];
+      const sparks = cats.length ? '<div class="lb-pod-sparks">' + cats.map(([ck, cv]) => {
+        const p = Math.max(0, Math.min(100, (cv.accuracy || 0) * 100));
+        return '<div class="lb-spark"><div class="lb-spark-h"><span>' + esc(catShort(ck)) + '</span><strong>' + p.toFixed(0) + '%</strong></div>' +
+          '<div class="lb-spark-t"><div class="lb-spark-f" style="width:' + p.toFixed(1) + '%"></div></div></div>';
+      }).join('') + '</div>' : '';
+      return '<div class="lb-pod-card p' + r + (oc.is_oc ? ' is-oc' : '') + ' lb-click" data-idx="' + e._idx + '" role="button" tabindex="0">' +
+        '<div class="lb-pod-top"><span class="rank-badge rank-' + r + '">#' + r + '</span>' +
+        '<div class="lb-pod-score">' + ov.overall_score.toFixed(2) + '</div></div>' +
+        '<div class="lb-pod-name">' + esc(e.model) + '</div>' +
+        '<div class="lb-pod-badges">' + ocBadgeHtml(e, r === 1) +
+        '<span class="quant-tag">' + esc(oc.base_quant || e.quantization) + '</span>' +
+        deltaHtml(e) + (e._pareto ? '<span class="pill accent">PARETO</span>' : '') + cfgBadgeHtml(ci) + '</div>' +
+        sparks +
+        '<div class="lb-pod-foot"><span>' + esc(fmtTok(ov.mean_completion_tokens) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2)) + '</span>' +
+        '<span>' + esc(ov.cutoffs + '/' + ov.n + ' cut · ' + e.backend) + '</span></div>' +
+        '</div>';
+    }).join('');
+    const restHtml = rest.length ? '<div class="lb-card-grid">' + rest.map((e, idx) => {
+      const ov = e.overall, oc = e._oc || {}, ci = e._config_info || {};
+      const r = idx + 4;
+      const pct = Math.max(0, Math.min(100, ov.overall_score));
+      return '<div class="lb-mcard' + (oc.is_oc ? ' is-oc' : '') + ' lb-click" data-idx="' + e._idx + '" role="button" tabindex="0">' +
+        '<div class="lb-mcard-top"><div style="display:flex;align-items:center;gap:8px"><span class="rank-badge">' + r + '</span><strong style="line-height:1.2">' + esc(e.model) + '</strong></div>' +
+        '<div class="lb-mcard-score">' + ov.overall_score.toFixed(2) + '</div></div>' +
+        '<div class="lb-pod-badges">' + ocBadgeHtml(e) + '<span class="quant-tag">' + esc(oc.base_quant || e.quantization) + '</span>' + deltaHtml(e) + cfgBadgeHtml(ci) + '</div>' +
+        '<div class="lb-sbar-bg"><div class="lb-sbar-fill' + (oc.is_oc ? ' oc' : '') + '" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+        '<div class="lb-pod-foot"><span>' + esc(fmtTok(ov.mean_completion_tokens) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2)) + '</span>' +
+        '<span>' + esc(ov.cutoffs + '/' + ov.n + ' cut · ' + e.hardware) + '</span></div>' +
+        '</div>';
+    }).join('') + '</div>' : '';
+    return '<div class="lb-podium">' + podHtml + '</div>' + restHtml;
   }
 
+  function renderBarsView(items) {
+    if (!items.length) return '<div class="chart-card"><div class="empty">No matching results.</div></div>';
+    const maxEff = Math.max(1.0, ...items.map(e => e.overall.token_efficiency_score || 0));
+    return '<div class="lb-sbars">' + items.map((e, idx) => {
+      const ov = e.overall, oc = e._oc || {}, ci = e._config_info || {};
+      const r = idx + 1;
+      const scPct = Math.max(1.5, Math.min(100, ov.overall_score));
+      const efPct = Math.max(2, Math.min(100, (ov.token_efficiency_score / maxEff) * 100));
+      const rcls = r <= 3 ? (' rank-' + r) : '';
+      return '<div class="lb-sbar-row' + (oc.is_oc ? ' is-oc' : '') + (e._pareto ? ' is-pareto' : '') + ' lb-click" data-idx="' + e._idx + '" role="button" tabindex="0">' +
+        '<div><span class="rank-badge' + rcls + '">' + r + '</span></div>' +
+        '<div class="lb-sbar-info">' +
+          '<div class="lb-sbar-name"><span>' + esc(e.model) + '</span>' + ocBadgeHtml(e) + deltaHtml(e) + '</div>' +
+          '<div class="lb-sbar-sub"><span class="quant-tag">' + esc(oc.base_quant || e.quantization) + '</span><span>' + esc(e.backend + ' · ' + e.hardware) + '</span></div>' +
+        '</div>' +
+        '<div class="lb-sbar-tracks">' +
+          '<div class="lb-sbar-line"><span class="lb-sbar-lbl">Score</span><div class="lb-sbar-bg"><div class="lb-sbar-fill' + (oc.is_oc ? ' oc' : '') + '" style="width:' + scPct.toFixed(1) + '%"></div></div><span class="lb-sbar-val">' + ov.overall_score.toFixed(2) + '</span></div>' +
+          '<div class="lb-sbar-line"><span class="lb-sbar-lbl">Tok-Eff</span><div class="lb-sbar-bg"><div class="lb-sbar-fill eff" style="width:' + efPct.toFixed(1) + '%"></div></div><span class="lb-sbar-val">' + ov.token_efficiency_score.toFixed(2) + '</span></div>' +
+        '</div>' +
+        '<div class="lb-sbar-meta">' +
+          '<div><strong>' + esc(fmtTok(ov.mean_completion_tokens)) + '</strong> tok · ' + ov.cutoffs + '/' + ov.n + ' cut</div>' +
+          '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">' + cfgBadgeHtml(ci) + (e._pareto ? '<span class="pill accent">PARETO</span>' : '') + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function renderMatrixView(items) {
+    if (!items.length) return '<div class="chart-card"><div class="empty">No matching results.</div></div>';
+    const catTotals = {};
+    items.forEach(e => {
+      if (e.categories && typeof e.categories === 'object') {
+        Object.entries(e.categories).forEach(([k, v]) => {
+          catTotals[k] = Math.max(catTotals[k] || 0, (v && v.n) || 0);
+        });
+      }
+    });
+    const catKeys = Object.keys(catTotals).sort((a, b) => (catTotals[b] - catTotals[a]) || a.localeCompare(b));
+    if (!catKeys.length) return '<div class="chart-card"><div class="empty">No per-category breakdown available for these entries.</div></div>';
+    const hmCls = v => v >= 0.90 ? 'hm-hi' : (v >= 0.75 ? 'hm-mid' : (v >= 0.55 ? 'hm-low' : 'hm-bad'));
+    let h = '<div class="lb-matrix-wrap"><table class="lb-matrix-tbl"><thead><tr>' +
+      '<th class="m-sticky">Rank · Model &amp; Quant</th><th>Overall</th><th>Tokens</th>';
+    catKeys.forEach(k => { h += '<th>' + esc(catShort(k)) + '</th>'; });
+    h += '</tr></thead><tbody>';
+    items.forEach((e, idx) => {
+      const ov = e.overall, oc = e._oc || {}, r = idx + 1;
+      const rcls = r <= 3 ? (' rank-' + r) : '';
+      h += '<tr class="lb-row-click' + (oc.is_oc ? ' is-oc' : '') + '" data-idx="' + e._idx + '" tabindex="0">' +
+        '<td class="m-sticky"><div style="display:flex;align-items:center;gap:8px"><span class="rank-badge' + rcls + '">' + r + '</span><div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center"><strong>' + esc(e.model) + '</strong>' + ocBadgeHtml(e) + '</div>' +
+        '<div class="lb-model-sub"><span class="quant-tag">' + esc(oc.base_quant || e.quantization) + '</span>' + deltaHtml(e) + '</div></div></div></td>' +
+        '<td><strong>' + ov.overall_score.toFixed(2) + '</strong></td>' +
+        '<td class="muted">' + esc(fmtTok(ov.mean_completion_tokens)) + '</td>';
+      catKeys.forEach(k => {
+        const cv = e.categories && e.categories[k];
+        if (cv && typeof cv.accuracy === 'number') {
+          h += '<td><span class="hm-cell ' + hmCls(cv.accuracy) + '">' + (cv.accuracy * 100).toFixed(0) + '%</span></td>';
+        } else {
+          h += '<td><span class="hm-na">—</span></td>';
+        }
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  function setView(v) {
+    if (!VALID_VIEWS.includes(v)) return;
+    currentView = v;
+    try { localStorage.setItem('oc_lb_view', v); } catch (e) {}
+    viewBtns.forEach(b => {
+      const active = b.dataset.view === v;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    apply();
+  }
+  viewBtns.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+
   function apply() {
-    const term = (q.value || '').trim().toLowerCase();
-    const s = fSuite.value, qt = fQuant.value, bk = fBack.value, cf = fCfg ? fCfg.value : '', po = fPareto.checked;
+    const term = (q && q.value || '').trim().toLowerCase();
+    const s = fSuite ? fSuite.value : '', qt = fQuant ? fQuant.value : '', bk = fBack ? fBack.value : '';
+    const cf = fCfg ? fCfg.value : '', po = !!(fPareto && fPareto.checked), ocOnly = !!(fOc && fOc.checked);
     const [sortKey, dirStr] = (fSort ? fSort.value : 'score:-1').split(':');
     const dir = parseInt(dirStr, 10) || -1;
     const getVal = e => ({
@@ -1351,26 +1777,23 @@ _LB_JS = """
       fmt: e.overall.format_accuracy != null ? e.overall.format_accuracy : -1,
       tok: e.overall.mean_completion_tokens, cut: e.overall.cutoffs, date: e.date
     }[sortKey]);
-    const cfgMatch = (status, hasCfg) => (
-      !cf
-      || (cf === 'with' && hasCfg)
-      || (cf === status)
-    );
+    const cfgMatch = (status, hasCfg) => (!cf || (cf === 'with' && hasCfg) || (cf === status));
     const filtered = allData.filter(e => {
-      const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite).toLowerCase();
+      const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite + ' ' + ((e._oc && e._oc.tag) || '')).toLowerCase();
       const ci = e._config_info || {status: 'missing', has_config: false};
       return (!term || hay.includes(term))
         && (!s || e.suite === s) && (!qt || e.quantization === qt)
-        && (!bk || e.backend === bk) && cfgMatch(ci.status, !!ci.has_config) && (!po || e._pareto);
+        && (!bk || e.backend === bk) && cfgMatch(ci.status, !!ci.has_config)
+        && (!po || e._pareto) && (!ocOnly || (e._oc && e._oc.is_oc));
     }).sort((a, b) => {
       const va = getVal(a), vb = getVal(b);
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
       return String(va).localeCompare(String(vb)) * dir;
     });
     renderPareto(filtered);
-    renderChart(filtered);
+
     if (tbody) {
-      const trs = Array.from(tbody.querySelectorAll('tr'));
+      const trs = Array.from(tbody.querySelectorAll('tr[data-idx]'));
       const rowVal = tr => ({
         score: parseFloat(tr.dataset.score), eff: parseFloat(tr.dataset.eff),
         fmt: parseFloat(tr.dataset.fmt),
@@ -1388,7 +1811,8 @@ _LB_JS = """
           && (!s || tr.dataset.suite === s) && (!qt || tr.dataset.quant === qt)
           && (!bk || tr.dataset.backend === bk)
           && cfgMatch(tr.dataset.cfg || 'missing', tr.dataset.hascfg === '1')
-          && (!po || tr.dataset.pareto === '1');
+          && (!po || tr.dataset.pareto === '1')
+          && (!ocOnly || tr.dataset.oc === '1');
         tr.style.display = ok ? '' : 'none';
         if (ok) {
           const badge = tr.querySelector('.rank-badge');
@@ -1400,10 +1824,42 @@ _LB_JS = """
         }
       });
     }
-  }
 
-  [q, fSuite, fQuant, fBack, fCfg, fPareto, fSort].forEach(el => el && el.addEventListener('input', apply));
-  [fSuite, fQuant, fBack, fCfg, fPareto, fSort].forEach(el => el && el.addEventListener('change', apply));
+    if (tblPanel && dynPanel) {
+      if (currentView === 'table') {
+        tblPanel.classList.remove('hidden');
+        dynPanel.classList.add('hidden');
+      } else {
+        tblPanel.classList.add('hidden');
+        dynPanel.classList.remove('hidden');
+        if (currentView === 'cards') dynPanel.innerHTML = renderCardsView(filtered);
+        else if (currentView === 'bars') dynPanel.innerHTML = renderBarsView(filtered);
+        else if (currentView === 'matrix') dynPanel.innerHTML = renderMatrixView(filtered);
+      }
+    }
+    if (chartBox) chartBox.style.display = 'none';
+  }
+  [q, fSuite, fQuant, fBack, fCfg, fPareto, fOc, fZoom, fSort].forEach(el => {
+    if (el) el.addEventListener(el.type === 'search' ? 'input' : 'change', apply);
+  });
+  if (tbl) {
+    tbl.querySelectorAll('thead th.sortable[data-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        if (!fSort) return;
+        const k = th.dataset.sort;
+        const cur = fSort.value.split(':');
+        const nextDir = (cur[0] === k && cur[1] === '-1') ? '1' : '-1';
+        const opt = k + ':' + nextDir;
+        if (Array.from(fSort.options).some(o => o.value === opt)) {
+          fSort.value = opt;
+        } else {
+          const fallback = Array.from(fSort.options).find(o => o.value.startsWith(k + ':'));
+          if (fallback) fSort.value = fallback.value;
+        }
+        apply();
+      });
+    });
+  }
 
   const dBack = document.getElementById('lb-detail-backdrop');
   const dClose = document.getElementById('lb-detail-close');
@@ -1413,21 +1869,18 @@ _LB_JS = """
 
   function pctStr(v) { return (typeof v === 'number' && isFinite(v)) ? (v * 100).toFixed(2) + '%' : '—'; }
   function numStr(v, d) { return (typeof v === 'number' && isFinite(v)) ? v.toFixed(d === undefined ? 2 : d) : '—'; }
-  function cfgBadgeHtml(ci) {
-    if (!ci || !ci.has_config) return '<span class="muted">no cfg</span>';
-    if (ci.status === 'lossless') return '<span class="pill pos">LOSSLESS</span>';
-    if (ci.status === 'lossy') return '<span class="pill neg">LOSSY</span>';
-    return '<span class="pill">CONFIG</span>';
-  }
   function openDetail(idx) {
     const e = allData[idx];
     if (!e || !dBack || !dTitle || !dBody) return;
     const ov = e.overall || {};
+    const oc = e._oc || {};
     const ci = e._config_info || {has_config: false, status: 'missing', flags: [], notes: []};
     const capLbl = e.max_tokens ? ('cap ' + e.max_tokens) : 'no cap';
-    dTitle.textContent = e.model + ' · ' + e.quantization;
+    dTitle.textContent = e.model + ' · ' + (oc.base_quant || e.quantization);
     const verPill = e.suite_version ? '<span class="pill">' + esc(e.suite_version) + '</span>' : '';
     dBadges.innerHTML =
+      ocBadgeHtml(e, true) +
+      deltaHtml(e) +
       '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
       verPill +
       (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
@@ -1556,7 +2009,7 @@ _LB_JS = """
     const idx = parseInt(tgt.getAttribute('data-idx'), 10);
     if (!isNaN(idx)) openDetail(idx);
   }
-  [paretoBox, chartBox, tbody].forEach(el => {
+  [paretoBox, chartBox, tbody, dynPanel, champBox].forEach(el => {
     if (!el) return;
     el.addEventListener('click', handleActivate);
     el.addEventListener('keydown', handleActivate);
@@ -1564,7 +2017,7 @@ _LB_JS = """
   if (dClose) dClose.addEventListener('click', closeDetail);
   if (dBack) dBack.addEventListener('click', ev => { if (ev.target === dBack) closeDetail(); });
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && dBack && dBack.classList.contains('open')) closeDetail(); });
-  apply();
+  setView(currentView);
 })();
 """
 
@@ -1588,7 +2041,10 @@ def render_leaderboard_html(
     """Render Public PR-driven Leaderboard (Current v3, Legacy v2, or Legacy v1 archive)."""
     ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
     flags = compute_pareto_flags(ranked)
+    oc_metas = _compute_opencast_metas(ranked)
+    has_any_oc = any(m["is_oc"] for m in oc_metas)
     best_score = ranked[0] if ranked else None
+    best_oc = oc_metas[0] if oc_metas else {"is_oc": False, "tag": "", "base_quant": ""}
     best_eff = max(ranked, key=lambda e: e["overall"]["token_efficiency_score"]) if ranked else None
     pareto_cnt = sum(flags)
     suites = sorted({e["suite"] for e in ranked})
@@ -1663,15 +2119,62 @@ def render_leaderboard_html(
         page_title = "microBenchmark Leaderboard"
         default_ver_lbl = CURRENT_SUITE_VERSION
 
+    def _oc_pill_html(ocm, lg=False):
+        if not ocm.get("is_oc"):
+            return ""
+        cls = "oc-badge lg" if lg else "oc-badge"
+        return f'<span class="{cls}">⚡ {escape(ocm["tag"])}</span>'
+
+    def _delta_pill_html(ocm):
+        if not ocm.get("is_oc") or ocm.get("score_delta") is None:
+            return ""
+        sd = ocm["score_delta"]
+        cls = "pos" if sd >= 0 else "neg"
+        txt = f"{sd:+.2f} vs Stock"
+        if ocm.get("tok_pct") is not None:
+            txt += f" · {ocm['tok_pct']:+.1f}% tok"
+        return f'<span class="delta-pill {cls}">{escape(txt)}</span>'
+
+    champ_html = ""
+    if best_score is not None:
+        b_ov = best_score["overall"]
+        b_ci = best_score.get("_config_info") or {"has_config": False, "status": "missing"}
+        champ_cls = "lb-champion is-oc" if best_oc["is_oc"] else "lb-champion"
+        champ_html = (
+            f'<div class="{champ_cls}" id="lb-champion" data-idx="0" role="button" tabindex="0">'
+            '<div class="lb-champ-left">'
+            '<div class="lb-champ-tags">'
+            '<span class="pill gold">#1 OVERALL LEADER</span>'
+            f'{_oc_pill_html(best_oc, lg=True)}'
+            f'{_delta_pill_html(best_oc)}'
+            f'{render_config_badge(b_ci)}'
+            '</div>'
+            f'<div class="lb-champ-title">{escape(best_score["model"])}</div>'
+            f'<div class="lb-champ-meta"><span class="quant-tag">{escape(best_oc["base_quant"])}</span>'
+            f'<span>{escape(best_score["backend"])} · {escape(best_score["hardware"])}</span>'
+            f'<span>· {escape(best_score["label"])}</span></div>'
+            '</div>'
+            '<div class="lb-champ-right">'
+            '<div class="lb-champ-score-box">'
+            f'<div class="lb-champ-score">{_num(b_ov["overall_score"])}</div>'
+            f'<div class="lb-champ-sub">{_pct(b_ov["accuracy"])} acc · {b_ov["cutoffs"]}/{b_ov["n"]} cut · {_fmt_tok_short(b_ov["mean_completion_tokens"])} tok · Eff {_num(b_ov["token_efficiency_score"])}</div>'
+            '</div>'
+            '<span class="lb-champ-btn">Inspect &rarr;</span>'
+            '</div></div>'
+        )
+
+    top_card_oc = f' {_oc_pill_html(best_oc)}' if best_score and best_oc["is_oc"] else ""
+    oc_filter_html = '<label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label>' if has_any_oc else ""
     body = [
         '<header class="hero"><div>',
         f'<h1>{hero_title}</h1>',
         f'<div class="sub"><span>{hero_sub}</span></div>',
         '</div></header>',
+        champ_html,
         '<div class="grid">',
         '<div class="card highlight"><div class="label">Top Overall Score</div>'
         f'<div class="value">{_num(best_score["overall"]["overall_score"]) if best_score else "—"}</div>'
-        f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_score["quantization"]) if best_score else "no results"}</div></div>',
+        f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_oc["base_quant"]) if best_score else "no results"}{top_card_oc}</div></div>',
         '<div class="card gold-card"><div class="label">Top Token-Efficiency</div>'
         f'<div class="value">{_num(best_eff["overall"]["token_efficiency_score"]) if best_eff else "—"}</div>'
         f'<div class="meta">{escape(best_eff["model"]) + " · " + escape(best_eff["quantization"]) if best_eff else "no results"}</div></div>',
@@ -1682,11 +2185,16 @@ def render_leaderboard_html(
         f'<div class="value">{unique_models}</div>'
         f'<div class="meta">{len(suites)} suite(s) · {len(backends)} engine(s)</div></div>',
         '</div>',
-        '<h2>Pareto Frontier (Overall Score vs. Mean Tokens)</h2>',
-        f'<div class="chart-card" id="lb-pareto-box">{_multi_pareto_svg(ranked, flags)}</div>',
-        '<h2>Model Comparison (Overall Score vs. Token-Efficiency)</h2>',
+        '<div class="lb-toolbar-head">'
+        '<h2>Leaderboard Rankings</h2>'
+        '<div class="view-bar" role="group" aria-label="Display layout">'
+        '<button type="button" class="view-btn active" data-view="table" aria-pressed="true">Table</button>'
+        '<button type="button" class="view-btn" data-view="cards" aria-pressed="false">Podium &amp; Cards</button>'
+        '<button type="button" class="view-btn" data-view="bars" aria-pressed="false">Score Bars</button>'
+        '<button type="button" class="view-btn" data-view="matrix" aria-pressed="false">Category Matrix</button>'
+        '</div></div>',
         '<div class="filters">'
-        '<input type="search" id="lb-search" placeholder="Search model, label, hardware…">'
+        '<input type="search" id="lb-search" placeholder="Search model, OpenCAST, quant, hardware…">'
         f'<select id="lb-suite"><option value="">All Suites</option>{opts(suites)}</select>'
         f'<select id="lb-quant"><option value="">All Quants</option>{opts(quants)}</select>'
         f'<select id="lb-backend"><option value="">All Backends</option>{opts(backends)}</select>'
@@ -1707,37 +2215,23 @@ def render_leaderboard_html(
         '<option value="date:-1">Sort: Newest ↓</option>'
         '</select>'
         '<label><input type="checkbox" id="lb-pareto"> Pareto only</label>'
+        f'{oc_filter_html}'
         '</div>',
-        '<div class="chart-card" id="lb-chart">',
-    ]
-    # Server-rendered SVG fallback so the unified chart also works with JS disabled.
-    chart_items = [
-        (f"{e['model']} · {e['quantization']}",
-         [e["overall"]["overall_score"], e["overall"]["token_efficiency_score"]],
-         f"{e['model']} ({e['quantization']}) | {e['backend']} | {e['suite']} | "
-         f"Score {e['overall']['overall_score']:.2f} | Eff {e['overall']['token_efficiency_score']:.2f} | "
-         f"{e['overall']['mean_completion_tokens']:.1f} tok")
-        for e in ranked
-    ]
-    body.append(_svg_grouped_bars(
-        chart_items,
-        [("Overall Score", "var(--accent)"), ("Token-Efficiency", "var(--accent-2)")],
-        max_val=max([20.0, *(e["overall"]["overall_score"] for e in ranked)], default=100.0),
-        title="Model benchmark comparison",
-    ))
-    body.extend([
-        '</div>',
-        '<details><summary>Raw details (hardware, cutoffs, dates)</summary>',
-        '<div class="table-wrap" style="margin-top:10px;box-shadow:none"><table id="lb-table"><thead><tr>'
-        '<th>#</th><th class="left">Model</th><th class="left">Quant</th>'
-        '<th class="left">Backend / Label</th><th class="left">Suite (cap)</th>'
-        '<th>Overall Score</th><th>Format</th><th>Token-Eff.</th><th>Mean Tok</th><th>Cutoffs</th>'
-        '<th class="left">Hardware</th><th>Date</th><th>Config</th><th>Pareto</th>'
+        '<div class="lb-tbl-panel" id="lb-panel-table">'
+        '<div class="table-wrap"><table id="lb-table"><thead><tr>'
+        '<th>#</th><th class="left">Model &amp; Config</th>'
+        '<th class="sortable" data-sort="score">Overall Score</th>'
+        '<th class="sortable" data-sort="fmt">Format</th>'
+        '<th class="sortable" data-sort="eff">Token-Eff.</th>'
+        '<th class="sortable" data-sort="tok">Mean Tok</th>'
+        '<th class="sortable" data-sort="cut">Cutoffs</th>'
+        '<th>Config</th><th>Pareto</th>'
+        '<th class="sortable" data-sort="date">Date</th>'
         '</tr></thead><tbody>',
-    ])
+    ]
     cfg_blocks = []
     safe_json_entries = []
-    for i, (e, is_p) in enumerate(zip(ranked, flags), 1):
+    for i, (e, is_p, ocm) in enumerate(zip(ranked, flags, oc_metas), 1):
         ov = e["overall"]
         ci = e.get("_config_info") or {"has_config": False, "status": "missing", "flags": [], "notes": [], "sha256": None, "path": None}
         c_status = ci["status"]
@@ -1746,44 +2240,59 @@ def render_leaderboard_html(
         if block:
             cfg_blocks.append(block)
         rcls = f" rank-{i}" if i <= 3 else ""
+        oc_cls = " is-oc" if ocm["is_oc"] else ""
         ver_txt = str(e.get("suite_version") or default_ver_lbl)
-        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt}".lower()
+        cap_txt = str(e["max_tokens"]) if e["max_tokens"] else "no cap"
+        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt} {ocm['tag']}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         fmt_val = ov.get("format_accuracy")
         fmt_num = float(fmt_val) if isinstance(fmt_val, (int, float)) and not isinstance(fmt_val, bool) else None
+        sc_pct = max(0.0, min(100.0, float(ov["overall_score"])))
         body.append(
-            f'<tr class="lb-row-click" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
+            f'<tr class="lb-row-click{oc_cls}" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
             f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
             f'data-cfg="{escape(c_status)}" data-hascfg="{"1" if ci.get("has_config") else "0"}" '
-            f'data-pareto="{"1" if is_p else "0"}" data-model="{escape(e["model"].lower())}" '
+            f'data-pareto="{"1" if is_p else "0"}" data-oc="{"1" if ocm["is_oc"] else "0"}" data-model="{escape(e["model"].lower())}" '
             f'data-score="{ov["overall_score"]}" data-eff="{ov["token_efficiency_score"]}" '
             f'data-fmt="{fmt_num if fmt_num is not None else -1}" '
             f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
             f'data-date="{escape(str(e["date"]))}">'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
-            f'<td class="left"><strong>{escape(e["model"])}</strong></td>'
-            f'<td class="left"><span class="quant-tag">{escape(e["quantization"])}</span></td>'
-            f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
-            f'<td class="left">{escape(e["suite"])} <span class="muted">[{escape(ver_txt)}] ({escape(str(e["max_tokens"]) if e["max_tokens"] else "no cap")})</span></td>'
-            f'<td><strong>{_num(ov["overall_score"])}</strong></td>'
+            f'<td class="left"><div class="lb-model-cell">'
+            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}</div>'
+            f'<div class="lb-model-sub"><span class="quant-tag">{escape(ocm["base_quant"])}</span>'
+            f'<span>{escape(e["backend"])} · {escape(e["hardware"])}</span>'
+            f'<span>· {escape(e["suite"])} [{escape(ver_txt)}] ({escape(cap_txt)})</span></div>'
+            f'</div></td>'
+            f'<td><div class="lb-score-inline"><strong>{_num(ov["overall_score"])}</strong>'
+            f'<span class="lb-score-bar{oc_cls}"><span style="width:{sc_pct:.1f}%"></span></span></div></td>'
             f'<td>{_pct(fmt_num) if fmt_num is not None else "—"}</td>'
-            f'<td>{_num(ov["token_efficiency_score"])}</td>'
-            f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'
+            f'<td><span class="eff-chip">{_num(ov["token_efficiency_score"])}</span></td>'
+            f'<td title="{_num(ov["mean_completion_tokens"], 1)} tokens">{escape(_fmt_tok_short(ov["mean_completion_tokens"]))}</td>'
             f'<td>{ov["cutoffs"]}/{ov["n"]}</td>'
-            f'<td class="left">{escape(e["hardware"])}</td>'
-            f'<td>{escape(str(e["date"]))}</td>'
             f'<td>{c_badge}</td>'
-            f'<td>{p_badge}</td></tr>'
+            f'<td>{p_badge}</td>'
+            f'<td>{escape(str(e["date"]))}</td></tr>'
         )
         item = {k: v for k, v in e.items() if k != "_config_yaml"}
         item["_idx"] = i - 1
         item["_pareto"] = bool(is_p)
+        item["_oc"] = dict(ocm)
         if e.get("_config_yaml"):
             item["_config_text"] = e["_config_yaml"]
         safe_json_entries.append(item)
     if not ranked:
-        body.append('<tr><td colspan="14" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
-    body.append("</tbody></table></div></details>")
+        body.append('<tr><td colspan="10" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
+    body.extend([
+        '</tbody></table></div></div>',
+        '<div class="lb-dyn-panel hidden" id="lb-panel-dyn"></div>',
+        '<div id="lb-chart" style="display:none"></div>',
+        '<div class="lb-pareto-head">'
+        '<h2>Pareto Frontier (Overall Score vs. Mean Tokens)</h2>'
+        '<div class="lb-pareto-ctrl"><label><input type="checkbox" id="lb-pareto-zoom"> Zoom top cluster</label></div>'
+        '</div>',
+        f'<div class="chart-card" id="lb-pareto-box">{_multi_pareto_svg(ranked, flags)}</div>',
+    ])
     if cfg_blocks:
         body.append(f'<details><summary>Engine Configs (YAML / TOML / ENV) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
 
@@ -1802,9 +2311,9 @@ def render_leaderboard_html(
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         f'<title>{escape(page_title)}</title>\n'
-        f"<style>{_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
+        f"<style>{_CSS}{_LB_EXTRA_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
         + "\n".join(body) +
-        f'\n<footer>microBenchmark Leaderboard · Click any entry for full details · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
+        f'\n<footer>microBenchmark Leaderboard · Click any entry for full details · Switch views above (Table / Podium &amp; Cards / Score Bars / Category Matrix) · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
         f"</div>\n{detail_modal}\n"
         f'<script type="application/json" id="opencast-leaderboard-data">{raw}</script>\n'
         f"<script>{_THEME_JS}{_LB_JS}</script>\n"
