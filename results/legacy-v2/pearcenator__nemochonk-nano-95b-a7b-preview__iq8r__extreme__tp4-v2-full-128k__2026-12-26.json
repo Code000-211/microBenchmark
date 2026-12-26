@@ -309,9 +309,9 @@
     "mean_completion_tokens": 29183.93,
     "mean_wall_s": 463.216,
     "n": 320,
-    "overall_score": 85.11,
+    "overall_score": 86.56,
     "pair_accuracy": 0.79375,
-    "token_efficiency_score": 2.89
+    "token_efficiency_score": 2.93
   },
   "quantization": "IQ8R",
   "schema_version": 1,

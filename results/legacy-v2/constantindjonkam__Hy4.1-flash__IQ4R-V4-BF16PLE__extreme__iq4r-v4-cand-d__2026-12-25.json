@@ -11,8 +11,8 @@
   "overall": {
     "n": 58,
     "accuracy": 0.793103,
-    "overall_score": 75.28,
-    "token_efficiency_score": 3.09,
+    "overall_score": 79.31,
+    "token_efficiency_score": 3.26,
     "mean_completion_tokens": 23887.12,
     "cutoffs": 0,
     "completed_accuracy": 0.793103,

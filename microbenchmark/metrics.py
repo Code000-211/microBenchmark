@@ -170,14 +170,12 @@ def pareto_relation(base_score, base_tok, cand_score, cand_tok):
 
 
 def _attach_composite_scores(summary, rows):
-    """Compute category/domain macro Overall Score (0..100) and Token Efficiency Score."""
+    """Compute task-weighted Overall Score (0..100) and Token Efficiency Score."""
     if any("category" in r for r in rows):
         buckets = groups(rows, lambda r: r.get("category", "core"))
-        macro = mean(mean(r["ok"] for r in grp) for grp in buckets.values())
-    else:
-        buckets = groups(rows, lambda r: r["domain"])
-        macro = mean(mean(r["ok"] for r in grp) for grp in buckets.values()) if buckets else 0.0
-    overall_score = round(100.0 * macro, 2)
+        summary["category_macro"] = rate(mean(r["ok"] for r in grp) for grp in buckets.values())
+    acc = float(summary.get("accuracy") or 0.0)
+    overall_score = round(100.0 * acc, 2)
     summary["overall_score"] = overall_score
     total_tok = summary.get("completion_tokens")
     if isinstance(total_tok, int) and summary["n"] > 0:

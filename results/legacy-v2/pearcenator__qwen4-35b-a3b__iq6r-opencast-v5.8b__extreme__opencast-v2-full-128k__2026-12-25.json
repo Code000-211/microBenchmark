@@ -309,9 +309,9 @@
     "mean_completion_tokens": 17769.83,
     "mean_wall_s": 214.555,
     "n": 320,
-    "overall_score": 30.73,
+    "overall_score": 31.87,
     "pair_accuracy": 0.19375,
-    "token_efficiency_score": 1.67
+    "token_efficiency_score": 1.74
   },
   "quantization": "IQ6R OpenCast v5.8b",
   "schema_version": 1,

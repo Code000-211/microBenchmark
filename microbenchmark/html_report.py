@@ -1240,7 +1240,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         '<div class="grid">',
         f'<div class="card highlight"><div class="label">Overall Score</div>'
         f'<div class="value">{os_r}</div>'
-        f'<div class="meta">category/domain macro (0–100)</div></div>',
+        f'<div class="meta">task-weighted score (0–100)</div></div>',
         f'<div class="card gold-card"><div class="label">Token-Efficiency</div>'
         f'<div class="value">{eff_r}</div>'
         f'<div class="meta">mean {ov.get("mean_completion_tokens")} tok/item</div></div>',
@@ -1399,7 +1399,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         mean_tok = float(ov.get("completion_tokens", 0)) / max(1, int(ov["n"]))
     ov_score = ov.get("overall_score")
     if ov_score is None:
-        ov_score = round(100.0 * float(ov.get("domain_macro", ov["accuracy"])), 2)
+        ov_score = round(100.0 * float(ov["accuracy"]), 2)
     eff_val = ov.get("token_efficiency_score")
     if eff_val is None:
         eff_val = round(float(ov_score) / (1.0 + float(mean_tok) / 1024.0), 2)

@@ -309,9 +309,9 @@
     "mean_completion_tokens": 41788.5,
     "mean_wall_s": 639.712,
     "n": 320,
-    "overall_score": 75.39,
+    "overall_score": 71.25,
     "pair_accuracy": 0.58125,
-    "token_efficiency_score": 1.8
+    "token_efficiency_score": 1.7
   },
   "quantization": "IQR-V4",
   "schema_version": 1,

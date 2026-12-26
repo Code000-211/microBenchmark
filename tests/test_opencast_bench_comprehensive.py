@@ -296,7 +296,23 @@ class TestComprehensiveSuite(unittest.TestCase):
             self.assertIn("Pareto", chtml)
 
     def test_overall_token_efficiency_and_pareto(self):
-        from microbenchmark.metrics import pareto_relation, token_efficiency
+        from microbenchmark.metrics import _attach_composite_scores, pareto_relation, scores, token_efficiency
+        # Overall score is weighted by task count (not unweighted category macro).
+        rows = (
+            [{"id": f"c{i}", "pair": f"p{i//2}", "variant": i % 2, "sample_seed": 42, "domain": "code",
+              "category": "coding_exec", "ok": True, "cutoff": False, "wall_s": 1.0, "turns": 1,
+              "content_ok": True, "format_ok": True, "step_accuracy": 1.0,
+              "steps": [{"usage": {"completion_tokens": 100}}]}
+             for i in range(10)]
+            + [{"id": "cr0", "pair": "p99", "variant": 0, "sample_seed": 42, "domain": "cr",
+                "category": "creative", "ok": False, "cutoff": False, "wall_s": 1.0, "turns": 1,
+                "content_ok": False, "format_ok": True, "step_accuracy": 0.0,
+                "steps": [{"usage": {"completion_tokens": 100}}]}]
+        )
+        summary = scores(rows)
+        _attach_composite_scores(summary, rows)
+        self.assertAlmostEqual(summary["overall_score"], round(100.0 * 10 / 11, 2), places=2)
+        self.assertAlmostEqual(summary["category_macro"], 0.5, places=6)
         # Zero-accuracy output can never game Token-Efficiency.
         self.assertEqual(token_efficiency(0.0, 1), 0.0)
         # Same score, fewer tokens -> strictly higher efficiency.

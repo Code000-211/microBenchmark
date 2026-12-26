@@ -815,7 +815,7 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     mean_tok = round(float(mean_tok), 2)
     overall_score = ov.get("overall_score")
     if overall_score is None:
-        overall_score = round(100.0 * float(ov.get("domain_macro", ov["accuracy"])), 2)
+        overall_score = round(100.0 * float(ov["accuracy"]), 2)
     overall_score = round(float(overall_score), 2)
     eff_score = ov.get("token_efficiency_score")
     if eff_score is None:
