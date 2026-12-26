@@ -1,0 +1,34 @@
+server:
+  host: 0.0.0.0
+  port: 11437
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-headroom-mib: 128
+models:
+  muse-glimmer-1.5:
+    aliases: [muse-glimmer, museglimmer-1.5, muse15]
+    preload: true
+    model: /models/muse-glimmer-1.5/Muse-Glimmer-1.5-30B-IQ8R.rad
+    tp: 4
+    tp-wire: exact
+    p2p: auto
+    placement: all_vram
+    vision-tower-placement: ram
+    kv-cache-dtype: bf16
+    num-speculative-tokens: 15
+    draft-hybrid: "off"
+    draft-coupling: "on"
+    draft-verify: traversal
+    draft-suffix: "off"
+    max-model-len: 262144
+    max-num-seqs: 8
+    max-num-batched-tokens: 8192
+    prefix-cache-mib: 4096
+    checkpoint-slots: 32
+    checkpoint-interval: 8192
+    checkpoint-policy: tip-only
+    mm-max-patches: 16384
+    temp: 1.0
+    top-p: 0.95
+    top-k: 64
+    reasoning-effort-map: {max: xhigh}

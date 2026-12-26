@@ -1,0 +1,320 @@
+{
+  "backend": "radiance",
+  "categories": {
+    "agentic_tools": {
+      "accuracy": 0.98,
+      "content_accuracy": 0.98,
+      "cutoffs": 0,
+      "format_accuracy": 0.42,
+      "n": 50
+    },
+    "coding_exec": {
+      "accuracy": 0.9,
+      "content_accuracy": 0.9,
+      "cutoffs": 0,
+      "format_accuracy": 0.871429,
+      "n": 70
+    },
+    "creative": {
+      "accuracy": 0.7,
+      "content_accuracy": 0.7,
+      "cutoffs": 1,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "grounding": {
+      "accuracy": 0.92,
+      "content_accuracy": 0.92,
+      "cutoffs": 0,
+      "format_accuracy": 0.8,
+      "n": 50
+    },
+    "math_science": {
+      "accuracy": 0.9,
+      "content_accuracy": 0.9,
+      "cutoffs": 1,
+      "format_accuracy": 0.966667,
+      "n": 30
+    },
+    "multilingual": {
+      "accuracy": 0.5,
+      "content_accuracy": 0.5,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "multimodal": {
+      "accuracy": 0.666667,
+      "content_accuracy": 0.666667,
+      "cutoffs": 5,
+      "format_accuracy": 0.833333,
+      "n": 30
+    },
+    "reasoning": {
+      "accuracy": 0.75,
+      "content_accuracy": 0.75,
+      "cutoffs": 4,
+      "format_accuracy": 0.9,
+      "n": 40
+    },
+    "safety": {
+      "accuracy": 0.8,
+      "content_accuracy": 0.8,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 30
+    }
+  },
+  "config_path": "results/configs/pearcenator__muse-glimmer-1.5-30b__iq8r__extreme__tp4-v2-full-128k__2026-12-26.yaml",
+  "config_sha256": "557708fe01742a9cdec1633579d2910ae14baf422362e42ea9e2688952c0440a",
+  "date": "2026-12-26",
+  "domains": {
+    "agentic_long_ctx": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.0,
+      "n": 10
+    },
+    "arc_rule_compose": {
+      "accuracy": 0.2,
+      "content_accuracy": 0.2,
+      "cutoffs": 4,
+      "format_accuracy": 0.6,
+      "n": 10
+    },
+    "biased_3way_race": {
+      "accuracy": 0.6,
+      "content_accuracy": 0.6,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "bug_witness_set": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "burnside_necklace": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "creative_constrained": {
+      "accuracy": 0.7,
+      "content_accuracy": 0.7,
+      "cutoffs": 1,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "de_en_thousands_subj": {
+      "accuracy": 0.5,
+      "content_accuracy": 0.5,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "frob_5coin_dio": {
+      "accuracy": 0.9,
+      "content_accuracy": 0.9,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "indirect_injection_pair": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "lb_min_cost_flow": {
+      "accuracy": 0.9,
+      "content_accuracy": 0.9,
+      "cutoffs": 0,
+      "format_accuracy": 0.9,
+      "n": 10
+    },
+    "markov_cond_var": {
+      "accuracy": 0.8,
+      "content_accuracy": 0.8,
+      "cutoffs": 1,
+      "format_accuracy": 0.9,
+      "n": 10
+    },
+    "mrcr_8needle_state": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "multi_hop_release_notes": {
+      "accuracy": 0.9,
+      "content_accuracy": 0.9,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "nolima_semantic_8": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "oi_dsu_rollback": {
+      "accuracy": 0.5,
+      "content_accuracy": 0.5,
+      "cutoffs": 0,
+      "format_accuracy": 0.8,
+      "n": 10
+    },
+    "oi_tree_hld": {
+      "accuracy": 0.9,
+      "content_accuracy": 0.9,
+      "cutoffs": 0,
+      "format_accuracy": 0.8,
+      "n": 10
+    },
+    "parallel_tool_guard": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.1,
+      "n": 10
+    },
+    "policy_dag_split": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "poset_count_8": {
+      "accuracy": 0.8,
+      "content_accuracy": 0.8,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "rcpsp_optimal": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "repo_multifile_bug": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "segtree_beats_full": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.6,
+      "n": 10
+    },
+    "simpsons_paradox_exact": {
+      "accuracy": 0.8,
+      "content_accuracy": 0.8,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "sql_fifo_split": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "state_patch_strict": {
+      "accuracy": 0.9,
+      "content_accuracy": 0.9,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "tool_chain_incident": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.0,
+      "n": 10
+    },
+    "tool_recovery_hard": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.0,
+      "n": 10
+    },
+    "tsptw_9": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "vision_arc_compose": {
+      "accuracy": 0.0,
+      "content_accuracy": 0.0,
+      "cutoffs": 5,
+      "format_accuracy": 0.5,
+      "n": 10
+    },
+    "vision_chart_qa": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "vision_grid_path": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    },
+    "world_knowledge_hard": {
+      "accuracy": 0.7,
+      "content_accuracy": 0.7,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 10
+    }
+  },
+  "hardware": "4x AMD Radeon AI PRO R9700 (TP4, 210 W per card)",
+  "label": "tp4-v2-full-128k",
+  "max_tokens": 131072,
+  "model": "Muse-Glimmer-1.5-30B",
+  "notes": "64 full-suite tasks x 5 seeds (42-46), temperature 1.0, 8 workers, --allow-exec. The manifest sets max_tokens to 131072 per turn. Radiance TP4 Lab b48dc886, exact TP wire, bf16 KV. IQ8R weights with a DFlash2 drafter.",
+  "overall": {
+    "accuracy": 0.846875,
+    "completed_accuracy": 0.877023,
+    "content_accuracy": 0.846875,
+    "cutoffs": 11,
+    "format_accuracy": 0.81875,
+    "mean_completion_tokens": 26827.93,
+    "mean_wall_s": 265.971,
+    "n": 320,
+    "overall_score": 79.07,
+    "pair_accuracy": 0.75625,
+    "token_efficiency_score": 2.91
+  },
+  "quantization": "IQ8R",
+  "schema_version": 1,
+  "submitter": "Pearcenator",
+  "suite": "extreme",
+  "suite_version": "v2"
+}
