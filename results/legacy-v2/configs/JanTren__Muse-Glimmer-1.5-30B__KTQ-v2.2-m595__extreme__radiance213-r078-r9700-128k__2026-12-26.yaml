@@ -27,4 +27,4 @@ models:
     reasoning-effort: xhigh
     reasoning-effort-map: {max: xhigh}
     default-max-tokens: 16384
-    max-tokens-cap: 32768
+    max-tokens-cap: 131072
