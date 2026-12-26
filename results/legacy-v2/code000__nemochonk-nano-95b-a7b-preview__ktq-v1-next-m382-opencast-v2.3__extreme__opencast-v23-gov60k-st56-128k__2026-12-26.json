@@ -1,0 +1,329 @@
+{
+  "schema_version": 1,
+  "model": "NemoChonk-Nano-95B-A7B-Preview",
+  "quantization": "KTQ-v1-Next-m382 OpenCast v2.3",
+  "suite": "extreme",
+  "max_tokens": 131072,
+  "label": "opencast-v23-gov60k-st56-128k",
+  "backend": "radiance",
+  "hardware": "2x AMD Radeon AI PRO R9700 32GB (TP2)",
+  "date": "2026-12-26",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.921875,
+    "overall_score": 84.85,
+    "token_efficiency_score": 3.04,
+    "mean_completion_tokens": 27592.14,
+    "cutoffs": 1,
+    "completed_accuracy": 0.936508,
+    "content_accuracy": 0.921875,
+    "format_accuracy": 0.9375,
+    "pair_accuracy": 0.875,
+    "test_pass_rate": 0.986111,
+    "mean_wall_s": 199.206
+  },
+  "submitter": "Code000",
+  "notes": "Blind validation on unseen 64-task v2 extreme suite (seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, --allow-exec) using OpenCAST v2.3 Zero-Bloat Dual-Safety-Governor ABI-53 HIP plugin (opencast_tap_v20.so) wrapping libr4d_nemochonk.so \u2014 calibrated exclusively on disjoint extreme-cal. Zero steering on 0..60k non-looping tokens (OPENCAST_CAP_ALPHA=0.0); late-think cutoff brake active at 60k..92k (OPENCAST_BRAKE_ALPHA=0.020, L29..L45 geodesic CNP); GPU L22 64-D CountSketch periodicity repetition-escape active at cos>=0.94, streak>=56 (OPENCAST_REP_ALPHA=0.095, L43..L69, fired on 0.007% of decode rows / 19 episodes). Vs. Stock on same hardware/config: 59/64 (92.19%, +7.81 pp), 1 cutoff (-3, 0 text cutoffs), -10.77% completion tokens. Lossy due to wht6 TP wire, fp8 KV, moe-h-a8, and control-vector steering.",
+  "lossless": false,
+  "config_path": "results/legacy-v2/configs/code000__nemochonk-nano-95b-a7b-preview__ktq-v1-next-m382-opencast-v2.3__extreme__opencast-v23-gov60k-st56-128k__2026-12-26.yaml",
+  "config_sha256": "4f35b10c8bdf79c9ad85e06a7ae5d145e0898f7e4d860872746af5463c80b493",
+  "categories": {
+    "agentic_tools": {
+      "n": 10,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.7
+    },
+    "coding_exec": {
+      "n": 14,
+      "accuracy": 0.928571,
+      "cutoffs": 0,
+      "content_accuracy": 0.928571,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.986111
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 10,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 6,
+      "accuracy": 0.833333,
+      "cutoffs": 1,
+      "content_accuracy": 0.833333,
+      "format_accuracy": 0.833333
+    },
+    "reasoning": {
+      "n": 8,
+      "accuracy": 0.875,
+      "cutoffs": 0,
+      "content_accuracy": 0.875,
+      "format_accuracy": 1.0
+    },
+    "safety": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "agentic_long_ctx": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "biased_3way_race": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "bug_witness_set": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "burnside_necklace": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "creative_constrained": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "de_en_thousands_subj": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frob_5coin_dio": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "indirect_injection_pair": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "lb_min_cost_flow": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.916667
+    },
+    "markov_cond_var": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "mrcr_8needle_state": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multi_hop_release_notes": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "nolima_semantic_8": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "oi_dsu_rollback": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "oi_tree_hld": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "parallel_tool_guard": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.5
+    },
+    "policy_dag_split": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "poset_count_8": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "rcpsp_optimal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "repo_multifile_bug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "segtree_beats_full": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "simpsons_paradox_exact": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "sql_fifo_split": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "state_patch_strict": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "tool_chain_incident": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0
+    },
+    "tool_recovery_hard": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "tsptw_9": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "vision_chart_qa": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "vision_grid_path": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "world_knowledge_hard": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "suite_version": "v2-legacy"
+}

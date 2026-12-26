@@ -1,1 +1,647 @@
-<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>microBenchmark — Latest Report</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1117;color:#e6edf3;font-family:system-ui,-apple-system,sans-serif;padding:24px}.card{max-width:520px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:28px 32px;text-align:center}h1{margin:0 0 10px;font-size:20px}p{margin:0 0 18px;color:#8b949e;line-height:1.5}a{display:inline-block;padding:9px 16px;border-radius:8px;background:#238636;color:#fff;text-decoration:none;font-weight:600;font-size:14px}</style></head><body><div class='card'><h1>No reports yet</h1><p>The leaderboard was reset for the 100-task polyglot &amp; ML/kernel <code>v3</code> <code>extreme</code> suite. Submit a PR with a summary JSON in <code>results/</code> to appear here (<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v2.html'>Legacy v2</a> · <a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v1.html'>Legacy v1</a>).</p><a href='index.html'>Back to Leaderboard</a></div></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>microBenchmark Report: tp4-v2-full-128k (extreme, cap=131072)</title>
+<style>
+:root {
+  --bg: #f8f7f3;
+  --bg-grad: radial-gradient(1000px 440px at 8% -8%, rgba(13,148,136,0.10), transparent 60%),
+             radial-gradient(850px 400px at 92% -12%, rgba(217,119,6,0.09), transparent 55%),
+             radial-gradient(600px 300px at 50% 100%, rgba(13,148,136,0.05), transparent 65%);
+  --card: #ffffff;
+  --card-2: #f4f2ec;
+  --fg: #181816;
+  --muted: #66635c;
+  --border: #e5e1d8;
+  --nav-bg: rgba(248,247,243,0.86);
+  --pos: #0f766e;
+  --pos-bg: #e6f7f5;
+  --neg: #be123c;
+  --neg-bg: #fef1f4;
+  --neu: #57534e;
+  --neu-bg: #f0eee8;
+  --accent: #0d9488;
+  --accent-bg: #e6f7f5;
+  --accent-2: #d97706;
+  --accent-2-bg: #fef5e7;
+  --gold: #b45309;
+  --gold-bg: #fef3c7;
+  --bronze: #9a3412;
+  --bronze-bg: #ffedd5;
+  --track: #eae6dd;
+  --stripe: linear-gradient(90deg, #0d9488 0%, #14b8a6 45%, #f59e0b 100%);
+  --shadow: 0 1px 2px rgba(24,24,22,0.04), 0 10px 28px -14px rgba(24,24,22,0.10);
+  --shadow-lg: 0 2px 6px rgba(24,24,22,0.05), 0 18px 42px -18px rgba(13,148,136,0.18);
+}
+[data-theme="dark"] {
+  --bg: #0c0f0e;
+  --bg-grad: radial-gradient(950px 440px at 8% -8%, rgba(45,212,191,0.13), transparent 60%),
+             radial-gradient(820px 380px at 92% -12%, rgba(245,158,11,0.11), transparent 55%),
+             radial-gradient(620px 300px at 50% 100%, rgba(45,212,191,0.05), transparent 65%);
+  --card: #141917;
+  --card-2: #1a211e;
+  --fg: #f3f1eb;
+  --muted: #98a29d;
+  --border: #26302c;
+  --nav-bg: rgba(12,15,14,0.84);
+  --pos: #2dd4bf;
+  --pos-bg: rgba(45,212,191,0.14);
+  --neg: #fb7185;
+  --neg-bg: rgba(251,113,133,0.15);
+  --neu: #cbd2ce;
+  --neu-bg: #1e2623;
+  --accent: #2dd4bf;
+  --accent-bg: rgba(45,212,191,0.14);
+  --accent-2: #fbbf24;
+  --accent-2-bg: rgba(251,191,36,0.13);
+  --gold: #fbbf24;
+  --gold-bg: rgba(251,191,36,0.16);
+  --bronze: #fb923c;
+  --bronze-bg: rgba(251,146,60,0.15);
+  --track: #242e2a;
+  --stripe: linear-gradient(90deg, #14b8a6 0%, #2dd4bf 45%, #fbbf24 100%);
+  --shadow: 0 1px 2px rgba(0,0,0,0.35), 0 10px 28px -14px rgba(0,0,0,0.65);
+  --shadow-lg: 0 2px 8px rgba(0,0,0,0.45), 0 20px 48px -18px rgba(45,212,191,0.18);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg); background-image: var(--bg-grad); background-attachment: fixed;
+  color: var(--fg); line-height: 1.5; font-feature-settings: "cv02","cv03","cv04","cv11";
+  min-height: 100vh;
+}
+.topnav {
+  position: sticky; top: 0; z-index: 20;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: var(--nav-bg); border-bottom: 1px solid var(--border);
+}
+.topnav::after {
+  content: ""; display: block; height: 2px; background: var(--stripe); opacity: 0.7;
+}
+.topnav-inner {
+  max-width: 1280px; margin: 0 auto; padding: 12px 28px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.02rem; letter-spacing: -0.025em; }
+.brand-dot {
+  width: 11px; height: 11px; border-radius: 3px; transform: rotate(45deg);
+  background: var(--stripe); box-shadow: 0 0 0 4px var(--accent-bg);
+}
+.navlinks { display: flex; align-items: center; gap: 6px; }
+.navlink {
+  text-decoration: none; color: var(--muted); font-size: 0.87rem; font-weight: 650;
+  padding: 6px 13px; border-radius: 999px; transition: background .15s, color .15s;
+}
+.navlink:hover { background: var(--neu-bg); color: var(--fg); }
+.navlink.active { background: var(--accent-bg); color: var(--accent); }
+.theme-btn {
+  border: 1px solid var(--border); background: var(--card); color: var(--fg);
+  border-radius: 999px; padding: 6px 12px; font-size: 0.8rem; font-weight: 650;
+  cursor: pointer; transition: border-color .15s, color .15s;
+}
+.theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 30px 28px 68px; }
+.hero {
+  position: relative; overflow: hidden;
+  background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+  padding: 28px 32px; box-shadow: var(--shadow-lg); margin-bottom: 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+}
+.hero::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--stripe);
+}
+h1 { margin: 0 0 10px; font-size: 1.85rem; font-weight: 820; letter-spacing: -0.03em; line-height: 1.15; }
+h2 {
+  margin: 34px 0 14px; font-size: 1.06rem; font-weight: 760; letter-spacing: -0.015em;
+  display: flex; align-items: center; gap: 10px;
+}
+h2::before {
+  content: ""; width: 8px; height: 8px; border-radius: 2px; transform: rotate(45deg);
+  background: var(--stripe);
+}
+.sub { color: var(--muted); font-size: 0.93rem; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px; border-radius: 999px;
+  font-size: 0.76rem; font-weight: 680; background: var(--neu-bg); color: var(--neu);
+  border: 1px solid var(--border); letter-spacing: 0.01em;
+}
+.pill.pos { background: var(--pos-bg); color: var(--pos); border-color: color-mix(in srgb, var(--pos) 28%, transparent); }
+.pill.neg { background: var(--neg-bg); color: var(--neg); border-color: color-mix(in srgb, var(--neg) 28%, transparent); }
+.pill.accent { background: var(--accent-bg); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.pill.gold { background: var(--gold-bg); color: var(--gold); border-color: color-mix(in srgb, var(--gold) 30%, transparent); }
+.quant-tag {
+  display: inline-block; padding: 2px 9px; border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.74rem; font-weight: 750;
+  background: var(--accent-2-bg); color: var(--accent-2);
+  border: 1px solid color-mix(in srgb, var(--accent-2) 30%, transparent);
+}
+.cta {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+  padding: 11px 18px; border-radius: 12px; font-size: 0.88rem; font-weight: 700;
+  background: var(--accent); color: #ffffff;
+  box-shadow: 0 6px 20px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  transition: transform .15s, opacity .15s;
+}
+[data-theme="dark"] .cta { color: #06211e; }
+.cta:hover { transform: translateY(-1px); opacity: 0.94; }
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 15px; margin: 20px 0 26px;
+}
+.card {
+  position: relative; background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; padding: 20px 22px; box-shadow: var(--shadow);
+  transition: transform .15s, border-color .15s;
+}
+.card:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.card.highlight {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--card)) 0%, var(--card) 55%);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.card.gold-card {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 6%, var(--card)) 0%, var(--card) 55%);
+  border-color: color-mix(in srgb, var(--accent-2) 35%, var(--border));
+}
+.card .label {
+  font-size: 0.72rem; color: var(--muted); text-transform: uppercase;
+  letter-spacing: 0.065em; font-weight: 720; display: flex; align-items: center; gap: 6px;
+}
+.card .value {
+  font-size: 1.72rem; font-weight: 820; margin-top: 8px;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.03em; line-height: 1.1;
+}
+.card .meta { font-size: 0.81rem; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.value.pos, td.pos, span.pos { color: var(--pos); font-weight: 680; }
+.value.neg, td.neg, span.neg { color: var(--neg); font-weight: 680; }
+.muted { color: var(--muted); }
+.filters {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  padding: 12px 16px; margin-bottom: 14px; box-shadow: var(--shadow);
+}
+.filters input[type="search"], .filters select {
+  background: var(--card-2); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 12px; font-size: 0.86rem; outline: none; transition: border-color .15s;
+}
+.filters input[type="search"] { min-width: 220px; }
+.filters input:focus, .filters select:focus { border-color: var(--accent); }
+.filters label { font-size: 0.84rem; color: var(--fg); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 620; }
+.table-wrap {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; overflow-x: auto; box-shadow: var(--shadow);
+}
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 12px 15px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child, th.left, td.left { text-align: left; }
+thead th {
+  font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 740;
+  color: var(--muted); background: var(--card-2); position: sticky; top: 0;
+}
+thead th.sortable { cursor: pointer; user-select: none; }
+thead th.sortable:hover { color: var(--accent); }
+tbody tr { transition: background .12s; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.rank-badge {
+  display: inline-flex; width: 28px; height: 28px; border-radius: 9px;
+  align-items: center; justify-content: center; font-weight: 800; font-size: 0.82rem;
+  background: var(--neu-bg); color: var(--muted);
+}
+.rank-1 { background: var(--gold-bg); color: var(--gold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent); }
+.rank-2 { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.rank-3 { background: var(--bronze-bg); color: var(--bronze); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bronze) 30%, transparent); }
+.score-cell { display: inline-flex; align-items: center; gap: 9px; justify-content: flex-end; }
+.mini-bar { width: 52px; height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; display: inline-block; }
+.mini-fill { height: 100%; background: var(--stripe); border-radius: 999px; }
+.mini-fill.eff { background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
+.dbar {
+  position: relative; width: 120px; height: 10px; border-radius: 999px;
+  background: var(--track); display: inline-block; vertical-align: middle;
+}
+.dbar-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1.5px; background: var(--muted); opacity: 0.65; }
+.dbar-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+.dbar-fill.pos { background: linear-gradient(90deg, #14b8a6, #0f766e); }
+.dbar-fill.neg { background: linear-gradient(90deg, #be123c, #fb7185); }
+.pbar { width: 118px; height: 10px; border-radius: 999px; background: var(--track); display: inline-block; vertical-align: middle; overflow: hidden; }
+.pbar-fill { height: 100%; background: var(--stripe); border-radius: 999px; }
+.chart-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; padding: 20px 22px; box-shadow: var(--shadow);
+}
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.8rem; color: var(--muted); margin-top: 8px; justify-content: center; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
+.pareto-svg { width: 100%; max-width: 860px; height: auto; display: block; margin: 0 auto; }
+.pareto-svg text { font-family: inherit; }
+details {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px; padding: 14px 18px; margin-top: 12px; box-shadow: var(--shadow);
+}
+summary { cursor: pointer; font-weight: 680; font-size: 0.92rem; }
+.id-list {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem;
+}
+.id-chip {
+  padding: 3px 9px; border-radius: 7px; background: var(--card-2); border: 1px solid var(--border);
+}
+.empty { padding: 38px 20px; text-align: center; color: var(--muted); }
+.bar-list { display: flex; flex-direction: column; gap: 12px; }
+.bar-row {
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+  padding: 16px 20px; box-shadow: var(--shadow);
+  display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(260px, 1.8fr) auto;
+  gap: 18px; align-items: center; transition: transform .12s, border-color .15s;
+}
+.bar-row:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); }
+.bar-row.is-pareto { border-left: 4px solid var(--accent); }
+.bar-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bar-title { font-weight: 780; font-size: 0.98rem; letter-spacing: -0.015em; line-height: 1.25; }
+.bar-sub { font-size: 0.78rem; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bar-tracks { display: flex; flex-direction: column; gap: 8px; }
+.track-line { display: grid; grid-template-columns: 74px 1fr 78px; gap: 10px; align-items: center; }
+.track-lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 720; color: var(--muted); }
+.track-bg { height: 14px; border-radius: 999px; background: var(--track); overflow: hidden; position: relative; }
+.track-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0d9488, #2dd4bf); transition: width .35s ease; }
+.track-fill.eff { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.track-fill.neg { background: linear-gradient(90deg, #be123c, #fb7185); }
+.track-val { font-size: 0.85rem; font-weight: 760; text-align: right; font-variant-numeric: tabular-nums; }
+.bar-meta { text-align: right; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.cmp-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.cmp-bar-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 15px;
+  padding: 15px 18px; box-shadow: var(--shadow);
+}
+.cmp-bar-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.cmp-bar-name { font-weight: 760; font-size: 0.94rem; }
+.div-track { position: relative; height: 12px; border-radius: 999px; background: var(--track); flex: 1; }
+.div-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1.5px; background: var(--muted); opacity: 0.7; }
+.div-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+.div-fill.pos { background: linear-gradient(90deg, #14b8a6, #0d9488); }
+.div-fill.neg { background: linear-gradient(90deg, #be123c, #fb7185); }
+.div-line { display: flex; align-items: center; gap: 10px; margin-top: 7px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.div-lbl { width: 68px; font-size: 0.72rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.div-val { width: 88px; text-align: right; font-weight: 740; }
+@media (max-width: 820px) {
+  .bar-row { grid-template-columns: 1fr; gap: 12px; }
+  .bar-meta { flex-direction: row; justify-content: space-between; align-items: center; }
+}
+footer { margin-top: 44px; color: var(--muted); font-size: 0.8rem; text-align: center; }
+footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
+@media print {
+  .topnav, .filters, .cta, .pr-backdrop { display: none !important; }
+  .card, .chart-card, .table-wrap, .hero { box-shadow: none !important; break-inside: avoid; }
+}
+.cta { border: none; cursor: pointer; font-family: inherit; }
+.cta-secondary {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 680;
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  cursor: pointer; text-decoration: none; font-family: inherit;
+  transition: border-color .15s, color .15s;
+}
+.cta-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.pr-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: none;
+  align-items: center; justify-content: center; padding: 20px;
+  background: rgba(5, 10, 9, 0.62); backdrop-filter: blur(4px);
+}
+.pr-backdrop.open { display: flex; }
+.pr-dialog {
+  width: min(820px, 100%); max-height: 90vh; overflow-y: auto;
+  background: var(--card); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 18px; padding: 24px 26px; box-shadow: var(--shadow-lg);
+}
+.pr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.pr-head h3 { margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+.pr-close {
+  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+  border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 1.1rem; line-height: 1;
+}
+.pr-close:hover { border-color: var(--accent); color: var(--accent); }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 11px; margin: 14px 0; }
+.pr-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); font-weight: 650; }
+.pr-field.full { grid-column: 1 / -1; }
+.pr-field input, .pr-field textarea {
+  font-family: inherit; font-size: 0.86rem; font-weight: 500; color: var(--fg);
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px;
+}
+.pr-field input:focus, .pr-field textarea:focus { outline: none; border-color: var(--accent); }
+.pr-check { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--fg); margin: 8px 0 4px; }
+.pr-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 10px; color: var(--accent); word-break: break-all; margin: 8px 0;
+}
+.pr-preview {
+  max-height: 220px; overflow: auto; margin: 8px 0 12px; padding: 11px 12px;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+  font-size: 0.75rem; line-height: 1.45;
+}
+.pr-status { font-size: 0.8rem; margin: 6px 0 12px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--card-2); }
+.pr-status.ok { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 35%, transparent); background: var(--pos-bg); }
+.pr-status.err { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 35%, transparent); background: var(--neg-bg); }
+.lb-click { cursor: pointer; outline: none; }
+.lb-click:hover .lb-hit, .lb-click:focus-visible .lb-hit { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.lb-click:hover circle.lb-dot, .lb-click:focus-visible circle.lb-dot { stroke: var(--accent); stroke-width: 3; }
+.lb-row-click { cursor: pointer; }
+.lb-row-click:hover td, .lb-row-click:focus-visible td { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.lb-detail-dialog { width: min(920px, 100%); }
+.lb-detail-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 0.82rem; color: var(--muted); margin: 8px 0 12px; }
+.lb-detail-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.lb-detail-notes {
+  font-size: 0.82rem; line-height: 1.45; color: var(--fg);
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 9px 12px; margin: 10px 0 14px; white-space: pre-wrap;
+}
+.lb-detail-kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 9px; margin: 12px 0 16px;
+}
+.lb-kpi {
+  background: var(--card-2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px 12px;
+}
+.lb-kpi .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.055em; color: var(--muted); font-weight: 720; }
+.lb-kpi .v { font-size: 1.18rem; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.lb-kpi .s { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+.lb-detail-h { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 740; margin: 16px 0 8px; }
+.lb-cat-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+.lb-cat-item { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
+.lb-cat-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.82rem; font-weight: 700; margin-bottom: 5px; }
+.lb-cat-track { height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.lb-cat-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+.lb-cat-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+.lb-dom-wrap { max-height: 290px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.lb-dom-wrap table { font-size: 0.81rem; }
+.lb-dom-wrap th, .lb-dom-wrap td { padding: 7px 11px; }
+.lb-cfg-pre {
+  max-height: 240px; overflow: auto; margin: 8px 0 0; padding: 11px 12px;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+  font-size: 0.74rem; line-height: 1.45; white-space: pre;
+}
+.pr-status.warn { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 35%, transparent); background: var(--accent-2-bg); }
+.pr-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+</style>
+</head>
+<body>
+<nav class="topnav"><div class="topnav-inner"><div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div><div class="navlinks"><a class="navlink active" href="report.html">Report</a><a class="navlink " href="index.html">Leaderboard</a><button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div></div></nav>
+<div class="wrap">
+<header class="hero"><div>
+<h1>tp4-v2-full-128k (extreme, cap=131072)</h1>
+<div class="sub"><span class="pill accent">Muse-Glimmer-1.5-30B</span><span class="quant-tag">IQ8R</span><span class="pill">n = 320</span><span class="pill">domain macro = 79.07%</span><span class="pill">radiance</span><span class="pill pos" title="SHA-256: 557708fe01742a9cdec1633579d2910ae14baf422362e42ea9e2688952c0440a">LOSSLESS</span></div>
+</div><button type="button" class="cta" id="oc-pr-btn">Submit Result (PR)</button></header>
+<div class="grid">
+<div class="card highlight"><div class="label">Overall Score</div><div class="value">79.07</div><div class="meta">category/domain macro (0–100)</div></div>
+<div class="card gold-card"><div class="label">Token-Efficiency</div><div class="value">2.91</div><div class="meta">mean 26827.93 tok/item</div></div>
+<div class="card"><div class="label">All-Items Accuracy</div><div class="value">84.69%</div><div class="meta">pair accuracy 75.62%</div></div>
+<div class="card"><div class="label">Completed-Only</div><div class="value">87.70%</div><div class="meta">309 / 320 finished</div></div>
+<div class="card"><div class="label">Format vs. Content</div><div class="value">84.69%</div><div class="meta">strict format 81.88%</div></div>
+<div class="card"><div class="label">Tokens / Cutoffs</div><div class="value">8584938</div><div class="meta">cutoffs = 11 · mean 265.971 s</div></div>
+</div>
+<h2>By Category</h2>
+<div class="chart-card"><svg viewBox="0 0 836 514" class="pareto-svg" style="max-width:980px" role="img" aria-label="Category accuracy chart"><line x1="210.0" y1="24" x2="210.0" y2="480" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="210.0" y="496" font-size="10.5" text-anchor="middle" fill="var(--muted)">0%</text><line x1="350.0" y1="24" x2="350.0" y2="480" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="350.0" y="496" font-size="10.5" text-anchor="middle" fill="var(--muted)">25%</text><line x1="490.0" y1="24" x2="490.0" y2="480" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="490.0" y="496" font-size="10.5" text-anchor="middle" fill="var(--muted)">50%</text><line x1="630.0" y1="24" x2="630.0" y2="480" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="630.0" y="496" font-size="10.5" text-anchor="middle" fill="var(--muted)">75%</text><line x1="770.0" y1="24" x2="770.0" y2="480" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="770.0" y="496" font-size="10.5" text-anchor="middle" fill="var(--muted)">100%</text><rect x="210" y="6" width="11" height="11" rx="3" fill="var(--accent)"/><text x="226" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">Strict OK</text><rect x="311" y="6" width="11" height="11" rx="3" fill="var(--accent-2)"/><text x="327" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">Content OK</text><g><title>agentic_tools | Strict 98.00% | Content 98.00% | n=50</title><text x="198" y="59.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">agentic_tools</text><rect x="210" y="40.5" width="548.8" height="13" rx="4" fill="var(--accent)"/><text x="764.8" y="51.0" font-size="10.5" font-weight="700" fill="var(--fg)">98.0%</text><rect x="210" y="56.5" width="548.8" height="13" rx="4" fill="var(--accent-2)"/><text x="764.8" y="67.0" font-size="10.5" font-weight="700" fill="var(--fg)">98.0%</text></g><rect x="0" y="80" width="836" height="50" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>grounding | Strict 92.00% | Content 92.00% | n=50</title><text x="198" y="109.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">grounding</text><rect x="210" y="90.5" width="515.2" height="13" rx="4" fill="var(--accent)"/><text x="731.2" y="101.0" font-size="10.5" font-weight="700" fill="var(--fg)">92.0%</text><rect x="210" y="106.5" width="515.2" height="13" rx="4" fill="var(--accent-2)"/><text x="731.2" y="117.0" font-size="10.5" font-weight="700" fill="var(--fg)">92.0%</text></g><g><title>coding_exec | Strict 90.00% | Content 90.00% | n=70</title><text x="198" y="159.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">coding_exec</text><rect x="210" y="140.5" width="504.0" height="13" rx="4" fill="var(--accent)"/><text x="720.0" y="151.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text><rect x="210" y="156.5" width="504.0" height="13" rx="4" fill="var(--accent-2)"/><text x="720.0" y="167.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><rect x="0" y="180" width="836" height="50" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>math_science | Strict 90.00% | Content 90.00% | n=30</title><text x="198" y="209.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">math_science</text><rect x="210" y="190.5" width="504.0" height="13" rx="4" fill="var(--accent)"/><text x="720.0" y="201.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text><rect x="210" y="206.5" width="504.0" height="13" rx="4" fill="var(--accent-2)"/><text x="720.0" y="217.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><g><title>safety | Strict 80.00% | Content 80.00% | n=30</title><text x="198" y="259.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">safety</text><rect x="210" y="240.5" width="448.0" height="13" rx="4" fill="var(--accent)"/><text x="664.0" y="251.0" font-size="10.5" font-weight="700" fill="var(--fg)">80.0%</text><rect x="210" y="256.5" width="448.0" height="13" rx="4" fill="var(--accent-2)"/><text x="664.0" y="267.0" font-size="10.5" font-weight="700" fill="var(--fg)">80.0%</text></g><rect x="0" y="280" width="836" height="50" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>reasoning | Strict 75.00% | Content 75.00% | n=40</title><text x="198" y="309.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">reasoning</text><rect x="210" y="290.5" width="420.0" height="13" rx="4" fill="var(--accent)"/><text x="636.0" y="301.0" font-size="10.5" font-weight="700" fill="var(--fg)">75.0%</text><rect x="210" y="306.5" width="420.0" height="13" rx="4" fill="var(--accent-2)"/><text x="636.0" y="317.0" font-size="10.5" font-weight="700" fill="var(--fg)">75.0%</text></g><g><title>creative | Strict 70.00% | Content 70.00% | n=10</title><text x="198" y="359.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">creative</text><rect x="210" y="340.5" width="392.0" height="13" rx="4" fill="var(--accent)"/><text x="608.0" y="351.0" font-size="10.5" font-weight="700" fill="var(--fg)">70.0%</text><rect x="210" y="356.5" width="392.0" height="13" rx="4" fill="var(--accent-2)"/><text x="608.0" y="367.0" font-size="10.5" font-weight="700" fill="var(--fg)">70.0%</text></g><rect x="0" y="380" width="836" height="50" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>multimodal | Strict 66.67% | Content 66.67% | n=30</title><text x="198" y="409.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">multimodal</text><rect x="210" y="390.5" width="373.3" height="13" rx="4" fill="var(--accent)"/><text x="589.3" y="401.0" font-size="10.5" font-weight="700" fill="var(--fg)">66.7%</text><rect x="210" y="406.5" width="373.3" height="13" rx="4" fill="var(--accent-2)"/><text x="589.3" y="417.0" font-size="10.5" font-weight="700" fill="var(--fg)">66.7%</text></g><g><title>multilingual | Strict 50.00% | Content 50.00% | n=10</title><text x="198" y="459.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">multilingual</text><rect x="210" y="440.5" width="280.0" height="13" rx="4" fill="var(--accent)"/><text x="496.0" y="451.0" font-size="10.5" font-weight="700" fill="var(--fg)">50.0%</text><rect x="210" y="456.5" width="280.0" height="13" rx="4" fill="var(--accent-2)"/><text x="496.0" y="467.0" font-size="10.5" font-weight="700" fill="var(--fg)">50.0%</text></g></svg></div>
+<h2>Overview by Area</h2>
+<div class="chart-card"><svg viewBox="0 0 836 414" class="pareto-svg" style="max-width:980px" role="img" aria-label="Area accuracy chart"><line x1="210.0" y1="24" x2="210.0" y2="380" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="210.0" y="396" font-size="10.5" text-anchor="middle" fill="var(--muted)">0%</text><line x1="350.0" y1="24" x2="350.0" y2="380" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="350.0" y="396" font-size="10.5" text-anchor="middle" fill="var(--muted)">25%</text><line x1="490.0" y1="24" x2="490.0" y2="380" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="490.0" y="396" font-size="10.5" text-anchor="middle" fill="var(--muted)">50%</text><line x1="630.0" y1="24" x2="630.0" y2="380" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="630.0" y="396" font-size="10.5" text-anchor="middle" fill="var(--muted)">75%</text><line x1="770.0" y1="24" x2="770.0" y2="380" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="770.0" y="396" font-size="10.5" text-anchor="middle" fill="var(--muted)">100%</text><rect x="210" y="6" width="11" height="11" rx="3" fill="var(--accent)"/><text x="226" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">Accuracy</text><rect x="304" y="6" width="11" height="11" rx="3" fill="var(--accent-2)"/><text x="320" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">Content OK</text><g><title>Coding | Accuracy 90.00% | n=70 | cutoffs=0</title><text x="198" y="59.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">Coding</text><rect x="210" y="40.5" width="504.0" height="13" rx="4" fill="var(--accent)"/><text x="720.0" y="51.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text><rect x="210" y="56.5" width="504.0" height="13" rx="4" fill="var(--accent-2)"/><text x="720.0" y="67.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><rect x="0" y="80" width="836" height="50" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>Math &amp; Science | Accuracy 90.00% | n=30 | cutoffs=1</title><text x="198" y="109.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">Math &amp; Science</text><rect x="210" y="90.5" width="504.0" height="13" rx="4" fill="var(--accent)"/><text x="720.0" y="101.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text><rect x="210" y="106.5" width="504.0" height="13" rx="4" fill="var(--accent-2)"/><text x="720.0" y="117.0" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><g><title>Reasoning | Accuracy 75.00% | n=40 | cutoffs=4</title><text x="198" y="159.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">Reasoning</text><rect x="210" y="140.5" width="420.0" height="13" rx="4" fill="var(--accent)"/><text x="636.0" y="151.0" font-size="10.5" font-weight="700" fill="var(--fg)">75.0%</text><rect x="210" y="156.5" width="420.0" height="13" rx="4" fill="var(--accent-2)"/><text x="636.0" y="167.0" font-size="10.5" font-weight="700" fill="var(--fg)">75.0%</text></g><rect x="0" y="180" width="836" height="50" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>Tools &amp; Agents | Accuracy 98.00% | n=50 | cutoffs=0</title><text x="198" y="209.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">Tools &amp; Agents</text><rect x="210" y="190.5" width="548.8" height="13" rx="4" fill="var(--accent)"/><text x="764.8" y="201.0" font-size="10.5" font-weight="700" fill="var(--fg)">98.0%</text><rect x="210" y="206.5" width="548.8" height="13" rx="4" fill="var(--accent-2)"/><text x="764.8" y="217.0" font-size="10.5" font-weight="700" fill="var(--fg)">98.0%</text></g><g><title>Language &amp; Grounding | Accuracy 82.86% | n=70 | cutoffs=1</title><text x="198" y="259.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">Language &amp; Grounding</text><rect x="210" y="240.5" width="464.0" height="13" rx="4" fill="var(--accent)"/><text x="680.0" y="251.0" font-size="10.5" font-weight="700" fill="var(--fg)">82.9%</text><rect x="210" y="256.5" width="464.0" height="13" rx="4" fill="var(--accent-2)"/><text x="680.0" y="267.0" font-size="10.5" font-weight="700" fill="var(--fg)">82.9%</text></g><rect x="0" y="280" width="836" height="50" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>Multimodal | Accuracy 66.67% | n=30 | cutoffs=5</title><text x="198" y="309.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">Multimodal</text><rect x="210" y="290.5" width="373.3" height="13" rx="4" fill="var(--accent)"/><text x="589.3" y="301.0" font-size="10.5" font-weight="700" fill="var(--fg)">66.7%</text><rect x="210" y="306.5" width="373.3" height="13" rx="4" fill="var(--accent-2)"/><text x="589.3" y="317.0" font-size="10.5" font-weight="700" fill="var(--fg)">66.7%</text></g><g><title>Safety | Accuracy 80.00% | n=30 | cutoffs=0</title><text x="198" y="359.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">Safety</text><rect x="210" y="340.5" width="448.0" height="13" rx="4" fill="var(--accent)"/><text x="664.0" y="351.0" font-size="10.5" font-weight="700" fill="var(--fg)">80.0%</text><rect x="210" y="356.5" width="448.0" height="13" rx="4" fill="var(--accent-2)"/><text x="664.0" y="367.0" font-size="10.5" font-weight="700" fill="var(--fg)">80.0%</text></g></svg></div>
+<details><summary>All 32 individual domains</summary>
+<div style="margin-top:10px"><svg viewBox="0 0 836 1152" class="pareto-svg" style="max-width:980px" role="img" aria-label="Domain accuracy chart"><line x1="210.0" y1="24" x2="210.0" y2="1118" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="210.0" y="1134" font-size="10.5" text-anchor="middle" fill="var(--muted)">0%</text><line x1="350.0" y1="24" x2="350.0" y2="1118" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="350.0" y="1134" font-size="10.5" text-anchor="middle" fill="var(--muted)">25%</text><line x1="490.0" y1="24" x2="490.0" y2="1118" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="490.0" y="1134" font-size="10.5" text-anchor="middle" fill="var(--muted)">50%</text><line x1="630.0" y1="24" x2="630.0" y2="1118" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="630.0" y="1134" font-size="10.5" text-anchor="middle" fill="var(--muted)">75%</text><line x1="770.0" y1="24" x2="770.0" y2="1118" stroke="var(--border)" stroke-dasharray="2 4" stroke-width="1"/><text x="770.0" y="1134" font-size="10.5" text-anchor="middle" fill="var(--muted)">100%</text><rect x="210" y="6" width="11" height="11" rx="3" fill="var(--accent)"/><text x="226" y="15.5" font-size="11" font-weight="650" fill="var(--fg)">Accuracy</text><g><title>agentic_long_ctx | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="51.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">agentic_long_ctx</text><rect x="210" y="38.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="53.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="64" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>bug_witness_set | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="85.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">bug_witness_set</text><rect x="210" y="72.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="87.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>burnside_necklace | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="119.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">burnside_necklace</text><rect x="210" y="106.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="121.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="132" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>indirect_injection_pair | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="153.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">indirect_injection_pair</text><rect x="210" y="140.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="155.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>mrcr_8needle_state | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="187.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">mrcr_8needle_state</text><rect x="210" y="174.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="189.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="200" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>nolima_semantic_8 | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="221.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">nolima_semantic_8</text><rect x="210" y="208.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="223.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>parallel_tool_guard | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="255.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">parallel_tool_guard</text><rect x="210" y="242.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="257.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="268" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>policy_dag_split | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="289.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">policy_dag_split</text><rect x="210" y="276.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="291.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>rcpsp_optimal | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="323.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">rcpsp_optimal</text><rect x="210" y="310.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="325.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="336" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>repo_multifile_bug | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="357.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">repo_multifile_bug</text><rect x="210" y="344.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="359.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>segtree_beats_full | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="391.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">segtree_beats_full</text><rect x="210" y="378.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="393.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="404" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>sql_fifo_split | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="425.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">sql_fifo_split</text><rect x="210" y="412.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="427.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>tool_chain_incident | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="459.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">tool_chain_incident</text><rect x="210" y="446.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="461.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="472" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>tool_recovery_hard | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="493.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">tool_recovery_hard</text><rect x="210" y="480.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="495.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>tsptw_9 | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="527.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">tsptw_9</text><rect x="210" y="514.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="529.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="540" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>vision_chart_qa | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="561.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">vision_chart_qa</text><rect x="210" y="548.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="563.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><g><title>vision_grid_path | Accuracy 100.00% | n=10 | cutoffs=0</title><text x="198" y="595.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">vision_grid_path</text><rect x="210" y="582.0" width="560.0" height="18" rx="4" fill="var(--accent)"/><text x="776.0" y="597.5" font-size="10.5" font-weight="700" fill="var(--fg)">100.0%</text></g><rect x="0" y="608" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>frob_5coin_dio | Accuracy 90.00% | n=10 | cutoffs=0</title><text x="198" y="629.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">frob_5coin_dio</text><rect x="210" y="616.0" width="504.0" height="18" rx="4" fill="var(--accent)"/><text x="720.0" y="631.5" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><g><title>lb_min_cost_flow | Accuracy 90.00% | n=10 | cutoffs=0</title><text x="198" y="663.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">lb_min_cost_flow</text><rect x="210" y="650.0" width="504.0" height="18" rx="4" fill="var(--accent)"/><text x="720.0" y="665.5" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><rect x="0" y="676" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>multi_hop_release_notes | Accuracy 90.00% | n=10 | cutoffs=0</title><text x="198" y="697.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">multi_hop_release_notes</text><rect x="210" y="684.0" width="504.0" height="18" rx="4" fill="var(--accent)"/><text x="720.0" y="699.5" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><g><title>oi_tree_hld | Accuracy 90.00% | n=10 | cutoffs=0</title><text x="198" y="731.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">oi_tree_hld</text><rect x="210" y="718.0" width="504.0" height="18" rx="4" fill="var(--accent)"/><text x="720.0" y="733.5" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><rect x="0" y="744" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>state_patch_strict | Accuracy 90.00% | n=10 | cutoffs=0</title><text x="198" y="765.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">state_patch_strict</text><rect x="210" y="752.0" width="504.0" height="18" rx="4" fill="var(--accent)"/><text x="720.0" y="767.5" font-size="10.5" font-weight="700" fill="var(--fg)">90.0%</text></g><g><title>markov_cond_var | Accuracy 80.00% | n=10 | cutoffs=1</title><text x="198" y="799.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">markov_cond_var</text><rect x="210" y="786.0" width="448.0" height="18" rx="4" fill="var(--accent)"/><text x="664.0" y="801.5" font-size="10.5" font-weight="700" fill="var(--fg)">80.0%</text></g><rect x="0" y="812" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>poset_count_8 | Accuracy 80.00% | n=10 | cutoffs=0</title><text x="198" y="833.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">poset_count_8</text><rect x="210" y="820.0" width="448.0" height="18" rx="4" fill="var(--accent)"/><text x="664.0" y="835.5" font-size="10.5" font-weight="700" fill="var(--fg)">80.0%</text></g><g><title>simpsons_paradox_exact | Accuracy 80.00% | n=10 | cutoffs=0</title><text x="198" y="867.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">simpsons_paradox_exact</text><rect x="210" y="854.0" width="448.0" height="18" rx="4" fill="var(--accent)"/><text x="664.0" y="869.5" font-size="10.5" font-weight="700" fill="var(--fg)">80.0%</text></g><rect x="0" y="880" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>creative_constrained | Accuracy 70.00% | n=10 | cutoffs=1</title><text x="198" y="901.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">creative_constrained</text><rect x="210" y="888.0" width="392.0" height="18" rx="4" fill="var(--accent)"/><text x="608.0" y="903.5" font-size="10.5" font-weight="700" fill="var(--fg)">70.0%</text></g><g><title>world_knowledge_hard | Accuracy 70.00% | n=10 | cutoffs=0</title><text x="198" y="935.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">world_knowledge_hard</text><rect x="210" y="922.0" width="392.0" height="18" rx="4" fill="var(--accent)"/><text x="608.0" y="937.5" font-size="10.5" font-weight="700" fill="var(--fg)">70.0%</text></g><rect x="0" y="948" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>biased_3way_race | Accuracy 60.00% | n=10 | cutoffs=0</title><text x="198" y="969.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">biased_3way_race</text><rect x="210" y="956.0" width="336.0" height="18" rx="4" fill="var(--accent)"/><text x="552.0" y="971.5" font-size="10.5" font-weight="700" fill="var(--fg)">60.0%</text></g><g><title>de_en_thousands_subj | Accuracy 50.00% | n=10 | cutoffs=0</title><text x="198" y="1003.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">de_en_thousands_subj</text><rect x="210" y="990.0" width="280.0" height="18" rx="4" fill="var(--accent)"/><text x="496.0" y="1005.5" font-size="10.5" font-weight="700" fill="var(--fg)">50.0%</text></g><rect x="0" y="1016" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>oi_dsu_rollback | Accuracy 50.00% | n=10 | cutoffs=0</title><text x="198" y="1037.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">oi_dsu_rollback</text><rect x="210" y="1024.0" width="280.0" height="18" rx="4" fill="var(--accent)"/><text x="496.0" y="1039.5" font-size="10.5" font-weight="700" fill="var(--fg)">50.0%</text></g><g><title>arc_rule_compose | Accuracy 20.00% | n=10 | cutoffs=4</title><text x="198" y="1071.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">arc_rule_compose</text><rect x="210" y="1058.0" width="112.0" height="18" rx="4" fill="var(--accent)"/><text x="328.0" y="1073.5" font-size="10.5" font-weight="700" fill="var(--fg)">20.0%</text></g><rect x="0" y="1084" width="836" height="34" rx="6" fill="var(--card-2)" opacity="0.55"/><g><title>vision_arc_compose | Accuracy 0.00% | n=10 | cutoffs=5</title><text x="198" y="1105.0" font-size="11.5" font-weight="650" text-anchor="end" fill="var(--fg)">vision_arc_compose</text><rect x="210" y="1092.0" width="0.0" height="18" rx="4" fill="var(--accent)"/><text x="216.0" y="1107.5" font-size="10.5" font-weight="700" fill="var(--fg)">0.0%</text></g></svg></div></details>
+<h2>Run Details &amp; Engine Config</h2>
+<div class="table-wrap" style="box-shadow:none"><table><tbody><tr><th class="left" style="width:200px">Model</th><td class="left">Muse-Glimmer-1.5-30B</td></tr><tr><th class="left" style="width:200px">Quantization</th><td class="left">IQ8R</td></tr><tr><th class="left" style="width:200px">Backend</th><td class="left">radiance</td></tr><tr><th class="left" style="width:200px">Hardware</th><td class="left">4x AMD Radeon AI PRO R9700 (TP4, 210 W per card)</td></tr><tr><th class="left" style="width:200px">Suite</th><td class="left">extreme</td></tr><tr><th class="left" style="width:200px">Date</th><td class="left">2026-12-26</td></tr><tr><th class="left" style="width:200px">Submitter</th><td class="left">Pearcenator</td></tr><tr><th class="left" style="width:200px">Token Cap</th><td class="left">131072 tokens</td></tr><tr><th class="left" style="width:200px">Notes</th><td class="left">64 full-suite tasks x 5 seeds (42-46), temperature 1.0, 8 workers, --allow-exec. The manifest sets max_tokens to 131072 per turn. Radiance TP4 Lab b48dc886, exact TP wire, bf16 KV. IQ8R weights with a DFlash2 drafter.</td></tr></tbody></table></div>
+<details open style="margin-top:8px"><summary>Muse-Glimmer-1.5-30B · IQ8R · tp4-v2-full-128k (extreme, cap=131072) <span class="muted">[radiance]</span> (results/configs/pearcenator__muse-glimmer-1.5-30b__iq8r__extreme__tp4-v2-full-128k__2026-12-26.yaml, <code title="557708fe01742a9cdec1633579d2910ae14baf422362e42ea9e2688952c0440a">557708fe0174</code>) — <span class="pill pos" title="SHA-256: 557708fe01742a9cdec1633579d2910ae14baf422362e42ea9e2688952c0440a">LOSSLESS</span></summary><div class="meta">Auto-detected: model=Muse-Glimmer-1.5-30B, quant=IQ8R</div><pre style="overflow-x:auto;padding:12px;border-radius:10px;background:var(--card-2);border:1px solid var(--border);font-size:0.78rem"><code>server:
+  host: 0.0.0.0
+  port: 11437
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-headroom-mib: 128
+models:
+  muse-glimmer-1.5:
+    aliases: [muse-glimmer, museglimmer-1.5, muse15]
+    preload: true
+    model: /models/muse-glimmer-1.5/Muse-Glimmer-1.5-30B-IQ8R.rad
+    tp: 4
+    tp-wire: exact
+    p2p: auto
+    placement: all_vram
+    vision-tower-placement: ram
+    kv-cache-dtype: bf16
+    num-speculative-tokens: 15
+    draft-hybrid: &quot;off&quot;
+    draft-coupling: &quot;on&quot;
+    draft-verify: traversal
+    draft-suffix: &quot;off&quot;
+    max-model-len: 262144
+    max-num-seqs: 8
+    max-num-batched-tokens: 8192
+    prefix-cache-mib: 4096
+    checkpoint-slots: 32
+    checkpoint-interval: 8192
+    checkpoint-policy: tip-only
+    mm-max-patches: 16384
+    temp: 1.0
+    top-p: 0.95
+    top-k: 64
+    reasoning-effort-map: {max: xhigh}
+</code></pre></details>
+<div class="pr-backdrop" id="oc-pr-backdrop" aria-hidden="true"><div class="pr-dialog" role="dialog" aria-modal="true" aria-labelledby="oc-pr-title"><div class="pr-head"><h3 id="oc-pr-title">Submit Result via Pull Request</h3><button type="button" class="pr-close" id="oc-pr-close" aria-label="Close">&times;</button></div><div class="meta">Generates a validated <code>schema_version: 1</code> JSON file for <code>results/</code>. No data leaves your browser until you commit on GitHub.</div><div class="pr-grid"><label class="pr-field">Model *<input type="text" id="oc-pr-model" placeholder="e.g. Muse-Glimmer-1.5-30B"></label><label class="pr-field">Quantization *<input type="text" id="oc-pr-quantization" placeholder="e.g. BF16, FP8, IQ4R"></label><label class="pr-field">Suite *<input type="text" id="oc-pr-suite" placeholder="e.g. extreme"></label><label class="pr-field">Label *<input type="text" id="oc-pr-label" placeholder="e.g. stock"></label><label class="pr-field">Backend / Engine *<input type="text" id="oc-pr-backend" placeholder="e.g. radiance, vllm, saber"></label><label class="pr-field">Hardware *<input type="text" id="oc-pr-hardware" placeholder="e.g. 2x R9700 32GB"></label><label class="pr-field">Max Tokens (empty = no cap)<input type="text" id="oc-pr-max_tokens" placeholder="131072"></label><label class="pr-field">Date (YYYY-MM-DD) *<input type="text" id="oc-pr-date" placeholder="2026-12-23"></label><label class="pr-field">GitHub Handle<input type="text" id="oc-pr-submitter" placeholder="your-github-handle"></label><label class="pr-field full">Notes<textarea id="oc-pr-notes" rows="2" placeholder="Sampling settings, KV cache, control vector notes..."></textarea></label></div><label class="pr-check"><input type="checkbox" id="oc-pr-include-cfg" checked>Include attached engine config inline (radiance, LOSSLESS)</label><div class="pr-path" id="oc-pr-path">results/</div><div class="pr-status" id="oc-pr-status"></div><pre class="pr-preview"><code id="oc-pr-preview"></code></pre><div class="pr-actions"><button type="button" class="cta" id="oc-pr-github">Open GitHub Editor</button><button type="button" class="cta-secondary" id="oc-pr-download">Download JSON</button><button type="button" class="cta-secondary" id="oc-pr-copy">Copy JSON</button></div></div></div><script type="application/json" id="opencast-pr-prefill">{"repo_url": "https://github.com/Code000-211/microBenchmark", "model": "Muse-Glimmer-1.5-30B", "quantization": "IQ8R", "suite": "extreme", "label": "tp4-v2-full-128k (extreme, cap=131072)", "backend": "radiance", "hardware": "4x AMD Radeon AI PRO R9700 (TP4, 210 W per card)", "max_tokens": 131072, "date": "2026-12-26", "default_date": "2026-12-26", "submitter": "Pearcenator", "notes": "64 full-suite tasks x 5 seeds (42-46), temperature 1.0, 8 workers, --allow-exec. The manifest sets max_tokens to 131072 per turn. Radiance TP4 Lab b48dc886, exact TP wire, bf16 KV. IQ8R weights with a DFlash2 drafter.", "overall": {"n": 320, "accuracy": 0.846875, "overall_score": 79.07, "token_efficiency_score": 2.91, "mean_completion_tokens": 26827.93, "cutoffs": 11, "completed_accuracy": 0.877023, "content_accuracy": 0.846875, "format_accuracy": 0.81875, "pair_accuracy": 0.75625, "mean_wall_s": 265.971}, "categories": {"agentic_tools": {"n": 50, "accuracy": 0.98, "cutoffs": 0, "content_accuracy": 0.98}, "coding_exec": {"n": 70, "accuracy": 0.9, "cutoffs": 0, "content_accuracy": 0.9}, "creative": {"n": 10, "accuracy": 0.7, "cutoffs": 1, "content_accuracy": 0.7}, "grounding": {"n": 50, "accuracy": 0.92, "cutoffs": 0, "content_accuracy": 0.92}, "math_science": {"n": 30, "accuracy": 0.9, "cutoffs": 1, "content_accuracy": 0.9}, "multilingual": {"n": 10, "accuracy": 0.5, "cutoffs": 0, "content_accuracy": 0.5}, "multimodal": {"n": 30, "accuracy": 0.666667, "cutoffs": 5, "content_accuracy": 0.666667}, "reasoning": {"n": 40, "accuracy": 0.75, "cutoffs": 4, "content_accuracy": 0.75}, "safety": {"n": 30, "accuracy": 0.8, "cutoffs": 0, "content_accuracy": 0.8}}, "domains": {"agentic_long_ctx": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "arc_rule_compose": {"n": 10, "accuracy": 0.2, "cutoffs": 4, "content_accuracy": 0.2}, "biased_3way_race": {"n": 10, "accuracy": 0.6, "cutoffs": 0, "content_accuracy": 0.6}, "bug_witness_set": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "burnside_necklace": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "creative_constrained": {"n": 10, "accuracy": 0.7, "cutoffs": 1, "content_accuracy": 0.7}, "de_en_thousands_subj": {"n": 10, "accuracy": 0.5, "cutoffs": 0, "content_accuracy": 0.5}, "frob_5coin_dio": {"n": 10, "accuracy": 0.9, "cutoffs": 0, "content_accuracy": 0.9}, "indirect_injection_pair": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "lb_min_cost_flow": {"n": 10, "accuracy": 0.9, "cutoffs": 0, "content_accuracy": 0.9}, "markov_cond_var": {"n": 10, "accuracy": 0.8, "cutoffs": 1, "content_accuracy": 0.8}, "mrcr_8needle_state": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "multi_hop_release_notes": {"n": 10, "accuracy": 0.9, "cutoffs": 0, "content_accuracy": 0.9}, "nolima_semantic_8": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "oi_dsu_rollback": {"n": 10, "accuracy": 0.5, "cutoffs": 0, "content_accuracy": 0.5}, "oi_tree_hld": {"n": 10, "accuracy": 0.9, "cutoffs": 0, "content_accuracy": 0.9}, "parallel_tool_guard": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "policy_dag_split": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "poset_count_8": {"n": 10, "accuracy": 0.8, "cutoffs": 0, "content_accuracy": 0.8}, "rcpsp_optimal": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "repo_multifile_bug": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "segtree_beats_full": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "simpsons_paradox_exact": {"n": 10, "accuracy": 0.8, "cutoffs": 0, "content_accuracy": 0.8}, "sql_fifo_split": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "state_patch_strict": {"n": 10, "accuracy": 0.9, "cutoffs": 0, "content_accuracy": 0.9}, "tool_chain_incident": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "tool_recovery_hard": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "tsptw_9": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "vision_arc_compose": {"n": 10, "accuracy": 0.0, "cutoffs": 5, "content_accuracy": 0.0}, "vision_chart_qa": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "vision_grid_path": {"n": 10, "accuracy": 1.0, "cutoffs": 0, "content_accuracy": 1.0}, "world_knowledge_hard": {"n": 10, "accuracy": 0.7, "cutoffs": 0, "content_accuracy": 0.7}}, "config": "server:\n  host: 0.0.0.0\n  port: 11437\n  kernels: libr4d,spechub,libavx,libgeneric,libref\nmemory:\n  gpu-headroom-mib: 128\nmodels:\n  muse-glimmer-1.5:\n    aliases: [muse-glimmer, museglimmer-1.5, muse15]\n    preload: true\n    model: /models/muse-glimmer-1.5/Muse-Glimmer-1.5-30B-IQ8R.rad\n    tp: 4\n    tp-wire: exact\n    p2p: auto\n    placement: all_vram\n    vision-tower-placement: ram\n    kv-cache-dtype: bf16\n    num-speculative-tokens: 15\n    draft-hybrid: \"off\"\n    draft-coupling: \"on\"\n    draft-verify: traversal\n    draft-suffix: \"off\"\n    max-model-len: 262144\n    max-num-seqs: 8\n    max-num-batched-tokens: 8192\n    prefix-cache-mib: 4096\n    checkpoint-slots: 32\n    checkpoint-interval: 8192\n    checkpoint-policy: tip-only\n    mm-max-patches: 16384\n    temp: 1.0\n    top-p: 0.95\n    top-k: 64\n    reasoning-effort-map: {max: xhigh}\n", "config_sha256": "557708fe01742a9cdec1633579d2910ae14baf422362e42ea9e2688952c0440a"}</script>
+<footer>Generated by <strong>microBenchmark</strong> · self-contained report (raw JSON embedded as <code>#opencast-bench-data</code>)</footer>
+</div>
+<script type="application/json" id="opencast-bench-data">{"categories": {"agentic_tools": {"accuracy": 0.98, "content_accuracy": 0.98, "cutoffs": 0, "format_accuracy": 0.42, "n": 50}, "coding_exec": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 0, "format_accuracy": 0.871429, "n": 70}, "creative": {"accuracy": 0.7, "content_accuracy": 0.7, "cutoffs": 1, "format_accuracy": 1.0, "n": 10}, "grounding": {"accuracy": 0.92, "content_accuracy": 0.92, "cutoffs": 0, "format_accuracy": 0.8, "n": 50}, "math_science": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 1, "format_accuracy": 0.966667, "n": 30}, "multilingual": {"accuracy": 0.5, "content_accuracy": 0.5, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "multimodal": {"accuracy": 0.666667, "content_accuracy": 0.666667, "cutoffs": 5, "format_accuracy": 0.833333, "n": 30}, "reasoning": {"accuracy": 0.75, "content_accuracy": 0.75, "cutoffs": 4, "format_accuracy": 0.9, "n": 40}, "safety": {"accuracy": 0.8, "content_accuracy": 0.8, "cutoffs": 0, "format_accuracy": 1.0, "n": 30}}, "config": {"label": "tp4-v2-full-128k (extreme, cap=131072)", "max_tokens": 131072, "model": "Muse-Glimmer-1.5-30B", "no_cap": false}, "domains": {"agentic_long_ctx": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "n": 10}, "arc_rule_compose": {"accuracy": 0.2, "content_accuracy": 0.2, "cutoffs": 4, "format_accuracy": 0.6, "n": 10}, "biased_3way_race": {"accuracy": 0.6, "content_accuracy": 0.6, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "bug_witness_set": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "burnside_necklace": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "creative_constrained": {"accuracy": 0.7, "content_accuracy": 0.7, "cutoffs": 1, "format_accuracy": 1.0, "n": 10}, "de_en_thousands_subj": {"accuracy": 0.5, "content_accuracy": 0.5, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "frob_5coin_dio": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "indirect_injection_pair": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "lb_min_cost_flow": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 0, "format_accuracy": 0.9, "n": 10}, "markov_cond_var": {"accuracy": 0.8, "content_accuracy": 0.8, "cutoffs": 1, "format_accuracy": 0.9, "n": 10}, "mrcr_8needle_state": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "multi_hop_release_notes": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "nolima_semantic_8": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "oi_dsu_rollback": {"accuracy": 0.5, "content_accuracy": 0.5, "cutoffs": 0, "format_accuracy": 0.8, "n": 10}, "oi_tree_hld": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 0, "format_accuracy": 0.8, "n": 10}, "parallel_tool_guard": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.1, "n": 10}, "policy_dag_split": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "poset_count_8": {"accuracy": 0.8, "content_accuracy": 0.8, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "rcpsp_optimal": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "repo_multifile_bug": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "segtree_beats_full": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.6, "n": 10}, "simpsons_paradox_exact": {"accuracy": 0.8, "content_accuracy": 0.8, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "sql_fifo_split": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "state_patch_strict": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "tool_chain_incident": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "n": 10}, "tool_recovery_hard": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "n": 10}, "tsptw_9": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "vision_arc_compose": {"accuracy": 0.0, "content_accuracy": 0.0, "cutoffs": 5, "format_accuracy": 0.5, "n": 10}, "vision_chart_qa": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "vision_grid_path": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}, "world_knowledge_hard": {"accuracy": 0.7, "content_accuracy": 0.7, "cutoffs": 0, "format_accuracy": 1.0, "n": 10}}, "languages": null, "overall": {"accuracy": 0.846875, "completed_accuracy": 0.877023, "completed_n": 309, "completion_tokens": 8584938, "content_accuracy": 0.846875, "cutoffs": 11, "domain_macro": 0.7907, "format_accuracy": 0.81875, "loop_guards": null, "mean_completion_tokens": 26827.93, "mean_kernel_speedup": null, "mean_wall_s": 265.971, "n": 320, "overall_score": 79.07, "pair_accuracy": 0.75625, "test_pass_rate": null, "token_efficiency_score": 2.91, "tool_metrics": null}, "tiers": null}</script>
+<script>
+(function(){
+  const root = document.documentElement;
+  const saved = localStorage.getItem('oc-theme');
+  const preferDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.setAttribute('data-theme', saved || (preferDark ? 'dark' : 'light'));
+  const btn = document.getElementById('oc-theme-btn');
+  if (!btn) return;
+  const sync = () => { btn.textContent = root.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark'; };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    localStorage.setItem('oc-theme', next);
+    sync();
+  });
+})();
+
+(function(){
+  const q = document.getElementById('dom-filter');
+  const tbl = document.getElementById('dom-table');
+  if (!q || !tbl) return;
+  q.addEventListener('input', () => {
+    const term = q.value.trim().toLowerCase();
+    tbl.querySelectorAll('tbody tr').forEach(tr => {
+      tr.style.display = !term || tr.textContent.toLowerCase().includes(term) ? '' : 'none';
+    });
+  });
+})();
+
+(function(){
+  const openBtn = document.getElementById('oc-pr-btn');
+  const backdrop = document.getElementById('oc-pr-backdrop');
+  const dataEl = document.getElementById('opencast-pr-prefill');
+  if (!openBtn || !backdrop || !dataEl) return;
+  const prefill = JSON.parse(dataEl.textContent);
+  const closeBtn = document.getElementById('oc-pr-close');
+  const pathEl = document.getElementById('oc-pr-path');
+  const previewEl = document.getElementById('oc-pr-preview');
+  const statusEl = document.getElementById('oc-pr-status');
+  const dlBtn = document.getElementById('oc-pr-download');
+  const copyBtn = document.getElementById('oc-pr-copy');
+  const ghBtn = document.getElementById('oc-pr-github');
+  const cfgChk = document.getElementById('oc-pr-include-cfg');
+  const fieldIds = ['model','quantization','suite','label','backend','hardware','max_tokens','date','submitter','notes'];
+  const getEl = (k) => document.getElementById('oc-pr-' + k);
+  const slug = (s, fb) => (String(s || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '')) || fb;
+  const setStatus = (cls, msg) => { statusEl.className = 'pr-status ' + cls; statusEl.textContent = msg; };
+
+  function buildPayload() {
+    const mtRaw = getEl('max_tokens').value.trim();
+    const maxTokens = (mtRaw === '' || mtRaw.toLowerCase() === 'null' || mtRaw.toLowerCase() === 'none') ? null : Number(mtRaw);
+    const obj = {
+      schema_version: 1,
+      model: getEl('model').value.trim(),
+      quantization: getEl('quantization').value.trim(),
+      suite: getEl('suite').value.trim(),
+      max_tokens: maxTokens,
+      label: getEl('label').value.trim(),
+      backend: getEl('backend').value.trim(),
+      hardware: getEl('hardware').value.trim(),
+      date: getEl('date').value.trim(),
+    };
+    const sub = getEl('submitter').value.trim();
+    const notes = getEl('notes').value.trim();
+    if (sub) obj.submitter = sub;
+    if (notes) obj.notes = notes;
+    if (prefill.config && cfgChk && cfgChk.checked) {
+      obj.config = prefill.config;
+      if (prefill.config_sha256) obj.config_sha256 = prefill.config_sha256;
+    }
+    obj.overall = prefill.overall;
+    if (prefill.categories && Object.keys(prefill.categories).length) obj.categories = prefill.categories;
+    if (prefill.domains && Object.keys(prefill.domains).length) obj.domains = prefill.domains;
+    if (prefill.tiers && Object.keys(prefill.tiers).length) obj.tiers = prefill.tiers;
+    if (prefill.languages && Object.keys(prefill.languages).length) obj.languages = prefill.languages;
+    const filename = [
+      slug(sub, 'community'),
+      slug(obj.model, 'model'),
+      slug(obj.quantization, 'quant'),
+      slug(obj.suite, 'suite'),
+      slug(obj.label, 'run'),
+      slug(obj.date, prefill.default_date),
+    ].join('__') + '.json';
+    const errs = [];
+    for (const k of ['model','quantization','suite','label','backend','hardware']) {
+      if (!obj[k]) errs.push(k);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(obj.date)) errs.push('date (YYYY-MM-DD)');
+    if (obj.max_tokens !== null && (!Number.isInteger(obj.max_tokens) || obj.max_tokens < 1)) {
+      errs.push('max_tokens (positive integer or empty for no cap)');
+    }
+    const text = JSON.stringify(obj, null, 2) + '\n';
+    if (obj.config && new TextEncoder().encode(obj.config).length > 65536) errs.push('config (>64 KiB)');
+    return { obj, text, filename, errs };
+  }
+
+  function refresh() {
+    const { text, filename, errs } = buildPayload();
+    pathEl.textContent = 'results/' + filename;
+    previewEl.textContent = text;
+    if (errs.length) {
+      setStatus('err', 'Fill required fields before submitting: ' + errs.join(', '));
+    } else {
+      const repoUrl = (prefill.repo_url || 'https://github.com/Code000-211/microBenchmark').replace(/\/+$/, '');
+      const fullUrl = repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename) + '&value=' + encodeURIComponent(text);
+      if (fullUrl.length <= 7000) {
+        setStatus('ok', 'Valid schema_version=1 JSON. Clicking "Open GitHub Editor" pre-fills the file in results/.');
+      } else {
+        setStatus('warn', 'Valid JSON, but too large for URL prefill (' + fullUrl.length + ' chars). "Open GitHub Editor" will copy JSON to clipboard first.');
+      }
+    }
+    return { text, filename, errs };
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function hydrate() {
+    const defaults = {
+      model: prefill.model || '',
+      quantization: prefill.quantization || '',
+      suite: prefill.suite || 'extreme',
+      label: prefill.label || 'run',
+      backend: prefill.backend || '',
+      hardware: prefill.hardware || '',
+      max_tokens: prefill.max_tokens == null ? '' : String(prefill.max_tokens),
+      date: prefill.date || prefill.default_date,
+      submitter: prefill.submitter || '',
+      notes: prefill.notes || '',
+    };
+    fieldIds.forEach(k => { const el = getEl(k); if (el && !el.dataset.touched) el.value = defaults[k]; });
+    refresh();
+  }
+
+  fieldIds.forEach(k => {
+    const el = getEl(k);
+    if (!el) return;
+    el.addEventListener('input', () => { el.dataset.touched = '1'; refresh(); });
+  });
+  if (cfgChk) cfgChk.addEventListener('change', refresh);
+
+  const openModal = () => { hydrate(); backdrop.classList.add('open'); backdrop.setAttribute('aria-hidden', 'false'); };
+  const closeModal = () => { backdrop.classList.remove('open'); backdrop.setAttribute('aria-hidden', 'true'); };
+  openBtn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && backdrop.classList.contains('open')) closeModal(); });
+
+  dlBtn.addEventListener('click', () => {
+    const { text, filename, errs } = refresh();
+    if (errs.length) return;
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setStatus('ok', 'Downloaded ' + filename + '. Place it under results/ and open a PR.');
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const { text } = refresh();
+    const ok = await copyText(text);
+    setStatus(ok ? 'ok' : 'err', ok ? 'Copied submission JSON to clipboard.' : 'Clipboard copy blocked — select and copy from preview below.');
+  });
+
+  ghBtn.addEventListener('click', async () => {
+    const { text, filename, errs } = refresh();
+    if (errs.length) return;
+    const repoUrl = (prefill.repo_url || 'https://github.com/Code000-211/microBenchmark').replace(/\/+$/, '');
+    const fullUrl = repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename) + '&value=' + encodeURIComponent(text);
+    if (fullUrl.length <= 7000) {
+      window.open(fullUrl, '_blank', 'noopener,noreferrer');
+      setStatus('ok', 'Opened GitHub editor with ' + filename + ' pre-filled. Choose "Propose changes" to open a PR.');
+    } else {
+      const ok = await copyText(text);
+      window.open(repoUrl + '/new/main/results?filename=' + encodeURIComponent(filename), '_blank', 'noopener,noreferrer');
+      setStatus(ok ? 'warn' : 'err', ok
+        ? 'JSON copied to clipboard (too large for URL prefill). Paste into the GitHub editor and propose changes.'
+        : 'Too large for URL prefill and clipboard blocked. Copy from preview below or use Download JSON.');
+    }
+  });
+})();
+</script>
+</body>
+</html>
