@@ -65,7 +65,7 @@
       "n": 30
     }
   },
-  "config_path": "results/configs/pearcenator__qwen3.8-flash-next__iqr-v4__extreme__tp4-v2-full-128k__2026-12-26.yaml",
+  "config_path": "results/legacy-v2/configs/pearcenator__qwen3.8-flash-next__iqr-v4__extreme__tp4-v2-full-128k__2026-12-26.yaml",
   "config_sha256": "f8e206da5de52354419e06aadcbb1b36b41deb20cc088b72483ec1598683229f",
   "date": "2026-12-26",
   "domains": {
@@ -317,5 +317,5 @@
   "schema_version": 1,
   "submitter": "Pearcenator",
   "suite": "extreme",
-  "suite_version": "v2"
+  "suite_version": "v2-legacy"
 }

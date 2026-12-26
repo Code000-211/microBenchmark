@@ -75,9 +75,15 @@ def main():
                 "content_accuracy": top["overall"].get("content_accuracy"),
                 "format_accuracy": top["overall"].get("format_accuracy"),
                 "pair_accuracy": top["overall"].get("pair_accuracy"),
+                "test_pass_rate": top["overall"].get("test_pass_rate"),
+                "mean_kernel_speedup": top["overall"].get("mean_kernel_speedup"),
+                "loop_guards": top["overall"].get("loop_guards"),
                 "mean_wall_s": top["overall"].get("mean_wall_s"),
+                "tool_metrics": top["overall"].get("tool_metrics"),
             },
+            "tiers": top.get("tiers") or None,
             "categories": top.get("categories") or None,
+            "languages": top.get("languages") or None,
             "domains": top.get("domains") or {},
         }
         meta = {
@@ -115,8 +121,8 @@ def main():
             "a{display:inline-block;padding:9px 16px;border-radius:8px;background:#238636;color:#fff;text-decoration:none;font-weight:600;font-size:14px}"
             "</style></head><body><div class='card'>"
             "<h1>No reports yet</h1>"
-            "<p>The leaderboard was reset for the hardened 64-task <code>extreme</code> suite. "
-            "Submit a PR with a summary JSON in <code>results/</code> to appear here.</p>"
+            "<p>The leaderboard was reset for the 100-task polyglot &amp; ML/kernel <code>v3</code> <code>extreme</code> suite. "
+            "Submit a PR with a summary JSON in <code>results/</code> to appear here (previous <code>v2</code> and <code>v1</code> runs are archived under Legacy).</p>"
             "<a href='index.html'>Back to Leaderboard</a>"
             "</div></body></html>"
         )

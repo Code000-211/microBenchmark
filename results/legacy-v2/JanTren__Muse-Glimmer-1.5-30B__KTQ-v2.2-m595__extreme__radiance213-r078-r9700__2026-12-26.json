@@ -1,63 +1,64 @@
 {
   "schema_version": 1,
   "model": "Muse-Glimmer-1.5-30B",
-  "quantization": "INT4",
+  "quantization": "KTQ-v2.2-m595",
   "suite": "extreme",
   "max_tokens": 131072,
-  "label": "glimmer15-int4-qengine270-3080",
-  "backend": "qengine",
-  "hardware": "1x RTX 3080 20GB",
-  "date": "2026-12-25",
+  "label": "glimmer15-m595-radiance213-r078-r9700",
+  "backend": "radiance",
+  "hardware": "1x AMD Radeon AI PRO R9700 32GB (TP1)",
+  "date": "2026-12-26",
   "overall": {
     "n": 64,
-    "accuracy": 0.8125,
-    "overall_score": 78.64,
-    "token_efficiency_score": 2.67,
-    "mean_completion_tokens": 29104.94,
-    "cutoffs": 0,
-    "completed_accuracy": 0.8125,
-    "content_accuracy": 0.8125,
-    "format_accuracy": 0.84375,
-    "pair_accuracy": 0.6875,
-    "mean_wall_s": 281.291
+    "accuracy": 0.65625,
+    "overall_score": 60.9,
+    "token_efficiency_score": 3.05,
+    "mean_completion_tokens": 19403.59,
+    "cutoffs": 18,
+    "completed_accuracy": 0.913043,
+    "content_accuracy": 0.65625,
+    "format_accuracy": 0.75,
+    "pair_accuracy": 0.5625,
+    "mean_wall_s": 291.401
   },
   "submitter": "JanTren",
-  "notes": "QEngine 2.7.0 (ghcr.io/bpx03/qengine:2.7.0, build 844c070), model muse-glimmer-1.5-int4, --max-ctx 262144, QE_KV_ARCHIVE_GB=8, max_num_seqs=16, kv_pool_tokens=931328, kv_cache=vram, speculative decoding (MTP+lookup); sampling temp=1.0, top_p=0.95, top_k=64. Full 64-task extreme suite (incl. 6 multimodal + 6 long-context), 1x seed (42), --workers 8, --max-tokens 131072, --allow-exec. 0 cutoffs, 0 errors, 100% tool accuracy across 28 tool steps.",
+  "notes": "Model: https://huggingface.co/ktquant/muse-glimmer-1.5-30b-ktq (Rev. 2.2, muse-glimmer-1.5-30b-ktq-v1-m595-dflash2.rad, arm5 selective a8g128, BF16 attn_k/attn_v, padded K6.5 Trellis LM head). Runtime: Radiance v2.13.0 + radiance-ktq ktq-2.13.0-r0.7.8, TP1, i8 KV (655424 pool tokens = 2x 327680), vision=vram, embed=ram, DFlash-2 adaptive 15, reasoning_effort=xhigh, temp=1.0, top_p=0.95, top_k=64, seed=42, workers=2, --allow-exec. Important: server config enforces max-tokens-cap: 32768 (clamping client max_tokens=131072). All 18/64 cutoffs hit this 32768 server cap; on the 46 completed tasks accuracy was 91.3% (42/46).",
+  "config_sha256": "6c58b874fafd4e703a78fbc8abc2d278a5c298a4e63809d59cb3d13f479f0031",
   "categories": {
     "agentic_tools": {
       "n": 10,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 0.6
+      "accuracy": 0.8,
+      "cutoffs": 2,
+      "content_accuracy": 0.8,
+      "format_accuracy": 0.8
     },
     "coding_exec": {
       "n": 14,
-      "accuracy": 0.785714,
-      "cutoffs": 0,
-      "content_accuracy": 0.785714,
-      "format_accuracy": 0.714286
+      "accuracy": 0.714286,
+      "cutoffs": 3,
+      "content_accuracy": 0.714286,
+      "format_accuracy": 0.928571
     },
     "creative": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "grounding": {
       "n": 10,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "accuracy": 0.8,
+      "cutoffs": 2,
+      "content_accuracy": 0.8,
       "format_accuracy": 0.8
     },
     "math_science": {
       "n": 6,
-      "accuracy": 0.666667,
-      "cutoffs": 0,
-      "content_accuracy": 0.666667,
-      "format_accuracy": 1.0
+      "accuracy": 0.5,
+      "cutoffs": 3,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
     },
     "multilingual": {
       "n": 2,
@@ -68,24 +69,24 @@
     },
     "multimodal": {
       "n": 6,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
-      "format_accuracy": 1.0
+      "accuracy": 0.666667,
+      "cutoffs": 1,
+      "content_accuracy": 0.666667,
+      "format_accuracy": 0.833333
     },
     "reasoning": {
       "n": 8,
-      "accuracy": 0.625,
-      "cutoffs": 0,
-      "content_accuracy": 0.625,
-      "format_accuracy": 1.0
+      "accuracy": 0.5,
+      "cutoffs": 4,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
     },
     "safety": {
       "n": 6,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0
+      "accuracy": 0.5,
+      "cutoffs": 3,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
     }
   },
   "domains": {
@@ -94,21 +95,21 @@
       "accuracy": 1.0,
       "cutoffs": 0,
       "content_accuracy": 1.0,
-      "format_accuracy": 0.0
+      "format_accuracy": 1.0
     },
     "arc_rule_compose": {
       "n": 2,
       "accuracy": 0.0,
-      "cutoffs": 0,
+      "cutoffs": 2,
       "content_accuracy": 0.0,
-      "format_accuracy": 1.0
+      "format_accuracy": 0.0
     },
     "biased_3way_race": {
       "n": 2,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
     },
     "bug_witness_set": {
       "n": 2,
@@ -126,9 +127,9 @@
     },
     "creative_constrained": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "de_en_thousands_subj": {
@@ -141,9 +142,9 @@
     "frob_5coin_dio": {
       "n": 2,
       "accuracy": 0.5,
-      "cutoffs": 0,
+      "cutoffs": 1,
       "content_accuracy": 0.5,
-      "format_accuracy": 1.0
+      "format_accuracy": 0.5
     },
     "indirect_injection_pair": {
       "n": 2,
@@ -154,17 +155,17 @@
     },
     "lb_min_cost_flow": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 0.5
     },
     "markov_cond_var": {
       "n": 2,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
-      "format_accuracy": 1.0
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
     },
     "mrcr_8needle_state": {
       "n": 2,
@@ -175,10 +176,10 @@
     },
     "multi_hop_release_notes": {
       "n": 2,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
     },
     "nolima_semantic_8": {
       "n": 2,
@@ -190,16 +191,16 @@
     "oi_dsu_rollback": {
       "n": 2,
       "accuracy": 0.5,
-      "cutoffs": 0,
+      "cutoffs": 1,
       "content_accuracy": 0.5,
-      "format_accuracy": 0.0
+      "format_accuracy": 1.0
     },
     "oi_tree_hld": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
-      "format_accuracy": 0.5
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
     },
     "parallel_tool_guard": {
       "n": 2,
@@ -217,10 +218,10 @@
     },
     "poset_count_8": {
       "n": 2,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
-      "format_accuracy": 1.0
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
     },
     "rcpsp_optimal": {
       "n": 2,
@@ -245,38 +246,38 @@
     },
     "simpsons_paradox_exact": {
       "n": 2,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
     },
     "sql_fifo_split": {
       "n": 2,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
       "format_accuracy": 1.0
     },
     "state_patch_strict": {
       "n": 2,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
     },
     "tool_chain_incident": {
       "n": 2,
       "accuracy": 1.0,
       "cutoffs": 0,
       "content_accuracy": 1.0,
-      "format_accuracy": 0.0
+      "format_accuracy": 1.0
     },
     "tool_recovery_hard": {
       "n": 2,
       "accuracy": 1.0,
       "cutoffs": 0,
       "content_accuracy": 1.0,
-      "format_accuracy": 0.0
+      "format_accuracy": 1.0
     },
     "tsptw_9": {
       "n": 2,
@@ -288,15 +289,15 @@
     "vision_arc_compose": {
       "n": 2,
       "accuracy": 0.0,
-      "cutoffs": 0,
+      "cutoffs": 1,
       "content_accuracy": 0.0,
-      "format_accuracy": 1.0
+      "format_accuracy": 0.5
     },
     "vision_chart_qa": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "vision_grid_path": {
@@ -313,5 +314,8 @@
       "content_accuracy": 1.0,
       "format_accuracy": 1.0
     }
-  }
+  },
+  "config_path": "results/legacy-v2/configs/JanTren__Muse-Glimmer-1.5-30B__KTQ-v2.2-m595__extreme__radiance213-r078-r9700__2026-12-26.yaml",
+  "lossless": false,
+  "suite_version": "v2-legacy"
 }

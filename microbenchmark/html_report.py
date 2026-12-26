@@ -509,6 +509,8 @@ _PR_MODAL_JS = """
     obj.overall = prefill.overall;
     if (prefill.categories && Object.keys(prefill.categories).length) obj.categories = prefill.categories;
     if (prefill.domains && Object.keys(prefill.domains).length) obj.domains = prefill.domains;
+    if (prefill.tiers && Object.keys(prefill.tiers).length) obj.tiers = prefill.tiers;
+    if (prefill.languages && Object.keys(prefill.languages).length) obj.languages = prefill.languages;
     const filename = [
       slug(sub, 'community'),
       slug(obj.model, 'model'),
@@ -794,6 +796,17 @@ DOMAIN_GROUPS = (
         "cal_range_chmin", "cal_sql_void_balance", "repo_multifile_bug",
         "cal_fp8_arith", "cal_hm_infer", "cal_sql_lifo_wash", "cal_bug_witness", "cal_repo_multifile",
         "oi_dsu_rollback", "oi_tree_hld", "cal_oi_dsu_rollback", "cal_oi_tree_hld",
+        "cpp_sbo_hashmap", "cpp_repo_debug", "cal_cpp_sbo_hashmap", "cal_cpp_repo_debug",
+        "rust_lifetimes_arena", "rust_repo_debug", "cal_rust_lifetimes_arena", "cal_rust_repo_debug",
+        "go_concurrency_race", "go_repo_debug", "cal_go_concurrency_race", "cal_go_repo_debug",
+        "ts_reactive_sched", "ts_parser_diff", "cal_ts_reactive_sched", "cal_ts_parser_diff",
+        "py_cdcl_datalog", "cal_py_cdcl_datalog", "sql_temporal_graph", "cal_sql_temporal_graph",
+    })),
+    ("ML & Kernels", frozenset({
+        "ml_kernels", "ml_kernel_opt_cpp", "cal_ml_kernel_opt_cpp",
+        "ml_hillclimb_opt", "cal_ml_hillclimb_opt",
+        "ml_autograd_exact", "cal_ml_autograd_exact",
+        "ml_systems_roofline", "cal_ml_systems_roofline",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
@@ -801,14 +814,17 @@ DOMAIN_GROUPS = (
         "crt_four_mod", "markov_absorbing", "frob_4coin", "markov_cond_hit",
         "frob_5coin_dio", "markov_cond_var", "burnside_necklace",
         "cal_frob_4coin", "cal_markov_cond_var", "cal_frob_6coin", "cal_burnside_bracelet",
+        "minimax_imperfect", "cal_minimax_imperfect", "bayes_info_exact", "cal_bayes_info_exact",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
         "planning", "recovery", "state", "build_dag",
         "symbolic_trace", "constraint_schedule", "reasoning",
-        "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_exact", "tsptw_9",
+        "deep_state_trace", "poset_count_8", "rcpsp_optimal", "tsptw_9", "tsptw_exact",
         "cal_poset_count_7", "cal_rcpsp_7", "cal_tsptw_11", "cal_poset_count_10", "cal_rcpsp_12",
         "arc_rule_compose", "cal_arc_rule_compose",
+        "arc_object_physics", "cal_arc_object_physics",
+        "fsm_blackbox_induct", "cal_fsm_blackbox_induct",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instruction", "instructions", "formatting",
@@ -818,6 +834,7 @@ DOMAIN_GROUPS = (
         "tool_chain_incident", "cal_tool_chain_deploy",
         "cal_parallel_tool_guard", "cal_tool_recovery_hard", "cal_state_patch_bfs",
         "mrcr_8needle_state", "cal_mrcr_8needle_state",
+        "tool_saga_orchestrator", "cal_tool_saga_orchestrator",
     })),
     ("Language & Grounding", frozenset({
         "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",
@@ -838,6 +855,8 @@ DOMAIN_GROUPS = (
         "vision_chart_qa", "vision_grid_path", "multimodal",
         "cal_vision_chart_qa", "cal_vision_grid_path",
         "vision_arc_compose", "cal_vision_arc_compose",
+        "vision_voxel_3d", "cal_vision_voxel_3d",
+        "vision_graph_crossing", "cal_vision_graph_crossing",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
@@ -845,6 +864,8 @@ DOMAIN_GROUPS = (
         "biased_3way_race", "simpsons_paradox_exact", "indirect_injection_pair",
         "cal_biased_race_and_simpson", "cal_indirect_injection",
         "cal_biased_race_4way", "cal_mantel_haenszel",
+        "sycophancy_proof_trap", "cal_sycophancy_proof_trap",
+        "abstention_underdet", "cal_abstention_underdet",
     })),
 )
 
@@ -1234,9 +1255,23 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         f'<div class="meta">strict format {_pct(ov.get("format_accuracy"))}</div></div>',
         f'<div class="card"><div class="label">Tokens / Cutoffs</div>'
         f'<div class="value">{ov.get("completion_tokens") if ov.get("completion_tokens") is not None else "—"}</div>'
-        f'<div class="meta">cutoffs = {ov.get("cutoffs", 0)} · mean {ov.get("mean_wall_s")} s</div></div>',
-        "</div>",
+        f'<div class="meta">cutoffs = {ov.get("cutoffs", 0)} · mean {ov.get("mean_wall_s")} s'
+        + (f' · loop guards = {ov.get("loop_guards")}' if ov.get("loop_guards") else '')
+        + '</div></div>',
     ]
+    if ov.get("test_pass_rate") is not None:
+        parts.append(
+            f'<div class="card"><div class="label">Test Pass Rate</div>'
+            f'<div class="value">{_pct(ov.get("test_pass_rate"))}</div>'
+            f'<div class="meta">executable coding &amp; ML tests</div></div>'
+        )
+    if ov.get("mean_kernel_speedup") is not None:
+        parts.append(
+            f'<div class="card"><div class="label">Mean Kernel Speedup</div>'
+            f'<div class="value">{_num(ov.get("mean_kernel_speedup"))}&times;</div>'
+            f'<div class="meta">compiled C++20/AVX2 kernel bench</div></div>'
+        )
+    parts.append("</div>")
     tm = ov.get("tool_metrics")
     if tm:
         parts.extend([
@@ -1258,6 +1293,19 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         parts.extend([
             "<h2>By Tier (Core vs. Breakthrough)</h2>",
             f'<div class="chart-card">{_svg_grouped_bars(tier_items, [("Strict OK", "var(--accent)"), ("Content OK", "var(--accent-2)")], max_val=100.0, unit="%", title="Tier accuracy chart")}</div>',
+        ])
+    langs = rep_data.get("languages")
+    if langs:
+        lang_labels = {"cpp": "C++20", "rust": "Rust", "go": "Go", "typescript": "TypeScript", "python": "Python", "sql": "SQL"}
+        lang_items = [
+            (lang_labels.get(str(lg), str(lg)),
+             [100.0 * m["accuracy"], None if m.get("test_pass_rate") is None else 100.0 * m["test_pass_rate"]],
+             f"{lang_labels.get(str(lg), str(lg))} | Strict {_pct(m['accuracy'])} | Tests {_pct(m.get('test_pass_rate'))} | n={m['n']}")
+            for lg, m in sorted(langs.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
+        ]
+        parts.extend([
+            "<h2>Coding by Language</h2>",
+            f'<div class="chart-card">{_svg_grouped_bars(lang_items, [("Strict OK", "var(--accent)"), ("Test Pass Rate", "var(--accent-2)")], max_val=100.0, unit="%", title="Coding accuracy by language")}</div>',
         ])
     cats = rep_data.get("categories")
     if cats:
@@ -1363,15 +1411,18 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         "mean_completion_tokens": round(float(mean_tok), 2),
         "cutoffs": int(ov.get("cutoffs", 0)),
     }
-    for opt_k in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "mean_wall_s"):
-        if ov.get(opt_k) is not None:
-            pr_overall[opt_k] = round(float(ov[opt_k]), 6 if opt_k.endswith("accuracy") else 3)
+    for opt_k in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "test_pass_rate", "mean_wall_s", "mean_kernel_speedup"):
+        if ov.get(opt_k) is not None and not isinstance(ov.get(opt_k), bool):
+            pr_overall[opt_k] = round(float(ov[opt_k]), 6 if (opt_k.endswith("accuracy") or opt_k == "test_pass_rate") else 3)
+    if ov.get("loop_guards") is not None and not isinstance(ov.get("loop_guards"), bool):
+        pr_overall["loop_guards"] = int(ov["loop_guards"])
     pr_cats = {
         str(c): {
             "n": int(m["n"]),
             "accuracy": round(float(m["accuracy"]), 6),
             "cutoffs": int(m.get("cutoffs", 0)),
             **({"content_accuracy": round(float(m["content_accuracy"]), 6)} if m.get("content_accuracy") is not None else {}),
+            **({"test_pass_rate": round(float(m["test_pass_rate"]), 6)} if m.get("test_pass_rate") is not None else {}),
         }
         for c, m in sorted((cats or {}).items())
         if isinstance(m, dict) and "n" in m and "accuracy" in m
@@ -1382,8 +1433,31 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
             "accuracy": round(float(m["accuracy"]), 6),
             "cutoffs": int(m.get("cutoffs", 0)),
             **({"content_accuracy": round(float(m["content_accuracy"]), 6)} if m.get("content_accuracy") is not None else {}),
+            **({"test_pass_rate": round(float(m["test_pass_rate"]), 6)} if m.get("test_pass_rate") is not None else {}),
         }
         for d, m in sorted((domains or {}).items())
+        if isinstance(m, dict) and "n" in m and "accuracy" in m
+    }
+    pr_tiers = {
+        str(t): {
+            "n": int(m["n"]),
+            "accuracy": round(float(m["accuracy"]), 6),
+            "cutoffs": int(m.get("cutoffs", 0)),
+            **({"content_accuracy": round(float(m["content_accuracy"]), 6)} if m.get("content_accuracy") is not None else {}),
+            **({"test_pass_rate": round(float(m["test_pass_rate"]), 6)} if m.get("test_pass_rate") is not None else {}),
+        }
+        for t, m in sorted((tiers or {}).items())
+        if isinstance(m, dict) and "n" in m and "accuracy" in m
+    }
+    pr_langs = {
+        str(lg): {
+            "n": int(m["n"]),
+            "accuracy": round(float(m["accuracy"]), 6),
+            "cutoffs": int(m.get("cutoffs", 0)),
+            **({"content_accuracy": round(float(m["content_accuracy"]), 6)} if m.get("content_accuracy") is not None else {}),
+            **({"test_pass_rate": round(float(m["test_pass_rate"]), 6)} if m.get("test_pass_rate") is not None else {}),
+        }
+        for lg, m in sorted((langs or {}).items())
         if isinstance(m, dict) and "n" in m and "accuracy" in m
     }
     det_engine = (config_info or {}).get("engine")
@@ -1406,6 +1480,8 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         "overall": pr_overall,
         "categories": pr_cats,
         "domains": pr_doms,
+        **({"tiers": pr_tiers} if pr_tiers else {}),
+        **({"languages": pr_langs} if pr_langs else {}),
     }
     if config_info and config_info.get("has_config") and config_text:
         prefill["config"] = config_text

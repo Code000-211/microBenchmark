@@ -65,7 +65,7 @@
       "n": 30
     }
   },
-  "config_path": "results/configs/pearcenator__qwen4-35b-a3b__iq6r-opencast-v5.8b__extreme__opencast-v2-full-128k__2026-12-25.yaml",
+  "config_path": "results/legacy-v2/configs/pearcenator__qwen4-35b-a3b__iq6r-opencast-v5.8b__extreme__opencast-v2-full-128k__2026-12-25.yaml",
   "config_sha256": "44b4ee4d8606058e26463824d7c43fdc106e05a2e6ad95e1f4e102122510b260",
   "date": "2026-12-25",
   "domains": {
@@ -317,5 +317,5 @@
   "schema_version": 1,
   "submitter": "Pearcenator",
   "suite": "extreme",
-  "suite_version": "v2"
+  "suite_version": "v2-legacy"
 }

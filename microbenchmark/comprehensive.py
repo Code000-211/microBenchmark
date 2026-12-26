@@ -658,11 +658,34 @@ def code_review_real(r, b, d):
 # 6. Anti-Gaming Prose Quality (category="prose_quality")
 # =====================================================================
 
+_PCT_SPACE_CHARS = " \t\u00a0\u202f\u2009\u2007\u200a"
+
+
+def _is_pct_token(t: str) -> bool:
+    return len(t) >= 2 and t.endswith("%") and t[-2].isdigit()
+
+
+def _contains_pct(low: str, t: str) -> bool:
+    return re.search(rf"(?<![\d.,]){re.escape(t[:-1])}[{_PCT_SPACE_CHARS}]?%", low) is not None
+
+
+def _contains_required(low: str, term: str) -> bool:
+    """Substring match for required tokens, allowing optional space/NBSP before `%` in percentages."""
+    t = term.lower()
+    if not t:
+        return True
+    if _is_pct_token(t):
+        return _contains_pct(low, t)
+    return t in low
+
+
 def _contains_term(low: str, term: str) -> bool:
     """Word-boundary match for single tokens; exact substring match for multi-word phrases."""
     t = term.lower()
     if not t:
         return False
+    if _is_pct_token(t):
+        return _contains_pct(low, t)
     if any(ch.isspace() for ch in t):
         return t in low
     return re.search(rf"(?<![\w.,]){re.escape(t)}(?![\w.,])", low) is not None
@@ -678,7 +701,7 @@ def check_rubric_ext(case, text):
     if "min_words" in spec or "max_words" in spec:
         checks["length"] = spec.get("min_words", 0) <= n_words <= spec.get("max_words", 10_000)
     if spec.get("must_contain"):
-        checks["must_contain"] = all(tok.lower() in low for tok in spec["must_contain"])
+        checks["must_contain"] = all(_contains_required(low, tok) for tok in spec["must_contain"])
     if spec.get("must_not_contain"):
         checks["must_not_contain"] = all(not _contains_term(low, tok) for tok in spec["must_not_contain"])
     if spec.get("negation_any"):

@@ -17,7 +17,7 @@ def positive(text):
     return n
 
 
-PRIMARY_SUITES = ("extreme", "extreme-cal", "hard", "comprehensive")
+PRIMARY_SUITES = ("extreme", "extreme-cal", "coding-polyglot", "ml-kernels", "hard", "comprehensive")
 
 
 def main():
@@ -25,6 +25,7 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     p_list = commands.add_parser("list", help="show primary benchmark suites (use --all for legacy splits)")
     p_list.add_argument("--all", action="store_true", help="include legacy OpenCAST training/eval splits and aliases")
+    commands.add_parser("check-env", help="check installed compilers/runtimes for polyglot coding & kernel tasks")
     p = commands.add_parser("generate", help="create a frozen task manifest (default suite: extreme)")
     p.add_argument("suite_or_output", help="suite name, or output path to generate the default 'extreme' suite")
     p.add_argument("output", nargs="?", help="output path when a suite name is given explicitly")
@@ -34,6 +35,10 @@ def main():
     p.add_argument("--turns", type=positive, default=16)
     p.add_argument("--records", type=positive, default=0, help="number of unique IDs, three revisions each")
     p.add_argument("--families", nargs="+", default=[])
+    p.add_argument("--languages", nargs="+", default=[],
+                   help="filter to coding/kernel families for specific language(s): cpp rust go typescript python sql")
+    p.add_argument("--coding-only", action="store_true",
+                   help="include only executable coding & kernel language families")
     p.add_argument("--text-only", action="store_true",
                    help="exclude multimodal vision_* tasks (for text-only models)")
     commands.add_parser("audit").add_argument("paths", nargs="+")
@@ -45,7 +50,7 @@ def main():
     p.add_argument("--label", required=True, help="unique model/bundle revision")
     p.add_argument("--workers", type=positive, default=4)
     p.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS),
-                   help="sampling seeds per task (default: 5 seeds for stabler results; pass --seeds 42 for 1x)")
+                   help="sampling seeds per task (default: 2 seeds (42, 43) for fast, low-variance runs; pass --seeds 42 for 1x)")
     p.add_argument("--temperature", type=float, default=1.0,
                    help="sampling temperature (default: 1.0; pass 0 for greedy decoding)")
     p.add_argument("--extra", type=json.loads, help="JSON object of server-specific sampling fields")
@@ -57,7 +62,9 @@ def main():
     p.add_argument("--minutes", type=float, help="stop submitting new episodes after this many minutes")
     p.add_argument("--resume", action="store_true")
     p.add_argument("--allow-exec", action="store_true",
-                   help="enable isolated subprocess evaluation for code_exec/sql_exec/regex_exec tasks")
+                   help="enable isolated subprocess evaluation for code/polyglot/kernel/agent_repo tasks")
+    p.add_argument("--no-loop-guard", action="store_true",
+                   help="disable streaming repetition loop guard (reverts to non-streaming requests)")
     p.add_argument("--judge-url", help="optional OpenAI-compatible judge endpoint for prose/rubric scoring")
     p.add_argument("--judge-model", help="model name for --judge-url")
     p = commands.add_parser("report")
@@ -126,6 +133,9 @@ def main():
             write(output, items)
             result = dict(path=output, suite=suite, tasks=len(items), requests=sum(c.get("turns", 1) for c in items),
                           max_generated_tokens=sum(c.get("turns", 1)*c["cap"] for c in items))
+        elif action == "check-env":
+            from .polyglot_exec import check_env
+            result = check_env()
         elif action == "list":
             show_all = args.pop("all")
             names = SUITES if show_all else {k: SUITES[k] for k in PRIMARY_SUITES}
@@ -231,6 +241,7 @@ def main():
             return 0
         else:
             if action == "run":
+                args["loop_guard"] = not args.pop("no_loop_guard")
                 if args["minutes"] is not None and not 0 < args["minutes"] < math.inf:
                     parser.error("minutes must be positive and finite")
                 if not 0 <= args["temperature"] <= 2:

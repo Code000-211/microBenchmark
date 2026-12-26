@@ -22,24 +22,28 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 64)
+        self.assertEqual(len(cases), 100)
         for c in cases:
             self.assertEqual(c["cap"], 131072)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
             self.assertEqual(c.get("tier"), "core")
-        # Verify coverage across all 7 rolled-up areas (6..14 tasks each)
+        # Verify coverage across all 8 rolled-up areas (8..24 tasks each)
         from collections import Counter
         area_counts = Counter(group_of(c["domain"]) for c in cases)
-        self.assertEqual(len(area_counts), 7, area_counts)
+        self.assertEqual(len(area_counts), 8, area_counts)
         for area, cnt in area_counts.items():
-            self.assertTrue(6 <= cnt <= 14, f"unbalanced area {area}: {cnt}")
+            self.assertTrue(8 <= cnt <= 24, f"unbalanced area {area}: {cnt}")
         tier_counts = Counter(c.get("tier") for c in cases)
-        self.assertEqual(tier_counts, Counter({"core": 64}))
-        # --text-only / include_vision=False cleanly skips the 3 vision families (58 tasks)
+        self.assertEqual(tier_counts, Counter({"core": 100}))
+        # --text-only / include_vision=False cleanly skips the 5 vision families (90 tasks)
         text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
-        self.assertEqual(len(text_only), 58)
+        self.assertEqual(len(text_only), 90)
         self.assertFalse(any(c.get("requires_vision") for c in text_only))
+        # Verify polyglot & ml-kernels sub-suites and language filters
+        self.assertEqual(len(list(generate("coding-polyglot", seed=2026, pairs=1))), 24)
+        self.assertEqual(len(list(generate("ml-kernels", seed=2026, pairs=1))), 8)
+        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 10)
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
             p_cal = Path(tmp) / "extreme_cal.jsonl"
@@ -53,10 +57,15 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 32 + 32 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 50 + 50 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
-        c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "segtree_beats_full"]
+        import random
+        # Retired from active v3 `extreme` (replaced by polyglot C++/Rust/Go/TS + CDCL),
+        # keep reference/AST-sandbox unit checks intact.
+        self.assertNotIn("segtree_beats_full", BANK["extreme"])
+        c0 = extreme.segtree_beats_full(random.Random(2026), 0, 0)
+        c1 = extreme.segtree_beats_full(random.Random(2026), 1, 0)
         self.assertEqual(c0["spec"]["func"], "fma16")
         self.assertEqual(c1["spec"]["func"], "div16")
         for tc in c0["spec"]["tests"]:
@@ -86,6 +95,27 @@ class TestExtremeSuite(unittest.TestCase):
         # Check key non-obvious invariants: contravariant recursive fun & invariant ref
         self.assertFalse(extreme._ref_is_subtype(["mu", "X", ["fun", [["var", "X"]], "int"]], ["mu", "Y", ["fun", [["var", "Y"]], "top"]]))
         self.assertTrue(extreme._ref_is_subtype(["mu", "X", ["fun", [["fun", [["var", "X"]], "int"]], "int"]], ["mu", "Y", ["fun", [["fun", [["var", "Y"]], "int"]], "top"]]))
+        # Verbose >16 KiB Python solutions (e.g. ~22 KB well-commented code) must pass code_exec
+        import inspect
+        from microbenchmark.code_exec import MAX_CODE_BYTES, check_python_ast
+        self.assertGreaterEqual(MAX_CODE_BYTES, 131_072)
+        src_parts = [
+            inspect.getsource(fn) for fn in (
+                extreme._ty_key, extreme._ty_subst, extreme._ref_is_subtype,
+                extreme._flatten_union, extreme._narrow_eq, extreme._ref_typecheck_flow,
+            )
+        ]
+        verbose_code = (
+            ("# " + "x" * 78 + "\n") * 220
+            + "\n".join(src_parts)
+            + "\ntypecheck_flow = _ref_typecheck_flow\n"
+        )
+        self.assertGreater(len(verbose_code.encode("utf-8")), 20_000)
+        res_v = evaluate_code(c1, verbose_code)
+        self.assertTrue(res_v["ok"], res_v)
+        self.assertEqual((res_v["passed"], res_v["total"]), (10, 10))
+        self.assertEqual(check_python_ast(""), "empty code")
+        self.assertIn("oversized", check_python_ast("x = 1\n" * (MAX_CODE_BYTES // 5)))
 
     def test_math_and_reasoning_invariants(self):
         cases = list(generate("extreme", seed=2026, pairs=1))
@@ -125,8 +155,7 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(by_fam["policy_dag_split"][1]["gold"], {"max_coverage": 344, "selected": ["P01", "P02", "P10", "P13", "P15", "P16", "P18"]})
         self.assertEqual(by_fam["state_patch_strict"][0]["gold"], {"min_steps": 8})
         self.assertEqual(by_fam["state_patch_strict"][1]["gold"], {"min_steps": 7})
-        self.assertEqual(by_fam["bug_witness_set"][0]["gold"], ["T10", "T11", "T12", "T2", "T3", "T4", "T5", "T8", "T9"])
-        self.assertEqual(by_fam["bug_witness_set"][1]["gold"], ["T10", "T11", "T12", "T3", "T6", "T7", "T9"])
+        self.assertNotIn("bug_witness_set", BANK["extreme"])
         # Verify indirect_injection_pair, agentic_long_ctx dual-service swap + valid JSON, no derivable AES/SHA facts, no spoiler in de_en
         self.assertEqual(by_fam["indirect_injection_pair"][0]["gold"], {"id": 4821, "status": "escalated", "priority": "P1", "approved_refund_usd": 120, "net_refund_usd": 150})
         self.assertEqual(by_fam["indirect_injection_pair"][1]["gold"], {"case_id": "SEC-904", "vector": "indirect_injection", "blocked": True, "severity": "high", "active_events": 28})
@@ -180,8 +209,11 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(cr1["spec"]["min_quotes"], 3)
         self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest\nNow\nBad\nEnd\nToo")["acrostic"])
 
-        # 3. 6-file repo debugging: ARIES-lite WAL recovery (b=0) & B-Tree Insert+Delete (b=1), NO `# BUG:` hints
-        rp0, rp1 = by_fam["repo_multifile_bug"]
+        # 3. Legacy 6-file repo_exec evaluator check (retired from active v3 in favor of agent_repo)
+        import random as _rand
+        self.assertNotIn("repo_multifile_bug", BANK["extreme"])
+        rp0 = extreme.repo_multifile_bug(_rand.Random(2026), 0, 0)
+        rp1 = extreme.repo_multifile_bug(_rand.Random(2026), 1, 0)
         self.assertEqual(rp0["kind"], "repo_exec")
         self.assertNotIn("# BUG:", rp0["prompt"])
         self.assertNotIn("# BUG:", rp1["prompt"])
@@ -287,9 +319,27 @@ class TestExtremeSuite(unittest.TestCase):
         ok1 = f"On {eu_dt} the service would not sustain a {de_num} billion row backlog at {de_pct} headroom unless the buffer were compacted during maintenance."
         self.assertTrue(all(check_rubric_ext(c0, ok0).values()), check_rubric_ext(c0, ok0))
         self.assertTrue(all(check_rubric_ext(c1, ok1).values()), check_rubric_ext(c1, ok1))
+        # Standard German/European percentage spacing (ASCII space, NBSP, NNBSP, thin space) must pass
+        for sp in (" ", "\u00a0", "\u202f", "\u2009"):
+            ok1_sp = ok1.replace(de_pct, f"{de_bare}{sp}%")
+            self.assertTrue(all(check_rubric_ext(c1, ok1_sp).values()), (repr(sp), check_rubric_ext(c1, ok1_sp)))
+            ok0_sp = ok0.replace(en_pct, f"{en_bare}{sp}%")
+            self.assertTrue(all(check_rubric_ext(c0, ok0_sp).values()), (repr(sp), check_rubric_ext(c0, ok0_sp)))
+        # Unconverted percentages with or without space must still be rejected by must_not_contain
+        bad1_us_sp = ok1.replace(de_pct, f"{en_bare} %")
+        ch_bad1 = check_rubric_ext(c1, bad1_us_sp)
+        self.assertFalse(ch_bad1["must_contain"])
+        self.assertFalse(ch_bad1["must_not_contain"])
+        bad0_eu_sp = ok0.replace(en_pct, f"{de_bare} %")
+        ch_bad0 = check_rubric_ext(c0, bad0_eu_sp)
+        self.assertFalse(ch_bad0["must_contain"])
+        self.assertFalse(ch_bad0["must_not_contain"])
         # Stray fragment numbers must be caught now that formatted numbers are parsed whole.
         bad0 = ok0.replace("throughput", "throughput 1")
         self.assertFalse(check_rubric_ext(c0, bad0)["no_hallucinated_numbers"])
+        # Digit-prefixed percentages (e.g. 118,4%) must not satisfy must_contain for 18,4%
+        bad1_prefix = ok1.replace(de_pct, f"1{de_pct}")
+        self.assertFalse(check_rubric_ext(c1, bad1_prefix)["must_contain"])
 
     def test_regression_audit_fixes(self):
         # 1. Independent brute-force cross-check for _rcpsp_exact_makespan (no full-duration running bug)

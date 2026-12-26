@@ -4,9 +4,9 @@ Submit verified microBenchmark runs via Pull Request so we keep an open, reprodu
 
 ## 3-Step Submission
 
-1. **Run the benchmark** (use `--allow-exec` for `comprehensive` / `hard` / `extreme` so Python/SQL/Regex tasks run in the isolated evaluator):
+1. **Run the benchmark** (use `--allow-exec` for `comprehensive` / `hard` / `extreme` so C++20/Rust/Go/TypeScript/Python/SQL/Kernel tasks run in isolated evaluators; check compilers with `python -m microbenchmark check-env`):
    ```bash
-   python -m microbenchmark generate tasks.jsonl            # defaults to 'extreme' (52 tasks, 26 domains; add --text-only for text-only models)
+   python -m microbenchmark generate tasks.jsonl            # defaults to 'extreme' v3 (100 tasks, 8 areas, 6 languages; add --text-only for 90 text-only tasks)
    python -m microbenchmark run tasks.jsonl run.jsonl --label stock --allow-exec
    python -m microbenchmark report run.jsonl --json-out rep.json --html-out rep.html --config your-run.yaml
    ```

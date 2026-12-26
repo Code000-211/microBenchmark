@@ -237,6 +237,69 @@ def diagnose_tool_calls(case, calls, tools=None):
     }
 
 
+def grade_dag_tool_turn(chain_steps, completed, text, calls=None, tools=None, strict_no_text=False):
+    """Grade one assistant turn against all currently ready steps in a DAG `tool_chain`.
+
+    Accepts one or more parallel calls iff every emitted call matches a distinct ready
+    step (exact name + args) whose dependencies are already in `completed`.
+    Returns `(diag, call_matches, tool_metrics)`.
+    """
+    ready = [
+        idx for idx, cs in enumerate(chain_steps)
+        if idx not in completed and all(dep in completed for dep in cs.get("deps", ()))
+    ]
+    actual_calls = calls or []
+    parsed = []
+    all_parsed = True
+    for c in actual_calls:
+        try:
+            parsed.append(_normalize_call(c))
+        except (ValueError, KeyError, TypeError):
+            parsed.append(None)
+            all_parsed = False
+
+    remaining_ready = list(ready)
+    call_matches = []
+    for norm in parsed:
+        if norm is None:
+            call_matches.append(None)
+            continue
+        norm_key = dump(norm)
+        hit = next((idx for idx in remaining_ready if dump(chain_steps[idx]["expect"]) == norm_key), None)
+        if hit is not None:
+            remaining_ready.remove(hit)
+        call_matches.append(hit)
+
+    content_ok = bool(actual_calls) and all_parsed and all(m is not None for m in call_matches)
+    format_ok = bool(actual_calls) and (not text.strip()) if all_parsed else False
+    ok = content_ok and (format_ok if strict_no_text else True)
+    diag = {"ok": ok, "format_ok": format_ok, "content_ok": content_ok}
+
+    if content_ok:
+        expected_idxs = list(call_matches)
+    else:
+        expected_idxs = [m for m in call_matches if m is not None]
+        pool = list(remaining_ready)
+        for norm, match in zip(parsed, call_matches):
+            if match is None and norm is not None:
+                by_name = next((idx for idx in pool if chain_steps[idx]["expect"]["name"] == norm["name"]), None)
+                if by_name is not None:
+                    expected_idxs.append(by_name)
+                    pool.remove(by_name)
+        target_n = max(1, len(actual_calls))
+        while len(expected_idxs) < target_n and pool:
+            expected_idxs.append(pool.pop(0))
+
+    if not expected_idxs:
+        return diag, call_matches, None
+    if len(expected_idxs) == 1:
+        metric_task = {"kind": "tool", "gold": chain_steps[expected_idxs[0]]["expect"], "tools": tools}
+    else:
+        metric_task = {"kind": "multi_tool", "gold": [chain_steps[idx]["expect"] for idx in expected_idxs], "tools": tools}
+    tm = diagnose_tool_calls(metric_task, actual_calls, tools=tools)
+    return diag, call_matches, tm
+
+
 # A domain is a reporting stratum. Families, including their two variants, belong to one split only.
 BANK = {s: {} for s in ("eval", "train", "calibration", "holdout", "transfer", "comprehensive", "hard", "extreme", "extreme_cal")}
 

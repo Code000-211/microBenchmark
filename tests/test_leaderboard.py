@@ -95,12 +95,17 @@ class TestLeaderboard(unittest.TestCase):
         self.assertNotIn("</script><script>alert(2)", html_det)
 
     def test_repo_results_all_valid(self):
+        from microbenchmark.leaderboard import load_legacy_results
         results_dir = Path(__file__).resolve().parent.parent / "results"
         entries = load_results(results_dir)
         self.assertIsInstance(entries, list)
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
+        legacy = load_legacy_results(results_dir)
+        self.assertGreaterEqual(len(legacy), 12)
+        self.assertTrue(any(e.get("suite_version") == "v2-legacy" for e in legacy))
+        self.assertTrue(any(e.get("suite_version") == "v1-legacy" for e in legacy))
 
     def test_round2_audit_regressions(self):
         from microbenchmark.html_report import DOMAIN_GROUPS, group_of, render_compare_html
@@ -182,12 +187,12 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("--judge-url and --judge-model", proc.stderr)
 
-        # 6. `generate <output>` defaults to `extreme` (42 tasks, 21 domains)
+        # 6. `generate <output>` defaults to `extreme` (100 tasks in v3)
         import json as _json
         import tempfile as _tf
         from microbenchmark.dataset import DEFAULT_SUITE, generate
         self.assertEqual(DEFAULT_SUITE, "extreme")
-        self.assertEqual(len(list(generate())), 64)
+        self.assertEqual(len(list(generate())), 100)
         with _tf.TemporaryDirectory() as tmp:
             out_mf = str(Path(tmp) / "default.jsonl")
             gp = subprocess.run(
@@ -198,7 +203,7 @@ class TestLeaderboard(unittest.TestCase):
             self.assertEqual(gp.returncode, 0, gp.stderr)
             meta_out = _json.loads(gp.stdout)
             self.assertEqual(meta_out["suite"], "extreme")
-            self.assertEqual(meta_out["tasks"], 64)
+            self.assertEqual(meta_out["tasks"], 100)
 
     def test_radiance_yaml_config_and_lossless_checks(self):
         import hashlib

@@ -375,13 +375,13 @@ class TestComprehensiveSuite(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("not allowed with argument", proc.stderr)
 
-    def test_default_five_runs(self):
+    def test_default_two_runs(self):
         import inspect
         from microbenchmark.runner import DEFAULT_SEEDS, run
-        self.assertEqual(len(DEFAULT_SEEDS), 5)
-        self.assertEqual(len(set(DEFAULT_SEEDS)), 5)
+        self.assertEqual(len(DEFAULT_SEEDS), 2)
+        self.assertEqual(len(set(DEFAULT_SEEDS)), 2)
         self.assertIsNone(inspect.signature(run).parameters["seeds"].default)
-        # Confirm CLI help advertises 5 seeds by default
+        # Confirm CLI help advertises 2 seeds by default
         import subprocess
         import sys
         proc = subprocess.run(
@@ -390,7 +390,7 @@ class TestComprehensiveSuite(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("5 seeds", proc.stdout)
+        self.assertIn("2 seeds", proc.stdout)
 
 
 if __name__ == "__main__":

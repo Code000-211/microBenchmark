@@ -13,15 +13,17 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None
 
-from .cases import check_prose, diagnose, diagnose_tool_calls, digest, dump, grade, strict_json
+from .agent_harness import run_agent_repo
+from .cases import check_prose, diagnose, diagnose_tool_calls, digest, dump, grade, grade_dag_tool_turn, strict_json
 from .code_exec import evaluate_code, extract_code_block
 from .comprehensive import check_rubric_ext
 from .dataset import load_manifest, read
 from .horizon import Episode
+from .loop_guard import LoopGuard
 from .repair import RepairEpisode
 
 TRANSIENT_HTTP_STATUS = {429, 502, 503}
-DEFAULT_SEEDS = (42, 43, 44, 45, 46)
+DEFAULT_SEEDS = (42, 43)
 
 
 def turn_seed(seed, turn):
@@ -30,7 +32,116 @@ def turn_seed(seed, turn):
     return int(digest([seed, turn])[:8], 16) & 0x7FFFFFFF
 
 
-def http_client(base_url, model, temperature, timeout, extra=None, retries=2, backoff=0.05):
+def _consume_sse_or_json(response, use_loop_guard=True):
+    """Consume an OpenAI SSE stream (with optional LoopGuard abort) or fallback to JSON."""
+    ctype = (response.headers.get("Content-Type") or "").lower()
+    if "text/event-stream" not in ctype:
+        raw = response.read()
+        txt = raw.decode("utf-8", errors="replace").lstrip()
+        if txt.startswith("{"):
+            obj = json.loads(txt)
+            choice = obj["choices"][0]
+            msg = choice["message"]
+            reason = choice.get("finish_reason")
+            if reason not in ("stop", "length", "tool_calls"):
+                raise ValueError(f"unexpected finish_reason {reason!r}")
+            if msg.get("content") is not None and not isinstance(msg["content"], str):
+                raise ValueError("non-text assistant message")
+            return msg, reason, obj.get("usage") or {}
+        lines = txt.splitlines()
+    else:
+        lines = None
+
+    guard = LoopGuard() if use_loop_guard else None
+    content_parts = []
+    reasoning_parts = []
+    tc_map = {}
+    finish_reason = None
+    usage = {}
+
+    def process_line(raw_line):
+        nonlocal finish_reason, usage
+        s = raw_line.strip()
+        if not s or s.startswith(":") or not s.startswith("data:"):
+            return None
+        payload = s[5:].strip()
+        if payload == "[DONE]":
+            return "DONE"
+        chunk = json.loads(payload)
+        if chunk.get("usage"):
+            usage = chunk["usage"]
+        choices = chunk.get("choices") or []
+        if not choices:
+            return None
+        ch0 = choices[0]
+        if ch0.get("finish_reason"):
+            finish_reason = ch0["finish_reason"]
+        delta = ch0.get("delta") or {}
+        r_tok = delta.get("reasoning_content") or delta.get("reasoning") or ""
+        c_tok = delta.get("content") or ""
+        if r_tok:
+            reasoning_parts.append(r_tok)
+            if guard is not None:
+                hit = guard.feed(r_tok)
+                if hit:
+                    return f"LOOP:{hit}"
+        if c_tok:
+            content_parts.append(c_tok)
+            if guard is not None:
+                hit = guard.feed(c_tok)
+                if hit:
+                    return f"LOOP:{hit}"
+        for tc in delta.get("tool_calls") or ():
+            idx = tc.get("index", 0)
+            entry = tc_map.setdefault(idx, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+            if tc.get("id"):
+                entry["id"] = tc["id"]
+            if tc.get("type"):
+                entry["type"] = tc["type"]
+            fn = tc.get("function") or {}
+            if fn.get("name"):
+                entry["function"]["name"] += fn["name"]
+            if fn.get("arguments"):
+                entry["function"]["arguments"] += fn["arguments"]
+                if guard is not None:
+                    hit = guard.feed(fn["arguments"])
+                    if hit:
+                        return f"LOOP:{hit}"
+        return None
+
+    loop_hit = None
+    if lines is not None:
+        for ln in lines:
+            st = process_line(ln)
+            if st == "DONE":
+                break
+            if st and st.startswith("LOOP:"):
+                loop_hit = st[5:]
+                break
+    else:
+        for raw_b in response:
+            st = process_line(raw_b.decode("utf-8", errors="replace"))
+            if st == "DONE":
+                break
+            if st and st.startswith("LOOP:"):
+                loop_hit = st[5:]
+                break
+
+    msg = {"role": "assistant", "content": "".join(content_parts)}
+    if reasoning_parts:
+        msg["reasoning_content"] = "".join(reasoning_parts)
+    if tc_map:
+        msg["tool_calls"] = [tc_map[k] for k in sorted(tc_map)]
+    if loop_hit:
+        msg["_loop_guard"] = loop_hit
+        return msg, "loop_guard", usage
+    reason = finish_reason or ("tool_calls" if tc_map else "stop")
+    if reason not in ("stop", "length", "tool_calls"):
+        raise ValueError(f"unexpected finish_reason {reason!r}")
+    return msg, reason, usage
+
+
+def http_client(base_url, model, temperature, timeout, extra=None, retries=2, backoff=0.05, loop_guard=False):
     parsed = urllib.parse.urlsplit(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError("base_url must use http or https scheme with a host")
@@ -46,9 +157,13 @@ def http_client(base_url, model, temperature, timeout, extra=None, retries=2, ba
     }:
         raise ValueError("extra must be a JSON object without reserved request keys")
 
+    stream_opts_ok = {"enabled": True}
+
     def complete(messages, tools, seed, cap):
         body = dict(model=model, messages=messages, temperature=temperature,
-                    seed=seed, stream=False, **extra)
+                    seed=seed, stream=bool(loop_guard), **extra)
+        if loop_guard and stream_opts_ok["enabled"] and "stream_options" not in extra:
+            body["stream_options"] = {"include_usage": True}
         if cap is not None:
             body["max_tokens"] = cap
         if tools:
@@ -58,10 +173,23 @@ def http_client(base_url, model, temperature, timeout, extra=None, retries=2, ba
             req = urllib.request.Request(endpoint, data=payload, headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as response:
+                    if loop_guard:
+                        return _consume_sse_or_json(response, use_loop_guard=True)
                     obj = json.load(response)
                 break
             except urllib.error.HTTPError as error:
                 detail = error.read(350).decode(errors="replace")
+                if (
+                    loop_guard
+                    and "stream_options" in body
+                    and error.code in (400, 422)
+                    and "stream_options" in detail.lower()
+                ):
+                    # Graceful fallback for minimal OpenAI-compatible servers that reject stream_options.
+                    stream_opts_ok["enabled"] = False
+                    body.pop("stream_options", None)
+                    payload = dump(body).encode()
+                    continue
                 if error.code in TRANSIENT_HTTP_STATUS and attempt < retries:
                     time.sleep(backoff * (2 ** attempt))
                     continue
@@ -127,6 +255,10 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
     is_tool_recovery = case["kind"] == "tool_recovery"
     is_tool_chain = case["kind"] == "tool_chain"
     chain_steps = case["gold"]["steps"] if is_tool_chain else None
+    is_dag_chain = bool(is_tool_chain and any("deps" in cs for cs in chain_steps))
+    dag_completed = set()
+    dag_ok_completed = set()
+    prev_dag_responses = None
     if "turns" in case:
         episode = RepairEpisode(case) if case["kind"] == "repair" else Episode(case)
     messages, steps = [], []
@@ -136,9 +268,16 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
         row["category"] = case["category"]
     if "tier" in case:
         row["tier"] = case["tier"]
-    row.update(sample_seed=seed, turns=turns, steps=steps, cutoff=False, error=None)
+    if "language" in case:
+        row["language"] = case["language"]
     cap = None if no_cap else (max_tokens or case["cap"])
-    exec_kinds = ("code_exec", "sql_exec", "regex_exec", "repo_exec")
+    if case["kind"] == "agent_repo":
+        res = run_agent_repo(case, seed, complete, turn_seed, final_text, cap, allow_exec=allow_exec)
+        row.update(sample_seed=seed, **res, wall_s=round(time.monotonic() - start, 5))
+        return row
+    row.update(sample_seed=seed, turns=turns, steps=steps, cutoff=False, error=None)
+    exec_kinds = ("code_exec", "sql_exec", "regex_exec", "repo_exec",
+                  "cpp_exec", "rust_exec", "go_exec", "ts_exec", "kernel_bench", "ml_eval")
     for i in range(turns):
         if episode:
             prompt, target = episode.next()
@@ -156,6 +295,31 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
                 messages.append({"role": "assistant", "content": steps[-1]["answer"] or None,
                                  "tool_calls": steps[-1]["calls"]})
                 messages.append({"role": "tool", "tool_call_id": call_id, "content": prompt})
+        elif is_dag_chain:
+            if len(dag_completed) == len(chain_steps):
+                break
+            task = dict(kind="tool_chain_dag", tools=case.get("tools"))
+            if i == 0:
+                prompt = case["prompt"]
+                messages.append({"role": "user", "content": prompt})
+            else:
+                prev_calls = steps[-1]["calls"]
+                messages.append({"role": "assistant", "content": steps[-1]["answer"] or None,
+                                 "tool_calls": prev_calls})
+                if prev_calls and prev_dag_responses:
+                    raw_resps = []
+                    for ci, (pc, resp_obj) in enumerate(zip(prev_calls, prev_dag_responses)):
+                        cid = pc.get("id") or f"call_{i - 1}_{ci}"
+                        resp_str = resp_obj if isinstance(resp_obj, str) else dump(resp_obj)
+                        messages.append({"role": "tool", "tool_call_id": cid, "content": resp_str})
+                        raw_resps.append(resp_obj)
+                    if len(raw_resps) == 1:
+                        prompt = raw_resps[0] if isinstance(raw_resps[0], str) else dump(raw_resps[0])
+                    else:
+                        prompt = dump(raw_resps)
+                else:
+                    prompt = dump({"error": "missing_tool_call"})
+                    messages.append({"role": "user", "content": prompt})
         elif is_tool_chain:
             cs = chain_steps[i]
             expect = cs["expect"]
@@ -192,34 +356,57 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
             text = final_text(msg.get("content") or "")
             calls = msg.get("tool_calls") or []
             exec_info = None
-            if task["kind"] in exec_kinds:
-                if allow_exec and reason != "length":
+            tm = None
+            is_cut = reason in ("length", "loop_guard")
+            if is_dag_chain:
+                diag, call_matches, tm = grade_dag_tool_turn(
+                    chain_steps, dag_completed, text, calls,
+                    tools=case.get("tools"), strict_no_text=bool(case.get("strict_no_text")),
+                )
+                if is_cut:
+                    diag["ok"] = False
+                    diag["content_ok"] = False
+                else:
+                    prev_dag_responses = []
+                    for m in call_matches:
+                        if m is not None:
+                            dag_completed.add(m)
+                            if diag["ok"]:
+                                dag_ok_completed.add(m)
+                            prev_dag_responses.append(chain_steps[m]["response"])
+                        else:
+                            prev_dag_responses.append({"error": "invalid_or_unready_tool_call"})
+            elif task["kind"] in exec_kinds:
+                if allow_exec and not is_cut:
                     exec_info = evaluate_code(task, text)
                     diag = {k: exec_info[k] for k in ("ok", "format_ok", "content_ok")}
                 else:
                     _, strict = extract_code_block(text)
                     diag = {"ok": False, "format_ok": strict, "content_ok": False}
                     exec_info = {"skipped": not allow_exec, "passed": 0, "total": 0,
-                                 "error": "length" if reason == "length" else "exec_disabled"}
+                                 "error": reason if is_cut else "exec_disabled"}
             else:
                 diag = diagnose(task, text, calls)
-                if reason == "length":
+                if is_cut:
                     diag["ok"] = False
                     diag["content_ok"] = False
             ok = bool(diag["ok"])
             step = dict(user=prompt, answer=text, calls=calls, finish=reason, ok=ok,
                         format_ok=bool(diag["format_ok"]), content_ok=bool(diag["content_ok"]),
                         sec=round(time.monotonic()-t0, 5), usage=usage, seed=req_seed)
+            if msg.get("_loop_guard"):
+                step["loop_guard"] = msg["_loop_guard"]
             if exec_info is not None:
                 step["exec"] = exec_info
-            tm = diagnose_tool_calls(task, calls, tools=case.get("tools"))
+            if not is_dag_chain:
+                tm = diagnose_tool_calls(task, calls, tools=case.get("tools"))
             if tm is not None:
                 step["tool_metrics"] = tm
             if task["kind"] == "rubric":
                 step["checks"] = check_prose(task, text)
             elif task["kind"] == "rubric_ext":
                 step["checks"] = check_rubric_ext(task, text)
-            if judge is not None and task["kind"] in ("rubric", "rubric_ext") and reason != "length":
+            if judge is not None and task["kind"] in ("rubric", "rubric_ext") and not is_cut:
                 try:
                     step["judge"] = judge(prompt, text)
                 except Exception as jexc:
@@ -229,23 +416,33 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
             if episode:
                 step["disturbance"] = episode.fault
                 step["expected"] = target
-                episode.commit(text if not calls and reason != "length" else "")
+                episode.commit(text if not calls and not is_cut else "")
                 messages.append({"role": "assistant", "content": text})
             steps.append(step)
-            if reason == "length":
+            if is_cut:
                 row["cutoff"] = True
                 break
             if is_tool_recovery and i == 0 and not calls:
                 break
-            if is_tool_chain and task["kind"] in ("tool", "multi_tool") and not calls:
+            if is_dag_chain:
+                if not calls or len(dag_completed) == len(chain_steps):
+                    break
+            elif is_tool_chain and task["kind"] in ("tool", "multi_tool") and not calls:
                 break
         except (OSError, http.client.HTTPException, RuntimeError, KeyError, TypeError, ValueError, IndexError, AttributeError) as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"[:500]
             break
-    row["ok"] = len(steps) == turns and all(step["ok"] for step in steps)
-    row["format_ok"] = len(steps) == turns and all(step["format_ok"] for step in steps)
-    row["content_ok"] = len(steps) == turns and all(step["content_ok"] for step in steps)
-    row["step_accuracy"] = sum(step["ok"] for step in steps)/turns
+    if is_dag_chain:
+        all_done = len(dag_completed) == len(chain_steps) and not row["cutoff"] and row["error"] is None
+        row["ok"] = all_done and all(step["ok"] for step in steps)
+        row["format_ok"] = all_done and all(step["format_ok"] for step in steps)
+        row["content_ok"] = all_done and all(step["content_ok"] for step in steps)
+        row["step_accuracy"] = len(dag_ok_completed) / turns
+    else:
+        row["ok"] = len(steps) == turns and all(step["ok"] for step in steps)
+        row["format_ok"] = len(steps) == turns and all(step["format_ok"] for step in steps)
+        row["content_ok"] = len(steps) == turns and all(step["content_ok"] for step in steps)
+        row["step_accuracy"] = sum(step["ok"] for step in steps)/turns
     row["first_failure"] = next((i+1 for i, step in enumerate(steps) if not step["ok"]), None)
     if episode:
         row["completion"] = episode.completion()
@@ -271,7 +468,7 @@ def load_runs(path, allow_errors=False):
 
 def run(manifest, output, label, base_url, model, seeds=None, workers=4, temperature=1.0,
         timeout=120, max_tokens=None, extra=None, resume=False, minutes=None,
-        allow_exec=False, judge_url=None, judge_model=None, no_cap=False):
+        allow_exec=False, judge_url=None, judge_model=None, no_cap=False, loop_guard=True):
     if no_cap and max_tokens is not None:
         raise ValueError("cannot combine no_cap with max_tokens")
     seeds = list(DEFAULT_SEEDS) if seeds is None else list(seeds)
@@ -279,7 +476,7 @@ def run(manifest, output, label, base_url, model, seeds=None, workers=4, tempera
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("provide unique sampling seeds")
     allow_exec = bool(allow_exec or os.environ.get("OPENCAST_BENCH_EXEC") == "1")
-    complete = http_client(base_url, model, temperature, timeout, extra)
+    complete = http_client(base_url, model, temperature, timeout, extra, loop_guard=loop_guard)
     judge = judge_client(judge_url, judge_model, timeout) if judge_url and judge_model else None
     config = dict(manifest=digest(cases), seeds=seeds, temperature=temperature,
                   max_tokens=max_tokens, extra=extra or {}, model=model, label=label,
@@ -288,6 +485,8 @@ def run(manifest, output, label, base_url, model, seeds=None, workers=4, tempera
         config["no_cap"] = True
     if allow_exec:
         config["allow_exec"] = True
+    if not loop_guard:
+        config["loop_guard"] = False
     if judge_url and judge_model:
         config["judge_model"] = judge_model
     run_id = digest(config)

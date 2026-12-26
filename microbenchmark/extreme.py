@@ -882,7 +882,7 @@ def lb_min_cost_flow(r, b, d):
         )
         func = "typecheck_flow"
     return dict(prompt=prompt, kind="code_exec", gold=None,
-                spec={"func": func, "tests": tests}, category="coding_exec")
+                spec={"func": func, "tests": tests}, category="coding_exec", language="python")
 
 
 def _ref_fifo_split(trades, splits, dividends=(), roc=()):
@@ -1032,7 +1032,7 @@ def sql_fifo_split(r, b, d):
         {"inserts": ins(ds2_t, ds2_s, ds2_r, ds2_d), "expected": _ref_fifo_split(ds2_t, ds2_s, ds2_d, ds2_r)},
     ]
     return dict(prompt=prompt, kind="sql_exec", gold=None,
-                spec={"schema": schema, "datasets": datasets, "ordered": True}, category="coding_exec")
+                spec={"schema": schema, "datasets": datasets, "ordered": True}, category="coding_exec", language="sql")
 
 
 # =====================================================================
@@ -2262,32 +2262,39 @@ def tool_chain_incident(r, b, d):
     priority_score = (3 - tier) * 100 + (lag // 10) + err_pct * 7 + (50 if freeze else 0) + retry_s
     steps = [
         {
+            "deps": [],
             "expect": {"name": "lookup_alert", "args": {"alert_id": aid}},
             "response": {"alert_id": aid, "service": svc, "region": region, "status": "firing"},
         },
         {
+            "deps": [0],
             "expect": {"name": "get_service_owner", "args": {"service": svc}},
             "response": {"service": svc, "owner_team": team, "tier": tier, "primary_db": db_id},
         },
         {
+            "deps": [1],
             "expect": {"name": "query_primary", "args": {"db_id": db_id}},
             "response": {"error": "deprecated_endpoint", "status": 410,
                          "legacy_replica_id": decoy_rep,
                          "use_tool": "query_replica", "replica_id": rep_id},
         },
         {
+            "deps": [2],
             "expect": {"name": "query_replica", "args": {"replica_id": rep_id}},
             "response": {"replica_id": rep_id, "lag_ms": lag, "error_rate_pct": err_pct, "healthy": False},
         },
         {
+            "deps": [0],
             "expect": {"name": "check_freeze", "args": {"region": region}},
             "response": {"error": "rate_limited", "status": 429, "retry_after_s": retry_s, "idempotency_key": idem},
         },
         {
+            "deps": [4],
             "expect": {"name": "check_freeze", "args": {"region": region, "idempotency_key": idem}},
             "response": {"region": region, "freeze_active": freeze},
         },
         {
+            "deps": [1, 3, 4, 5],
             "expect": {"name": "page_oncall", "args": {
                 "team": team, "severity": sev, "lag_ms": lag, "freeze": freeze,
                 "retry_after_s": retry_s, "priority_score": priority_score}},

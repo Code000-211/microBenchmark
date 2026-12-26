@@ -7,25 +7,29 @@ Each file in `results/*.json` describes one benchmark run. All fields below are 
   "schema_version": 1,
   "model": "Muse-Glimmer-1.5-30B",
   "quantization": "IQ4R",
-  "suite": "comprehensive",
+  "suite": "extreme",
   "max_tokens": 131072,
   "label": "stock",
   "backend": "radiance",
   "hardware": "1x Radeon AI PRO R9700 32GB",
-  "date": "2026-12-23",
+  "date": "2026-12-26",
   "submitter": "your-github-handle",
   "notes": "Optional sampling / KV cache / control vector details.",
-  "radiance_config_path": "results/configs/your-run.yaml",
-  "radiance_config_sha256": "<optional sha256 hex of the YAML>",
+  "config_path": "results/configs/your-run.yaml",
+  "config_sha256": "<optional sha256 hex of the config>",
   "lossless": true,
   "overall": {
-    "n": 64,
-    "accuracy": 0.75,
-    "overall_score": 75.0,
-    "token_efficiency_score": 48.21,
+    "n": 100,
+    "accuracy": 0.74,
+    "overall_score": 74.0,
+    "token_efficiency_score": 47.57,
     "mean_completion_tokens": 569.1,
-    "cutoffs": 0
+    "cutoffs": 0,
+    "loop_guards": 0,
+    "test_pass_rate": 0.85,
+    "mean_kernel_speedup": 11.462
   },
+  "languages": {},
   "categories": {},
   "domains": {}
 }
@@ -40,7 +44,8 @@ Attach the exact serving/build config using **either** field (not both; `config*
 
 Optional companion fields:
 
-- `suite_version`: optional version tag (e.g. `"v2"` for the current hardened 64-task suite, `"v1-legacy"` for archived pre-hardening 52-task runs stored under `results/legacy/`). Defaults to `"v2"` in `results/` and `"v1-legacy"` in `results/legacy/`.
+- `suite_version`: optional version tag (e.g. `"v3"` for the current 100-task polyglot + ML/kernels suite, `"v2-legacy"` for archived 64-task runs stored under `results/legacy-v2/`, `"v1-legacy"` for archived 52-task runs stored under `results/legacy/`). Defaults to `"v3"` in `results/`, `"v2-legacy"` in `results/legacy-v2/`, and `"v1-legacy"` in `results/legacy/`.
+- `languages`: optional per-programming-language scorecard (`cpp`, `rust`, `go`, `typescript`, `python`, `sql`) with `n`, `accuracy`, `cutoffs`, and `test_pass_rate`.
 - `config_sha256` / `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact config text (verified in CI).
 - `lossless`: optional boolean claim (`true` / `false`).
 - `model` / `quantization`: may be omitted or set to `"auto"` when an attached config allows auto-detection.

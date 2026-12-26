@@ -8,12 +8,13 @@ import ast
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
 
 EXEC_TIMEOUT_S = 3.0
-MAX_CODE_BYTES = 16_384
+MAX_CODE_BYTES = 131_072
 MAX_SQL_BYTES = 32_768
 MAX_REGEX_LEN = 512
 
@@ -28,6 +29,44 @@ BLOCKED_CALLS = frozenset({
     "eval", "exec", "compile", "__import__", "open", "input", "breakpoint",
     "globals", "locals", "vars", "getattr", "setattr", "delattr",
 })
+
+# Standard OOP/protocol dunders that are safe in normal Python classes and cannot escape the sandbox.
+SAFE_DUNDERS = frozenset({
+    "__init__", "__post_init__", "__slots__", "__name__", "__len__", "__bool__",
+    "__iter__", "__next__", "__repr__", "__str__", "__hash__", "__call__",
+    "__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__",
+    "__getitem__", "__setitem__", "__delitem__", "__contains__",
+    "__enter__", "__exit__",
+    "__add__", "__sub__", "__mul__", "__truediv__", "__floordiv__", "__mod__",
+    "__radd__", "__rsub__", "__rmul__", "__neg__", "__pos__", "__abs__",
+})
+
+
+def _run_py_isolated(cmd, *, timeout, cwd, env=None, input=None):
+    """Run subprocess in its own process group and SIGKILL the group on timeout."""
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=cwd,
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        out, err = proc.communicate(input=input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            proc.kill()
+        try:
+            proc.communicate(timeout=2.0)
+        except Exception:
+            pass
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 BLOCKED_SQL_RE = re.compile(
     r"\b(ATTACH|DETACH|PRAGMA|LOAD_EXTENSION|VACUUM|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b"
@@ -97,8 +136,10 @@ def extract_code_block(text: str, languages=("python", "py", "sql", "regex", "")
 
 def check_python_ast(code: str, extra_blocked_modules=(), extra_blocked_calls=()) -> str | None:
     """Reject dangerous imports, dunder attribute escapes, and exec/eval builtins."""
-    if not code or len(code.encode("utf-8")) > MAX_CODE_BYTES:
-        return "empty or oversized code"
+    if not code:
+        return "empty code"
+    if len(code.encode("utf-8")) > MAX_CODE_BYTES:
+        return f"oversized code (>{MAX_CODE_BYTES} bytes)"
     try:
         tree = ast.parse(code)
     except SyntaxError as exc:
@@ -118,7 +159,12 @@ def check_python_ast(code: str, extra_blocked_modules=(), extra_blocked_calls=()
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             if node.func.id in b_calls:
                 return f"blocked builtin: {node.func.id}"
-        elif isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr.endswith("__"):
+        elif (
+            isinstance(node, ast.Attribute)
+            and node.attr.startswith("__")
+            and node.attr.endswith("__")
+            and node.attr not in SAFE_DUNDERS
+        ):
             return f"blocked dunder attribute: {node.attr}"
     return None
 
@@ -160,11 +206,9 @@ print(json.dumps({"ok": passed == len(payload["tests"]), "passed": passed, "tota
 '''
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            proc = subprocess.run(
+            proc = _run_py_isolated(
                 [sys.executable, "-I", "-c", harness],
                 input=json.dumps({"code": code, "func": func_name, "tests": tests}),
-                capture_output=True,
-                text=True,
                 timeout=timeout,
                 cwd=tmp,
                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"},
@@ -241,11 +285,9 @@ print(json.dumps({"ok": passed == total, "passed": passed, "total": total, "erro
 '''
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            proc = subprocess.run(
+            proc = _run_py_isolated(
                 [sys.executable, "-I", "-c", harness],
                 input=json.dumps({"spec": spec, "query": q, "timeout": timeout}),
-                capture_output=True,
-                text=True,
                 timeout=timeout + 1.0,
                 cwd=tmp,
                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"},
@@ -291,7 +333,7 @@ print(json.dumps({"ok": passed == payload["total"], "passed": passed, "total": p
     total = len(spec["positives"]) + len(spec["negatives"])
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            proc = subprocess.run(
+            proc = _run_py_isolated(
                 [sys.executable, "-I", "-c", harness],
                 input=json.dumps({
                     "pattern": pattern,
@@ -300,10 +342,9 @@ print(json.dumps({"ok": passed == payload["total"], "passed": passed, "total": p
                     "negatives": spec["negatives"],
                     "total": total,
                 }),
-                capture_output=True,
-                text=True,
                 timeout=2.0,
                 cwd=tmp,
+                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"},
             )
         except subprocess.TimeoutExpired:
             return {"ok": False, "passed": 0, "total": total, "error": "regex timeout"}
@@ -328,8 +369,10 @@ def _eval_repo(spec: dict, raw_text: str, timeout: float = 4.0) -> dict:
     for fname, content in patches.items():
         if not isinstance(fname, str) or not isinstance(content, str):
             return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": "patch keys and values must be strings"}
-        norm = fname.replace("\\", "/").lstrip("./")
-        if norm.startswith("/") or ".." in norm.split("/") or not norm.endswith(".py"):
+        norm = fname.replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        if not norm or norm.startswith("/") or ".." in norm.split("/") or not norm.endswith(".py"):
             return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": f"invalid patch path: {fname}"}
         if norm not in repo_files or norm in readonly:
             return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": f"cannot patch file: {norm}"}
@@ -356,10 +399,8 @@ def _eval_repo(spec: dict, raw_text: str, timeout: float = 4.0) -> dict:
             + spec["tests_code"]
         )
         try:
-            proc = subprocess.run(
+            proc = _run_py_isolated(
                 [sys.executable, "-I", "-c", harness],
-                capture_output=True,
-                text=True,
                 timeout=timeout,
                 cwd=tmp,
                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"},
@@ -376,7 +417,10 @@ def _eval_repo(spec: dict, raw_text: str, timeout: float = 4.0) -> dict:
 
 
 def evaluate_code(case: dict, text: str) -> dict:
-    """Evaluate a code_exec / sql_exec / regex_exec / repo_exec case. Returns {ok, format_ok, content_ok, passed, total, error}."""
+    """Evaluate a code_exec / sql_exec / regex_exec / repo_exec / polyglot case.
+
+    Returns {ok, format_ok, content_ok, passed, total, error, ...}.
+    """
     kind = case["kind"]
     spec = case["spec"]
     if kind == "repo_exec":
@@ -384,6 +428,54 @@ def evaluate_code(case: dict, text: str) -> dict:
         res = _eval_repo(spec, text)
         return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
                 "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+    if kind == "cpp_exec":
+        from .polyglot_exec import eval_cpp
+        code, strict = extract_code_block(text, languages=("cpp", "c++", "cc", "cxx", "hpp", "h", ""))
+        res = eval_cpp(spec, code)
+        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+    if kind == "rust_exec":
+        from .polyglot_exec import eval_rust
+        code, strict = extract_code_block(text, languages=("rust", "rs", ""))
+        res = eval_rust(spec, code)
+        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+    if kind == "go_exec":
+        from .polyglot_exec import eval_go
+        code, strict = extract_code_block(text, languages=("go", "golang", ""))
+        res = eval_go(spec, code)
+        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+    if kind == "ts_exec":
+        from .polyglot_exec import eval_ts
+        code, strict = extract_code_block(text, languages=("typescript", "ts", "javascript", "js", ""))
+        res = eval_ts(spec, code)
+        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+    if kind == "kernel_bench":
+        from .polyglot_exec import eval_kernel_bench
+        code, strict = extract_code_block(text, languages=("cpp", "c++", "cc", "cxx", "hpp", "h", ""))
+        files = dict(spec.get("files") or {})
+        files[spec["solution_file"]] = code
+        res = eval_kernel_bench(spec, files)
+        out = {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+               "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        for k in ("speedup", "baseline_ms", "candidate_ms", "max_err"):
+            if k in res:
+                out[k] = res[k]
+        return out
+    if kind == "ml_eval":
+        from .polyglot_exec import eval_ml_repo
+        code, strict = extract_code_block(text, languages=("python", "py", ""))
+        files = dict(spec.get("files") or {})
+        files[spec["solution_file"]] = code
+        res = eval_ml_repo(spec, files)
+        out = {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+               "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        for k in ("metric", "target"):
+            if k in res:
+                out[k] = res[k]
+        return out
     code, strict = extract_code_block(text)
     if kind == "code_exec":
         err = check_python_ast(

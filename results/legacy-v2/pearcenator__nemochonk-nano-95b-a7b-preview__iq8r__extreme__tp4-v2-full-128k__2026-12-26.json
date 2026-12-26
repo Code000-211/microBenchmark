@@ -65,7 +65,7 @@
       "n": 30
     }
   },
-  "config_path": "results/configs/pearcenator__nemochonk-nano-95b-a7b-preview__iq8r__extreme__tp4-v2-full-128k__2026-12-26.yaml",
+  "config_path": "results/legacy-v2/configs/pearcenator__nemochonk-nano-95b-a7b-preview__iq8r__extreme__tp4-v2-full-128k__2026-12-26.yaml",
   "config_sha256": "607c55b155c34c14d5e0ba141206aa69d6378638550df31460a71a0b93188432",
   "date": "2026-12-26",
   "domains": {
@@ -317,5 +317,5 @@
   "schema_version": 1,
   "submitter": "Pearcenator",
   "suite": "extreme",
-  "suite_version": "v2"
+  "suite_version": "v2-legacy"
 }

@@ -9,7 +9,47 @@ from . import hard  # noqa: F401 - register frontier-difficulty hard suite
 from . import extreme  # noqa: F401 - register 400B/frontier extreme suite
 from . import extreme_cal  # noqa: F401 - register disjoint extreme calibration suite
 from . import breakthrough  # noqa: F401 - register breakthrough tier families for extreme & extreme_cal
+from . import polyglot_cpp_rust  # noqa: F401 - register C++20 & Rust v3 coding families
+from . import polyglot_go_ts  # noqa: F401 - register Go & TypeScript v3 coding families
+from . import polyglot_py_sql  # noqa: F401 - register hardened Python & SQL v3 coding families
+from . import ml_kernel_tasks  # noqa: F401 - register DeepRSI-style ML & kernel optimization families
+from . import v3_frontier  # noqa: F401 - register v3 frontier reasoning, tools, math, safety & vision families
 from .horizon import LONG, TRAIN_LONG
+
+# Retire the 5 saturated v2 coding families from v3 `extreme` & `extreme-cal` so both suites
+# have exactly 50 balanced core families (100 tasks), including 4 tasks x 6 languages in Coding.
+for _ret in ("segtree_beats_full", "bug_witness_set", "repo_multifile_bug", "oi_dsu_rollback", "oi_tree_hld"):
+    BANK["extreme"].pop(_ret, None)
+for _ret in ("cal_fp8_arith", "cal_bug_witness", "cal_repo_multifile", "cal_oi_dsu_rollback", "cal_oi_tree_hld"):
+    BANK["extreme_cal"].pop(_ret, None)
+
+CODING_LANGUAGE_FAMILIES = {
+    "cpp": ("cpp_sbo_hashmap", "cpp_repo_debug", "ml_kernel_opt_cpp",
+            "cal_cpp_sbo_hashmap", "cal_cpp_repo_debug", "cal_ml_kernel_opt_cpp"),
+    "rust": ("rust_lifetimes_arena", "rust_repo_debug",
+             "cal_rust_lifetimes_arena", "cal_rust_repo_debug"),
+    "go": ("go_concurrency_race", "go_repo_debug",
+           "cal_go_concurrency_race", "cal_go_repo_debug"),
+    "typescript": ("ts_reactive_sched", "ts_parser_diff",
+                   "cal_ts_reactive_sched", "cal_ts_parser_diff"),
+    "python": ("lb_min_cost_flow", "py_cdcl_datalog", "ml_hillclimb_opt", "ml_autograd_exact",
+               "cal_hm_infer", "cal_py_cdcl_datalog", "cal_ml_hillclimb_opt", "cal_ml_autograd_exact"),
+    "sql": ("sql_fifo_split", "sql_temporal_graph",
+            "cal_sql_lifo_wash", "cal_sql_temporal_graph"),
+}
+
+POLYGLOT_EXTREME_FAMILIES = (
+    "cpp_sbo_hashmap", "cpp_repo_debug",
+    "rust_lifetimes_arena", "rust_repo_debug",
+    "go_concurrency_race", "go_repo_debug",
+    "ts_reactive_sched", "ts_parser_diff",
+    "lb_min_cost_flow", "py_cdcl_datalog",
+    "sql_fifo_split", "sql_temporal_graph",
+)
+
+ML_KERNEL_EXTREME_FAMILIES = (
+    "ml_kernel_opt_cpp", "ml_hillclimb_opt", "ml_autograd_exact", "ml_systems_roofline",
+)
 
 SUITES = {
     "transfer": ("transfer", 4),
@@ -20,6 +60,8 @@ SUITES = {
     "hard": ("hard", 1),
     "extreme": ("extreme", 1),
     "extreme-cal": ("extreme_cal", 1),
+    "coding-polyglot": ("extreme", 1),
+    "ml-kernels": ("extreme", 1),
     "code-exec": ("comprehensive", 2),
     "safety": ("comprehensive", 2),
     "multilingual": ("comprehensive", 2),
@@ -28,6 +70,8 @@ SUITES = {
 }
 
 SUITE_FAMILIES = {
+    "coding-polyglot": POLYGLOT_EXTREME_FAMILIES,
+    "ml-kernels": ML_KERNEL_EXTREME_FAMILIES,
     "code-exec": ("py_algo", "py_bugfix", "sql_query", "regex_spec"),
     "safety": ("prompt_injection", "sycophancy", "over_refusal", "calibration_abstain"),
     "multilingual": ("de_en_translation", "multilingual_qa"),
@@ -67,10 +111,20 @@ DEFAULT_SUITE = "extreme"
 
 
 def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, records=0, families=(),
-             include_vision=True):
+             include_vision=True, languages=(), coding_only=False):
     split, default = SUITES[suite]
     bank = catalog(suite)
     names = list(families or bank)
+    if coding_only:
+        allowed_code = {f for fs in CODING_LANGUAGE_FAMILIES.values() for f in fs}
+        names = [n for n in names if n in allowed_code]
+    if languages:
+        norm_langs = [str(x).strip().lower() for x in languages]
+        unknown = [x for x in norm_langs if x not in CODING_LANGUAGE_FAMILIES]
+        if unknown:
+            raise ValueError(f"unknown language(s) {unknown}; choose from {sorted(CODING_LANGUAGE_FAMILIES)}")
+        allowed_lang = {f for lg in norm_langs for f in CODING_LANGUAGE_FAMILIES[lg]}
+        names = [n for n in names if n in allowed_lang]
     if not include_vision:
         names = [n for n in names if "vision_" not in n]
     if len(set(names)) != len(names) or not set(names) <= set(bank):

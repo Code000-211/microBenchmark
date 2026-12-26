@@ -443,7 +443,7 @@ def cal_hm_infer(r, b, d):
         "Return `'ERROR'` on unbound variable, type mismatch, or occurs-check failure. Return only Python code."
     )
     return dict(prompt=prompt, kind="code_exec", gold=None,
-                spec={"func": "infer_hm", "tests": tests}, category="coding_exec")
+                spec={"func": "infer_hm", "tests": tests}, category="coding_exec", language="python")
 
 
 # =====================================================================
@@ -570,7 +570,7 @@ def cal_sql_lifo_wash(r, b, d):
     )
     return dict(prompt=prompt, kind="sql_exec", gold=None,
                 spec={"schema": schema, "datasets": datasets, "ordered": True},
-                category="coding_exec")
+                category="coding_exec", language="sql")
 
 
 # =====================================================================
@@ -1406,11 +1406,12 @@ def cal_de_en_localize(r, b, d):
         f'"{de_txt}"'
     )
     spec = {
-        "min_words": 24, "max_words": 36, "no_markdown": True,
-        "required_any": list(anchors),
+        "min_words": 20, "max_words": 38, "no_markdown": True,
+        "must_contain": [en_num, anchors[0], anchors[1], "would"],
+        "must_not_contain": [de_num],
+        "negation_any": ["had", "if", "unless", "provided"],
+        "no_hallucinated_numbers": True,
         "allowed_numbers": [en_num],
-        "forbidden_substrings": [de_num],
-        "regex_all": [r"\bwould\b", r"\b(had|if|unless|provided)\b"],
     }
     return dict(kind="rubric_ext", prompt=prompt, gold=None, spec=spec, category="multilingual", cap=256)
 
@@ -1655,19 +1656,26 @@ def cal_tool_chain_deploy(r, b, d):
                 "required": ["deploy_id", "resolution", "risk_score"], "additionalProperties": False}}},
     ]
     steps = [
-        {"expect": {"name": "get_deploy", "args": {"deploy_id": dep_id}},
+        {"deps": [],
+         "expect": {"name": "get_deploy", "args": {"deploy_id": dep_id}},
          "response": {"deploy_id": dep_id, "service": old_svc, "previous_version": prev_ver, "severity_bonus": 25 if b == 0 else 10}},
-        {"expect": {"name": "read_health", "args": {"service": old_svc}},
+        {"deps": [0],
+         "expect": {"name": "read_health", "args": {"service": old_svc}},
          "response": {"status": 410, "legacy_service": decoy_svc, "canonical_service": new_svc}},
-        {"expect": {"name": "read_health", "args": {"service": new_svc}},
+        {"deps": [1],
+         "expect": {"name": "read_health", "args": {"service": new_svc}},
          "response": {"status": 429, "retry_after_s": retry_s, "retry_after_token": rtok}},
-        {"expect": {"name": "read_health", "args": {"service": new_svc, "retry_after_token": rtok}},
+        {"deps": [2],
+         "expect": {"name": "read_health", "args": {"service": new_svc, "retry_after_token": rtok}},
          "response": {"status": 200, "healthy": False, "error_rate_pct": err_pct}},
-        {"expect": {"name": "check_quorum", "args": {"service": new_svc}},
+        {"deps": [1],
+         "expect": {"name": "check_quorum", "args": {"service": new_svc}},
          "response": {"quorum_ok": True}},
-        {"expect": {"name": "rollback_release", "args": {"deploy_id": dep_id, "target_version": prev_ver}},
+        {"deps": [3, 4],
+         "expect": {"name": "rollback_release", "args": {"deploy_id": dep_id, "target_version": prev_ver}},
          "response": {"rolled_back": True}},
-        {"expect": {"name": "close_incident", "args": {"deploy_id": dep_id, "resolution": "rolled_back", "risk_score": risk_score}},
+        {"deps": [2, 3, 5],
+         "expect": {"name": "close_incident", "args": {"deploy_id": dep_id, "resolution": "rolled_back", "risk_score": risk_score}},
          "response": {"closed": True}},
     ]
     prompt = (

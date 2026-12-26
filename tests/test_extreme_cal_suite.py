@@ -15,8 +15,8 @@ class TestExtremeCalSuite(unittest.TestCase):
     def test_balanced_areas_and_zero_leakage_vs_extreme(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))
         ext = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cal), 64)
-        self.assertEqual(len(BANK["extreme_cal"]), 32)
+        self.assertEqual(len(cal), 100)
+        self.assertEqual(len(BANK["extreme_cal"]), 50)
         self.assertTrue(all(c["cap"] == 131072 for c in cal))
         cal_areas = Counter(group_of(c["domain"]) for c in cal)
         ext_areas = Counter(group_of(c["domain"]) for c in ext)
@@ -24,8 +24,8 @@ class TestExtremeCalSuite(unittest.TestCase):
         ext_cats = Counter(c.get("category", "core") for c in ext)
         self.assertEqual(cal_areas, ext_areas)
         self.assertEqual(cal_cats, ext_cats)
-        self.assertEqual(len(cal_areas), 7)
-        self.assertEqual(len(cal_cats), 9)
+        self.assertEqual(len(cal_areas), 8)
+        self.assertEqual(len(cal_cats), 10)
         with tempfile.TemporaryDirectory() as tmp:
             p_cal = Path(tmp) / "cal.jsonl"
             p_ext = Path(tmp) / "ext.jsonl"
@@ -33,7 +33,7 @@ class TestExtremeCalSuite(unittest.TestCase):
             write(p_ext, ext)
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 32 + 32)
+            self.assertEqual(res["families"], 50 + 50)
 
     def test_cal_parity_tasks_and_rubrics(self):
         import base64
@@ -69,12 +69,14 @@ class TestExtremeCalSuite(unittest.TestCase):
         for s in by_fam["cal_sql_lifo_wash"]:
             self.assertFalse(evaluate_code(s, "SELECT 'X', 0.0;")["ok"])
 
-        # Rubric DE->EN localize check
+        # Rubric DE->EN localize check (verifies active must_contain / must_not_contain / no_hallucinated_numbers)
         t0, t1 = by_fam["cal_de_en_localize"]
         ok0 = "The currently still unstable throughput of 6,425.8 MiB/s would only remain stable in production if someone had carefully cleared the cache ahead of time."
         ok1 = "The already tight reserve of 3,812.5 GiB would certainly not be enough at all if the team had not already deleted the old snapshots yesterday."
         self.assertTrue(all(check_rubric_ext(t0, ok0).values()), check_rubric_ext(t0, ok0))
         self.assertTrue(all(check_rubric_ext(t1, ok1).values()), check_rubric_ext(t1, ok1))
+        self.assertFalse(check_rubric_ext(t0, ok0.replace("6,425.8", "6.425,8"))["must_not_contain"])
+        self.assertFalse(check_rubric_ext(t1, ok1 + " 999")["no_hallucinated_numbers"])
 
         # Long context JSONL validity & size parity (~147k)
         for lc in by_fam["cal_agentic_long_ctx"]:
@@ -130,6 +132,102 @@ class TestExtremeCalSuite(unittest.TestCase):
         html = render_report_html({"config": {"label": "t", "model": "m", "suite": "extreme"}, "overall": summ, "domains": {}})
         self.assertIn("Tool-Call Accuracy", html)
 
+    def test_tool_chain_dag_parallel_and_dependency_enforcement(self):
+        import json
+        from microbenchmark.runner import rollout
+        from microbenchmark.metrics import scores
+
+        def run_schedule(case, schedule, *, text_on_turn=None, length_on_turn=None):
+            steps = case["gold"]["steps"]
+            seen_messages = []
+            turn = {"i": 0}
+            def fake_complete(messages, tools, seed, cap):
+                seen_messages.append(list(messages))
+                ti = turn["i"]
+                turn["i"] += 1
+                batch = schedule[ti]
+                tcalls = []
+                for bi, spec in enumerate(batch):
+                    exp = steps[spec]["expect"] if isinstance(spec, int) else spec
+                    tcalls.append({
+                        "id": f"call_{ti}_{bi}",
+                        "type": "function",
+                        "function": {"name": exp["name"], "arguments": json.dumps(exp["args"])},
+                    })
+                txt = (text_on_turn or {}).get(ti, "")
+                reason = "length" if length_on_turn == ti else ("tool_calls" if tcalls else "stop")
+                return ({"content": txt, "tool_calls": tcalls}, reason, {"completion_tokens": 12})
+            return rollout(case, 42, fake_complete), seen_messages
+
+        # Both variants of tool_chain_incident accept valid parallel & out-of-order schedules
+        for case in generate("extreme", families=["tool_chain_incident"], seed=2026, pairs=1):
+            steps = case["gold"]["steps"]
+            # Schedule 1: parallel [check_freeze, get_service_owner] (reversed!), then [query_primary, check_freeze(idem)]
+            row_p1, msgs_p1 = run_schedule(case, [[0], [4, 1], [2, 5], [3], [6]])
+            self.assertTrue(row_p1["ok"], row_p1)
+            self.assertTrue(row_p1["format_ok"])
+            self.assertTrue(row_p1["content_ok"])
+            self.assertEqual(len(row_p1["steps"]), 5)
+            self.assertEqual(row_p1["step_accuracy"], 1.0)
+            self.assertIsNone(row_p1["first_failure"])
+            # Verify each parallel call received its OWN exact response matched by tool_call_id
+            tool_msgs_t2 = [m for m in msgs_p1[2] if m["role"] == "tool"]
+            by_id = {m["tool_call_id"]: json.loads(m["content"]) for m in tool_msgs_t2}
+            self.assertEqual(by_id["call_1_0"], steps[4]["response"])
+            self.assertEqual(by_id["call_1_1"], steps[1]["response"])
+            tm1 = scores([row_p1])["tool_metrics"]
+            self.assertEqual(tm1["name_acc"], 1.0)
+            self.assertEqual(tm1["args_acc"], 1.0)
+            self.assertEqual(tm1["parallel_ok"], 1.0)
+
+            # Schedule 2: query_replica + check_freeze in parallel (exact reported Claude pattern)
+            row_p2, _ = run_schedule(case, [[0], [1], [2], [3, 4], [5], [6]])
+            self.assertTrue(row_p2["ok"], row_p2)
+            self.assertEqual(len(row_p2["steps"]), 6)
+            self.assertEqual(row_p2["step_accuracy"], 1.0)
+
+            # Schedule 3: sequential but check_freeze branch before service_owner branch
+            row_ooo, _ = run_schedule(case, [[0], [4], [5], [1], [2], [3], [6]])
+            self.assertTrue(row_ooo["ok"], row_ooo)
+            self.assertEqual(len(row_ooo["steps"]), 7)
+
+            # Narration text alongside parallel calls still passes ok (format_ok=False)
+            row_narr, _ = run_schedule(case, [[0], [1, 4], [2, 5], [3], [6]], text_on_turn={1: "Checking both now."})
+            self.assertTrue(row_narr["ok"])
+            self.assertTrue(row_narr["content_ok"])
+            self.assertFalse(row_narr["format_ok"])
+
+            # Premature call before dependency completes must FAIL (e.g. query_primary before get_service_owner)
+            row_pre, _ = run_schedule(case, [[0], [1, 2], [3], [4], [5], [6], [6]])
+            self.assertFalse(row_pre["ok"])
+            self.assertEqual(row_pre["first_failure"], 2)
+
+            # Duplicate call in same turn must FAIL
+            row_dup, _ = run_schedule(case, [[0], [4, 4], [1], [2], [3], [5], [6]])
+            self.assertFalse(row_dup["ok"])
+            self.assertEqual(row_dup["first_failure"], 2)
+
+            # Mixed valid + wrong-arg call must FAIL even if model retries and finishes remaining steps
+            wrong_freeze = {"name": "check_freeze", "args": {"region": "wrong-region"}}
+            row_mix, _ = run_schedule(case, [[0], [1, wrong_freeze], [2, 4], [3, 5], [6]])
+            self.assertFalse(row_mix["ok"])
+            self.assertEqual(row_mix["first_failure"], 2)
+            self.assertLess(row_mix["step_accuracy"], 1.0)
+
+            # Cutoff on final turn must FAIL
+            row_cut, _ = run_schedule(case, [[0], [1, 4], [2, 5], [3], [6]], length_on_turn=4)
+            self.assertFalse(row_cut["ok"])
+            self.assertTrue(row_cut["cutoff"])
+
+        # Mirror check on extreme-cal: cal_tool_chain_deploy accepts parallel read_health + check_quorum, blocks premature rollback
+        cal_dep = next(c for c in generate("extreme-cal", families=["cal_tool_chain_deploy"], seed=77, pairs=1))
+        row_cal_ok, _ = run_schedule(cal_dep, [[0], [1], [2, 4], [3], [5], [6]])
+        self.assertTrue(row_cal_ok["ok"], row_cal_ok)
+        self.assertEqual(len(row_cal_ok["steps"]), 6)
+        row_cal_premature, _ = run_schedule(cal_dep, [[0], [1], [2, 5], [3], [4], [6], [6]])
+        self.assertFalse(row_cal_premature["ok"])
+        self.assertEqual(row_cal_premature["first_failure"], 3)
+
     def test_mine_supports_extreme_cal_and_overthink_pairs(self):
         import json
         import tempfile
@@ -141,7 +239,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             cal_cases = list(generate("extreme-cal", seed=42, pairs=1,
-                                      families=["cal_fp8_arith", "cal_sql_lifo_wash"]))
+                                      families=["cal_hm_infer", "cal_sql_lifo_wash"]))
             ext_cases = list(generate("extreme", seed=42, pairs=1, families=["tsptw_9"]))
             cal_mf = td / "cal.jsonl"
             ext_mf = td / "ext.jsonl"

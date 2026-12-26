@@ -83,7 +83,7 @@ def scores(rows):
             summary["peak_" + metric] = max(counts)
         else:
             summary[metric] = None
-    long = [r for r in rows if r["turns"] > 1 and r.get("kind") not in ("tool_recovery", "tool_chain")]
+    long = [r for r in rows if r["turns"] > 1 and r.get("kind") not in ("tool_recovery", "tool_chain", "agent_repo")]
     if long:
         def segment(r, late):
             n = r["turns"]//4
@@ -118,6 +118,23 @@ def scores(rows):
             "no_hallucinated_rate": rate(t["no_hallucinated_tools"] for t in tm_steps),
             "parallel_ok": rate(par) if par else None,
         }
+    exec_fracs = []
+    kernel_speedups = []
+    for r in rows:
+        for s in reversed(r.get("steps", [])):
+            ex = s.get("exec")
+            if isinstance(ex, dict) and ex.get("total", 0) > 0 and not ex.get("skipped"):
+                exec_fracs.append(float(ex.get("passed", 0)) / float(ex["total"]))
+                if not isinstance(ex.get("speedup"), bool) and isinstance(ex.get("speedup"), (int, float)) and isfinite(ex["speedup"]):
+                    kernel_speedups.append(float(ex["speedup"]))
+                break
+    if exec_fracs:
+        summary["test_pass_rate"] = rate(exec_fracs)
+    if kernel_speedups:
+        summary["mean_kernel_speedup"] = round(mean(kernel_speedups), 3)
+    lg_aborts = sum(1 for r in rows if any(s.get("finish") == "loop_guard" for s in r.get("steps", [])))
+    if lg_aborts:
+        summary["loop_guards"] = lg_aborts
     return summary
 
 
@@ -184,6 +201,9 @@ def report(path):
                target_routes={d: scores(group) for d, group in groups(rows, lambda r: r["route"]).items()})
     if any("category" in r for r in rows):
         out["categories"] = {c: scores(group) for c, group in groups(rows, lambda r: r.get("category", "core")).items()}
+    lang_rows = [r for r in rows if r.get("language")]
+    if lang_rows:
+        out["languages"] = {lg: scores(group) for lg, group in groups(lang_rows, lambda r: r["language"]).items()}
     if any("tier" in r for r in rows):
         t_groups = groups(rows, lambda r: r.get("tier", "core"))
         if len(t_groups) > 1:

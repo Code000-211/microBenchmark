@@ -726,6 +726,21 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
             f"{origin}: 'overall.token_efficiency_score' ({ov['token_efficiency_score']}) does not match "
             f"formula result ({expected_eff}) from overall_score and mean_completion_tokens"
         )
+    # Validate all optional numeric fields in `overall` so malformed submissions cannot crash HTML rendering.
+    for opt_rate in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "test_pass_rate"):
+        val = ov.get(opt_rate)
+        if val is not None:
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not 0.0 <= val <= 1.0:
+                raise ValueError(f"{origin}: 'overall.{opt_rate}' must be a finite number in [0.0, 1.0]")
+    for opt_nonneg in ("mean_wall_s", "mean_kernel_speedup"):
+        val = ov.get(opt_nonneg)
+        if val is not None:
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
+                raise ValueError(f"{origin}: 'overall.{opt_nonneg}' must be a finite number >= 0")
+    lg_val = ov.get("loop_guards")
+    if lg_val is not None:
+        if isinstance(lg_val, bool) or not isinstance(lg_val, int) or not 0 <= lg_val <= n:
+            raise ValueError(f"{origin}: 'overall.loop_guards' must be an integer in [0, n]")
     return obj
 
 
@@ -765,6 +780,12 @@ def _compact_metrics_map(raw_map):
             item["content_accuracy"] = round(float(m["content_accuracy"]), 6)
         if m.get("format_accuracy") is not None:
             item["format_accuracy"] = round(float(m["format_accuracy"]), 6)
+        if m.get("test_pass_rate") is not None:
+            item["test_pass_rate"] = round(float(m["test_pass_rate"]), 6)
+        if m.get("mean_kernel_speedup") is not None and not isinstance(m.get("mean_kernel_speedup"), bool):
+            item["mean_kernel_speedup"] = round(float(m["mean_kernel_speedup"]), 3)
+        if m.get("loop_guards") is not None:
+            item["loop_guards"] = int(m["loop_guards"])
         out[str(key)] = item
     return out
 
@@ -809,9 +830,11 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
         "mean_completion_tokens": mean_tok,
         "cutoffs": int(ov.get("cutoffs", 0)),
     }
-    for opt_k in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "mean_wall_s"):
-        if ov.get(opt_k) is not None:
-            overall[opt_k] = round(float(ov[opt_k]), 6 if opt_k.endswith("accuracy") else 3)
+    for opt_k in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "test_pass_rate", "mean_wall_s", "mean_kernel_speedup"):
+        if ov.get(opt_k) is not None and not isinstance(ov.get(opt_k), bool):
+            overall[opt_k] = round(float(ov[opt_k]), 6 if opt_k.endswith(("accuracy", "_rate")) else 3)
+    if ov.get("loop_guards") is not None and not isinstance(ov.get("loop_guards"), bool):
+        overall["loop_guards"] = int(ov["loop_guards"])
 
     max_tokens = None if cfg.get("no_cap") else cfg.get("max_tokens")
     entry = {
@@ -843,6 +866,9 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     tiers = _compact_metrics_map(rep_data.get("tiers"))
     if tiers:
         entry["tiers"] = tiers
+    langs = _compact_metrics_map(rep_data.get("languages"))
+    if langs:
+        entry["languages"] = langs
     cats = _compact_metrics_map(rep_data.get("categories"))
     if cats:
         entry["categories"] = cats
@@ -864,7 +890,8 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     return entry
 
 
-CURRENT_SUITE_VERSION = "v2"
+CURRENT_SUITE_VERSION = "v3"
+LEGACY_V2_VERSION = "v2-legacy"
 LEGACY_SUITE_VERSION = "v1-legacy"
 
 
@@ -895,12 +922,17 @@ def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir
 
 
 def load_legacy_results(results_dir):
-    """Load and validate archived pre-hardening *.json submissions from results/legacy/."""
+    """Load and validate archived submissions from results/legacy-v2/ and results/legacy/."""
     root = Path(results_dir)
+    base = root.resolve().parent
+    out = []
+    v2_dir = root / "legacy-v2"
+    if v2_dir.exists():
+        out.extend(load_results(v2_dir, default_version=LEGACY_V2_VERSION, base_dir=base))
     legacy_dir = root / "legacy"
-    if not legacy_dir.exists():
-        return []
-    return load_results(legacy_dir, default_version=LEGACY_SUITE_VERSION, base_dir=root.resolve().parent)
+    if legacy_dir.exists():
+        out.extend(load_results(legacy_dir, default_version=LEGACY_SUITE_VERSION, base_dir=base))
+    return out
 
 
 def compute_pareto_flags(entries):
@@ -1408,6 +1440,9 @@ _LB_JS = """
     ];
     if (ov.content_accuracy != null) kpis.push(['Content Acc', pctStr(ov.content_accuracy), 'answer correctness']);
     if (ov.format_accuracy != null) kpis.push(['Format Acc', pctStr(ov.format_accuracy), 'strict output format']);
+    if (ov.test_pass_rate != null) kpis.push(['Test Pass Rate', pctStr(ov.test_pass_rate), 'partial exec credit']);
+    if (ov.mean_kernel_speedup != null) kpis.push(['Kernel Speedup', numStr(ov.mean_kernel_speedup, 2) + '×', 'mean C++20 A/B']);
+    if (ov.loop_guards != null && ov.loop_guards > 0) kpis.push(['LoopGuard Aborts', String(ov.loop_guards), 'stuck repetition loops']);
     if (ov.pair_accuracy != null) kpis.push(['Pair Acc', pctStr(ov.pair_accuracy), 'both variants correct']);
     if (ov.mean_wall_s != null) kpis.push(['Mean Wall', numStr(ov.mean_wall_s, 1) + ' s', 'per task']);
     html += '<div class="lb-detail-kpis">' + kpis.map(([k, v, s]) =>
@@ -1425,6 +1460,23 @@ _LB_JS = """
         if (t.format_accuracy != null) sub.push('fmt ' + pctStr(t.format_accuracy));
         if (t.cutoffs != null) sub.push('cut ' + t.cutoffs);
         return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(name) + '</span><span>' + esc(pctStr(t.accuracy)) + '</span></div>' +
+          '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
+          (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
+
+    const langs = e.languages && typeof e.languages === 'object' ? Object.entries(e.languages) : [];
+    if (langs.length) {
+      const langNames = {cpp:'C++20', rust:'Rust', go:'Go', typescript:'TypeScript', python:'Python', sql:'SQL'};
+      langs.sort((a, b) => (b[1].accuracy - a[1].accuracy) || a[0].localeCompare(b[0]));
+      html += '<div class="lb-detail-h">Coding by Language (' + langs.length + ')</div><div class="lb-cat-list">' + langs.map(([name, l]) => {
+        const p = Math.max(0, Math.min(100, (l.accuracy || 0) * 100));
+        const sub = [];
+        if (l.n != null) sub.push('n=' + l.n);
+        if (l.test_pass_rate != null) sub.push('tests ' + pctStr(l.test_pass_rate));
+        if (l.cutoffs != null) sub.push('cut ' + l.cutoffs);
+        const disp = Object.prototype.hasOwnProperty.call(langNames, name) ? langNames[name] : name;
+        return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(disp) + '</span><span>' + esc(pctStr(l.accuracy)) + '</span></div>' +
           '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
           (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
       }).join('') + '</div>';
@@ -1550,15 +1602,15 @@ def render_leaderboard_html(
     )
 
     if is_legacy:
-        hero_title = 'Legacy Results (v1 · pre-hardening)'
+        hero_title = 'Legacy Results (v2 & v1 archives)'
         hero_sub = (
-            'Archived submissions from earlier suite versions (e.g. 52-task <code>v1-legacy</code>). '
-            '<strong>Not directly comparable</strong> to the current hardened 64-task <code>v2</code> leaderboard.'
+            'Archived submissions from earlier suite versions (64-task <code>v2-legacy</code> &amp; 52-task <code>v1-legacy</code>). '
+            '<strong>Not directly comparable</strong> to the current 100-task <code>v3</code> polyglot &amp; ML/kernel leaderboard.'
         )
     else:
-        hero_title = 'Best Benchmark Results (v2)'
+        hero_title = 'Best Benchmark Results (v3)'
         hero_sub = (
-            'Community leaderboard for the unified 64-task <code>v2</code> suite (58 w/ <code>--text-only</code>), '
+            'Community leaderboard for the 100-task <code>v3</code> suite (8 areas · 6 programming languages · DeepRSI-style ML &amp; Kernels · 90 w/ <code>--text-only</code>), '
             'tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.'
         )
 
@@ -1635,9 +1687,8 @@ def render_leaderboard_html(
         '</tr></thead><tbody>',
     ])
     cfg_blocks = []
+    safe_json_entries = []
     for i, (e, is_p) in enumerate(zip(ranked, flags), 1):
-        e["_idx"] = i - 1
-        e["_pareto"] = bool(is_p)
         ov = e["overall"]
         ci = e.get("_config_info") or {"has_config": False, "status": "missing", "flags": [], "notes": [], "sha256": None, "path": None}
         c_status = ci["status"]
@@ -1649,13 +1700,15 @@ def render_leaderboard_html(
         ver_txt = str(e.get("suite_version") or (LEGACY_SUITE_VERSION if is_legacy else CURRENT_SUITE_VERSION))
         search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
+        fmt_val = ov.get("format_accuracy")
+        fmt_num = float(fmt_val) if isinstance(fmt_val, (int, float)) and not isinstance(fmt_val, bool) else None
         body.append(
             f'<tr class="lb-row-click" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
             f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
             f'data-cfg="{escape(c_status)}" data-hascfg="{"1" if ci.get("has_config") else "0"}" '
             f'data-pareto="{"1" if is_p else "0"}" data-model="{escape(e["model"].lower())}" '
             f'data-score="{ov["overall_score"]}" data-eff="{ov["token_efficiency_score"]}" '
-            f'data-fmt="{ov["format_accuracy"] if ov.get("format_accuracy") is not None else -1}" '
+            f'data-fmt="{fmt_num if fmt_num is not None else -1}" '
             f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
             f'data-date="{escape(str(e["date"]))}">'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
@@ -1664,7 +1717,7 @@ def render_leaderboard_html(
             f'<td class="left">{escape(e["backend"])} <span class="muted">· {escape(e["label"])}</span></td>'
             f'<td class="left">{escape(e["suite"])} <span class="muted">[{escape(ver_txt)}] ({escape(str(e["max_tokens"]) if e["max_tokens"] else "no cap")})</span></td>'
             f'<td><strong>{_num(ov["overall_score"])}</strong></td>'
-            f'<td>{_pct(ov["format_accuracy"]) if ov.get("format_accuracy") is not None else "—"}</td>'
+            f'<td>{_pct(fmt_num) if fmt_num is not None else "—"}</td>'
             f'<td>{_num(ov["token_efficiency_score"])}</td>'
             f'<td>{_num(ov["mean_completion_tokens"], 1)}</td>'
             f'<td>{ov["cutoffs"]}/{ov["n"]}</td>'
@@ -1673,18 +1726,18 @@ def render_leaderboard_html(
             f'<td>{c_badge}</td>'
             f'<td>{p_badge}</td></tr>'
         )
+        item = {k: v for k, v in e.items() if k != "_config_yaml"}
+        item["_idx"] = i - 1
+        item["_pareto"] = bool(is_p)
+        if e.get("_config_yaml"):
+            item["_config_text"] = e["_config_yaml"]
+        safe_json_entries.append(item)
     if not ranked:
         body.append('<tr><td colspan="14" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
     body.append("</tbody></table></div></details>")
     if cfg_blocks:
         body.append(f'<details><summary>Engine Configs (YAML / TOML / ENV) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
 
-    safe_json_entries = []
-    for e in ranked:
-        item = {k: v for k, v in e.items() if k != "_config_yaml"}
-        if e.get("_config_yaml"):
-            item["_config_text"] = e["_config_yaml"]
-        safe_json_entries.append(item)
     raw = json.dumps(safe_json_entries, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
     detail_modal = (
         '<div class="pr-backdrop" id="lb-detail-backdrop" aria-hidden="true">'
