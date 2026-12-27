@@ -6,7 +6,7 @@ from statistics import mean
 
 from .cases import digest, dump
 from .dataset import load_manifest, write
-from .runner import load_runs
+from .runner import is_refusal_row, load_runs
 
 
 def rate(values):
@@ -97,6 +97,8 @@ def scores(rows):
                 counts.append(est)
             elif metric == "prompt_tokens" and s.get("finish") == "loop_guard":
                 counts.append(0)
+            elif s.get("finish") in ("content_filter", "safety", "refusal", "error"):
+                counts.append(0)
             else:
                 all_ok = False
                 break
@@ -157,6 +159,9 @@ def scores(rows):
     lg_aborts = sum(1 for r in rows if any(s.get("finish") == "loop_guard" for s in r.get("steps", [])))
     if lg_aborts:
         summary["loop_guards"] = lg_aborts
+    refusals = sum(1 for r in rows if is_refusal_row(r))
+    if refusals:
+        summary["refusals"] = refusals
     return summary
 
 

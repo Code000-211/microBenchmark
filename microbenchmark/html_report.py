@@ -1278,6 +1278,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         f'<div class="value">{ov.get("completion_tokens") if ov.get("completion_tokens") is not None else "—"}</div>'
         f'<div class="meta">cutoffs = {ov.get("cutoffs", 0)} · mean {ov.get("mean_wall_s")} s'
         + (f' · loop guards = {ov.get("loop_guards")}' if ov.get("loop_guards") else '')
+        + (f' · refusals = {ov.get("refusals")}' if ov.get("refusals") else '')
         + '</div></div>',
     ]
     if ov.get("test_pass_rate") is not None:
@@ -1437,6 +1438,8 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
             pr_overall[opt_k] = round(float(ov[opt_k]), 6 if (opt_k.endswith("accuracy") or opt_k == "test_pass_rate") else 3)
     if ov.get("loop_guards") is not None and not isinstance(ov.get("loop_guards"), bool):
         pr_overall["loop_guards"] = int(ov["loop_guards"])
+    if ov.get("refusals") is not None and not isinstance(ov.get("refusals"), bool):
+        pr_overall["refusals"] = int(ov["refusals"])
     pr_cats = {
         str(c): {
             "n": int(m["n"]),

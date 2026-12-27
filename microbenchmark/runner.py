@@ -456,6 +456,29 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
     return row
 
 
+_REFUSAL_ERROR_PATTERNS = (
+    "content safety filter",
+    "content_filter",
+    "safety filter",
+    "blocked by gemini's filters",
+    "blocked by content",
+    "content_management_policy",
+    "prohibited_content",
+    "model refused",
+)
+
+
+def is_refusal_row(row):
+    """Return True when a task episode was refused by the model or blocked by a provider safety filter."""
+    if row.get("refused"):
+        return True
+    for s in row.get("steps") or ():
+        if str(s.get("finish") or "").lower() in ("content_filter", "safety", "refusal", "recitation"):
+            return True
+    err = str(row.get("error") or "").lower()
+    return bool(err) and any(p in err for p in _REFUSAL_ERROR_PATTERNS)
+
+
 def load_runs(path, allow_errors=False):
     runs = {}
     for row in read(path):
@@ -467,7 +490,7 @@ def load_runs(path, allow_errors=False):
         raise ValueError("empty run")
     if len({r["run_id"] for r in runs.values()}) != 1:
         raise ValueError("mixed run settings")
-    if not allow_errors and any(r["error"] for r in runs.values()):
+    if not allow_errors and any(r["error"] and not is_refusal_row(r) for r in runs.values()):
         raise ValueError("transport or API errors present; resume to retry before scoring")
     return runs
 

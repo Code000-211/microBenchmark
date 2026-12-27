@@ -660,7 +660,7 @@ tr.is-oc td:first-child { box-shadow: inset 3px 0 0 #7c3aed; }
 </style>
 </head>
 <body>
-<nav class="topnav"><div class="topnav-inner"><div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div><div class="navlinks"><a class="navlink" href="report.html">Latest Report</a><a class="navlink" href="index.html">Leaderboard v4.0 (1)</a><details class="nav-dd" id="oc-legacy-dd"><summary class="navlink active"><span>Legacy v2 (14)</span><span class="dd-caret">▾</span></summary><div class="nav-dd-menu"><a class="nav-dd-item" href="legacy-v3.2.html"><span>Legacy v3.2 (7)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v3.1.html"><span>Legacy v3.1 (3)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item" href="legacy-v3.html"><span>Legacy v3.0 (1)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item active" href="legacy-v2.html"><span>Legacy v2 (14)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v1.html"><span>Legacy v1 (7)</span><span class="nav-dd-sub">52 tasks</span></a></div></details><button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div></div></nav>
+<nav class="topnav"><div class="topnav-inner"><div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div><div class="navlinks"><a class="navlink" href="report.html">Latest Report</a><a class="navlink" href="index.html">Leaderboard v4.0 (2)</a><details class="nav-dd" id="oc-legacy-dd"><summary class="navlink active"><span>Legacy v2 (14)</span><span class="dd-caret">▾</span></summary><div class="nav-dd-menu"><a class="nav-dd-item" href="legacy-v3.2.html"><span>Legacy v3.2 (7)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v3.1.html"><span>Legacy v3.1 (3)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item" href="legacy-v3.html"><span>Legacy v3.0 (1)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item active" href="legacy-v2.html"><span>Legacy v2 (14)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v1.html"><span>Legacy v1 (7)</span><span class="nav-dd-sub">52 tasks</span></a></div></details><button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div></div></nav>
 <div class="wrap">
 <header class="hero"><div>
 <h1>Legacy v2 Results (64-task archive)</h1>
@@ -1894,6 +1894,7 @@ models:
     if (ov.test_pass_rate != null) kpis.push(['Test Pass Rate', pctStr(ov.test_pass_rate), 'partial exec credit']);
     if (ov.mean_kernel_speedup != null) kpis.push(['Kernel Speedup', numStr(ov.mean_kernel_speedup, 2) + '×', 'mean C++20 A/B']);
     if (ov.loop_guards != null && ov.loop_guards > 0) kpis.push(['LoopGuard Aborts', String(ov.loop_guards), 'stuck repetition loops']);
+    if (ov.refusals != null && ov.refusals > 0) kpis.push(['Refusals', String(ov.refusals) + '/' + String(ov.n != null ? ov.n : '?'), 'safety filter / model refusals']);
     if (ov.pair_accuracy != null) kpis.push(['Pair Acc', pctStr(ov.pair_accuracy), 'both variants correct']);
     if (ov.mean_wall_s != null) kpis.push(['Mean Wall', numStr(ov.mean_wall_s, 1) + ' s', 'per task']);
     html += '<div class="lb-detail-kpis">' + kpis.map(([k, v, s]) =>
@@ -1943,6 +1944,7 @@ models:
         if (c.content_accuracy != null) sub.push('content ' + pctStr(c.content_accuracy));
         if (c.format_accuracy != null) sub.push('fmt ' + pctStr(c.format_accuracy));
         if (c.cutoffs != null) sub.push('cut ' + c.cutoffs);
+        if (c.refusals != null && c.refusals > 0) sub.push('refused ' + c.refusals);
         return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(name) + '</span><span>' + esc(pctStr(c.accuracy)) + '</span></div>' +
           '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
           (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
@@ -1957,7 +1959,7 @@ models:
         '<th class="left">Task</th><th>n</th><th>Accuracy</th>' + (hasContent ? '<th>Content</th>' : '') + '<th>Cutoffs</th></tr></thead><tbody>' +
         doms.map(([name, d]) =>
           '<tr><td class="left"><code>' + esc(name) + '</code></td><td>' + esc(d.n != null ? d.n : '—') + '</td>' +
-          '<td><strong>' + esc(pctStr(d.accuracy)) + '</strong></td>' +
+          '<td><strong>' + esc(pctStr(d.accuracy)) + '</strong>' + (d.refusals ? ' <span class="pill warn" title="Blocked by safety filter or refused">' + esc(d.refusals + ' refused') + '</span>' : '') + '</td>' +
           (hasContent ? '<td>' + esc(pctStr(d.content_accuracy)) + '</td>' : '') +
           '<td>' + esc(d.cutoffs != null ? d.cutoffs : '—') + '</td></tr>'
         ).join('') + '</tbody></table></div>';

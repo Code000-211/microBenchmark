@@ -737,10 +737,11 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
         if val is not None:
             if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
                 raise ValueError(f"{origin}: 'overall.{opt_nonneg}' must be a finite number >= 0")
-    lg_val = ov.get("loop_guards")
-    if lg_val is not None:
-        if isinstance(lg_val, bool) or not isinstance(lg_val, int) or not 0 <= lg_val <= n:
-            raise ValueError(f"{origin}: 'overall.loop_guards' must be an integer in [0, n]")
+    for opt_cnt in ("loop_guards", "refusals"):
+        val = ov.get(opt_cnt)
+        if val is not None:
+            if isinstance(val, bool) or not isinstance(val, int) or not 0 <= val <= n:
+                raise ValueError(f"{origin}: 'overall.{opt_cnt}' must be an integer in [0, n]")
     return obj
 
 
@@ -786,6 +787,8 @@ def _compact_metrics_map(raw_map):
             item["mean_kernel_speedup"] = round(float(m["mean_kernel_speedup"]), 3)
         if m.get("loop_guards") is not None:
             item["loop_guards"] = int(m["loop_guards"])
+        if m.get("refusals") is not None:
+            item["refusals"] = int(m["refusals"])
         out[str(key)] = item
     return out
 
@@ -835,6 +838,8 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
             overall[opt_k] = round(float(ov[opt_k]), 6 if opt_k.endswith(("accuracy", "_rate")) else 3)
     if ov.get("loop_guards") is not None and not isinstance(ov.get("loop_guards"), bool):
         overall["loop_guards"] = int(ov["loop_guards"])
+    if ov.get("refusals") is not None and not isinstance(ov.get("refusals"), bool):
+        overall["refusals"] = int(ov["refusals"])
 
     max_tokens = None if cfg.get("no_cap") else cfg.get("max_tokens")
     entry = {
@@ -2095,6 +2100,7 @@ _LB_JS = r"""
     if (ov.test_pass_rate != null) kpis.push(['Test Pass Rate', pctStr(ov.test_pass_rate), 'partial exec credit']);
     if (ov.mean_kernel_speedup != null) kpis.push(['Kernel Speedup', numStr(ov.mean_kernel_speedup, 2) + '×', 'mean C++20 A/B']);
     if (ov.loop_guards != null && ov.loop_guards > 0) kpis.push(['LoopGuard Aborts', String(ov.loop_guards), 'stuck repetition loops']);
+    if (ov.refusals != null && ov.refusals > 0) kpis.push(['Refusals', String(ov.refusals) + '/' + String(ov.n != null ? ov.n : '?'), 'safety filter / model refusals']);
     if (ov.pair_accuracy != null) kpis.push(['Pair Acc', pctStr(ov.pair_accuracy), 'both variants correct']);
     if (ov.mean_wall_s != null) kpis.push(['Mean Wall', numStr(ov.mean_wall_s, 1) + ' s', 'per task']);
     html += '<div class="lb-detail-kpis">' + kpis.map(([k, v, s]) =>
@@ -2144,6 +2150,7 @@ _LB_JS = r"""
         if (c.content_accuracy != null) sub.push('content ' + pctStr(c.content_accuracy));
         if (c.format_accuracy != null) sub.push('fmt ' + pctStr(c.format_accuracy));
         if (c.cutoffs != null) sub.push('cut ' + c.cutoffs);
+        if (c.refusals != null && c.refusals > 0) sub.push('refused ' + c.refusals);
         return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(name) + '</span><span>' + esc(pctStr(c.accuracy)) + '</span></div>' +
           '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
           (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
@@ -2158,7 +2165,7 @@ _LB_JS = r"""
         '<th class="left">Task</th><th>n</th><th>Accuracy</th>' + (hasContent ? '<th>Content</th>' : '') + '<th>Cutoffs</th></tr></thead><tbody>' +
         doms.map(([name, d]) =>
           '<tr><td class="left"><code>' + esc(name) + '</code></td><td>' + esc(d.n != null ? d.n : '—') + '</td>' +
-          '<td><strong>' + esc(pctStr(d.accuracy)) + '</strong></td>' +
+          '<td><strong>' + esc(pctStr(d.accuracy)) + '</strong>' + (d.refusals ? ' <span class="pill warn" title="Blocked by safety filter or refused">' + esc(d.refusals + ' refused') + '</span>' : '') + '</td>' +
           (hasContent ? '<td>' + esc(pctStr(d.content_accuracy)) + '</td>' : '') +
           '<td>' + esc(d.cutoffs != null ? d.cutoffs : '—') + '</td></tr>'
         ).join('') + '</tbody></table></div>';
@@ -2503,6 +2510,8 @@ def render_leaderboard_html(
         fmt_val = ov.get("format_accuracy")
         fmt_num = float(fmt_val) if isinstance(fmt_val, (int, float)) and not isinstance(fmt_val, bool) else None
         sc_pct = max(0.0, min(100.0, float(ov["overall_score"])))
+        ref_n = int(ov.get("refusals") or 0)
+        ref_badge = f' <span class="pill warn" title="Tasks refused or blocked by provider content safety filter">{ref_n} refused</span>' if ref_n > 0 else ""
         body.append(
             f'<tr class="lb-row-click{oc_cls}" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
             f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
@@ -2514,7 +2523,7 @@ def render_leaderboard_html(
             f'data-date="{escape(str(e["date"]))}">'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
             f'<td class="left"><div class="lb-model-cell">'
-            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}</div>'
+            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
             f'<div class="lb-model-sub"><span class="quant-tag">{escape(ocm["base_quant"])}</span>'
             f'<span>{escape(e["backend"])} · {escape(e["hardware"])}</span>'
             f'<span>· {escape(e["suite"])} [{escape(ver_txt)}] ({escape(cap_txt)})</span></div>'
