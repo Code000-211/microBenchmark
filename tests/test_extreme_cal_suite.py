@@ -392,6 +392,51 @@ class TestExtremeCalSuite(unittest.TestCase):
                     self.fail(f"Unhandled task kind {kind!r} for {fam}")
             self.assertEqual(seen, expected_fams)
 
+    def test_arc_identifiability_across_seeds(self):
+        """Regression: ARC text & vision training examples must disambiguate all rule branches."""
+        import re as _re
+        import microbenchmark.breakthrough as bt
+
+        def parse_g(txt):
+            return [[int(x) for x in ln.split()] for ln in txt.strip().splitlines() if ln.strip() and ln.strip()[0].isdigit()]
+
+        orig_render = bt.render_arc_puzzle_png
+        try:
+            for seed in (42, 43, 44, 2026):
+                captured = {}
+
+                def _make_cap(label):
+                    def _cap(examples, test_in, **kw):
+                        captured.setdefault(label, []).append(examples)
+                        return orig_render(examples, test_in, **kw)
+                    return _cap
+
+                bt.render_arc_puzzle_png = _make_cap("ext")
+                ext_cases = list(generate("extreme", seed=seed, pairs=1))
+                # 1. arc_rule_compose[1]: must show both corners (has_h & has_v) and straight deg>=2 non-corners
+                c1 = [c for c in ext_cases if c["domain"] == "arc_rule_compose" and c["variant"] == 1][0]
+                blocks = _re.split(r"Example \d+ IN:|Example \d+ OUT:|TEST IN:", c1["prompt"])
+                ex_inps = [parse_g(blocks[1 + 2 * i]) for i in range(4)]
+                self.assertGreaterEqual(
+                    sum(1 for g in ex_inps if bt._has_corner_hv(g)), 3, f"seed {seed} arc_rule_compose[1] missing corners"
+                )
+                self.assertGreaterEqual(
+                    sum(1 for g in ex_inps if bt._has_straight_deg2_noncorner(g)), 2,
+                    f"seed {seed} arc_rule_compose[1] fails to disambiguate deg>=2 vs has_h&has_v",
+                )
+                # 2. vision_arc_compose[0] & [1]
+                self.assertEqual(len(captured["ext"]), 2)
+                self.assertTrue(bt._req_vis_quad(captured["ext"][0]), f"seed {seed} vision_arc_compose[0] parity confounded")
+                self.assertTrue(bt._req_vis_asym(True)(captured["ext"][1]), f"seed {seed} vision_arc_compose[1] confounded")
+
+                bt.render_arc_puzzle_png = _make_cap("cal")
+                list(generate("extreme-cal", seed=seed, pairs=1))
+                self.assertEqual(len(captured["cal"]), 2)
+                self.assertTrue(bt._req_vis_quad(captured["cal"][0]), f"seed {seed} cal_vision_arc_compose[0] parity confounded")
+                self.assertTrue(bt._req_vis_asym(False)(captured["cal"][1]), f"seed {seed} cal_vision_arc_compose[1] confounded")
+        finally:
+            bt.render_arc_puzzle_png = orig_render
+
 
 if __name__ == "__main__":
     unittest.main()

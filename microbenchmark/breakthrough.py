@@ -235,27 +235,72 @@ def _sample_arc_ext_b1(r):
     size = 8
     g = [[0] * size for _ in range(size)]
     colors = [1, 2, 3, 4, 5]
-    # Plant 1..2 L-corners so rule 1 fires on every example
+    # Plant 2..3 L-corners so rule 1 (has_h AND has_v -> 9) fires on every example
     for _ in range(r.randrange(2, 4)):
         col = r.choice(colors)
         rr, cc = r.randrange(1, size - 1), r.randrange(1, size - 1)
         g[rr][cc] = col
         g[rr + r.choice((-1, 1))][cc] = col
         g[rr][cc + r.choice((-1, 1))] = col
+    # Plant 1 straight 3-in-a-row line so `has_h AND has_v` is visibly distinct from `deg >= 2`
+    col = r.choice(colors)
+    if r.random() < 0.5:
+        rr, cc = r.randrange(size), r.randrange(size - 2)
+        for k in range(3):
+            if g[rr][cc + k] == 0:
+                g[rr][cc + k] = col
+    else:
+        rr, cc = r.randrange(size - 2), r.randrange(size)
+        for k in range(3):
+            if g[rr + k][cc] == 0:
+                g[rr + k][cc] = col
     for _ in range(r.randrange(10, 16)):
         g[r.randrange(size)][r.randrange(size)] = r.choice(colors)
     return g
 
 
-def _make_arc_text_case(r, rule_fn, sampler, n_ex=4):
-    examples = []
-    for _ in range(n_ex):
-        for _try in range(80):
-            inp = sampler(r)
-            out = rule_fn(inp)
-            if out != inp and len(out) >= 2 and len(out[0]) >= 2 and any(v != 0 for row in out for v in row):
-                examples.append((inp, out))
-                break
+def _has_straight_deg2_noncorner(g):
+    """True iff g has a nonzero cell with >=2 orthogonal same-color neighbors in ONE axis only."""
+    h, w = len(g), len(g[0])
+    for r in range(h):
+        for c in range(w):
+            v = g[r][c]
+            if v == 0:
+                continue
+            nh = (c > 0 and g[r][c - 1] == v) + (c + 1 < w and g[r][c + 1] == v)
+            nv = (r > 0 and g[r - 1][c] == v) + (r + 1 < h and g[r + 1][c] == v)
+            if (nh >= 2 and nv == 0) or (nv >= 2 and nh == 0):
+                return True
+    return False
+
+
+def _has_corner_hv(g):
+    """True iff g has a nonzero cell with BOTH horizontal and vertical same-color neighbors."""
+    h, w = len(g), len(g[0])
+    for r in range(h):
+        for c in range(w):
+            v = g[r][c]
+            if v == 0:
+                continue
+            has_h = (c > 0 and g[r][c - 1] == v) or (c + 1 < w and g[r][c + 1] == v)
+            has_v = (r > 0 and g[r - 1][c] == v) or (r + 1 < h and g[r + 1][c] == v)
+            if has_h and has_v:
+                return True
+    return False
+
+
+def _make_arc_text_case(r, rule_fn, sampler, n_ex=4, require_examples=None):
+    for _outer in range(40):
+        examples = []
+        for _ in range(n_ex):
+            for _try in range(80):
+                inp = sampler(r)
+                out = rule_fn(inp)
+                if out != inp and len(out) >= 2 and len(out[0]) >= 2 and any(v != 0 for row in out for v in row):
+                    examples.append((inp, out))
+                    break
+        if len(examples) == n_ex and (require_examples is None or require_examples(examples)):
+            break
     while True:
         test_in = sampler(r)
         test_out = rule_fn(test_in)
@@ -269,11 +314,18 @@ def _make_arc_text_case(r, rule_fn, sampler, n_ex=4):
     return dict(kind="json", prompt="\n".join(lines), gold=test_out)
 
 
+def _req_arc_ext_b1(examples):
+    """Ensure training examples disambiguate `has_h AND has_v` from `deg >= 2`."""
+    n_corner = sum(1 for inp, _ in examples if _has_corner_hv(inp))
+    n_straight = sum(1 for inp, _ in examples if _has_straight_deg2_noncorner(inp))
+    return n_corner >= 3 and n_straight >= 2
+
+
 @_reg("extreme", "arc_rule_compose", "deep_reasoning", "reasoning")
 def arc_rule_compose(r, b, d):
     if b == 0:
         return _make_arc_text_case(r, _arc_ext_b0, _sample_arc_ext_b0)
-    return _make_arc_text_case(r, _arc_ext_b1, _sample_arc_ext_b1)
+    return _make_arc_text_case(r, _arc_ext_b1, _sample_arc_ext_b1, require_examples=_req_arc_ext_b1)
 
 
 def _sample_arc_cal_b0(r):
@@ -452,15 +504,67 @@ def _samp_asym8(rng):
             return g
 
 
-def _make_vis_arc_case(r, rule_fn, sampler, title):
-    examples = []
-    for _ in range(3):
-        for _try in range(60):
-            inp = sampler(r)
-            out = rule_fn(inp)
-            if out != inp and any(v != 0 for row in out for v in row):
-                examples.append((inp, out))
-                break
+def _asym_example_traits(g, rot_cw=True):
+    """Return (is_even_area, odd_disambig_orient, smaller_has_higher_color) for _vis_asym_crop."""
+    comps = _components(g)
+    def crop(cells, col):
+        r0 = min(r for r, _ in cells); r1 = max(r for r, _ in cells)
+        c0 = min(c for _, c in cells); c1 = max(c for _, c in cells)
+        s = set(cells)
+        return [[col if (r, c) in s else 0 for c in range(c0, c1 + 1)] for r in range(r0, r1 + 1)]
+    def is_sym(box):
+        h_flip = [list(reversed(row)) for row in box]
+        v_flip = list(reversed(box))
+        r180 = [list(reversed(row)) for row in reversed(box)]
+        return box == h_flip or box == v_flip or box == r180
+    asyms = [(col, cells, crop(cells, col)) for col, cells in comps if not is_sym(crop(cells, col))]
+    if len(asyms) != 1 or len(comps) < 3:
+        return (False, False, False)
+    _, cells, box = asyms[0]
+    area = len(box) * len(box[0])
+    is_even = (area % 2 == 0)
+    if rot_cw:
+        odd_disambig = (not is_even) and (list(reversed(box)) != _rot90_cw(box))
+    else:
+        r180 = [list(reversed(row)) for row in reversed(box)]
+        h_flip = [list(reversed(row)) for row in box]
+        odd_disambig = (not is_even) and (h_flip != r180)
+    others = [(oc, len(ocells)) for oc, ocells in comps if ocells is not cells]
+    others.sort(key=lambda x: (x[1], x[0]))
+    smaller_has_higher_color = (others[0][1] < others[-1][1]) and (others[0][0] > others[-1][0])
+    return (is_even, odd_disambig, smaller_has_higher_color)
+
+
+def _req_vis_asym(rot_cw):
+    """Ensure 3 training examples disambiguate BOTH even/odd orientation AND size-vs-color-ID."""
+    def _check(examples):
+        traits = [_asym_example_traits(inp, rot_cw=rot_cw) for inp, _ in examples]
+        return (
+            any(t[0] for t in traits)      # at least 1 even-area example (rot90_cw / rot180)
+            and any(t[1] for t in traits)  # at least 1 odd-area example where flip != rot
+            and any(t[2] for t in traits)  # at least 1 example where smaller component has higher color ID
+        )
+    return _check
+
+
+def _req_vis_quad(examples):
+    """Ensure 3 training examples show both even and odd yellow(4) parity."""
+    parities = {sum(1 for row in out for v in row if v == 4) % 2 for _, out in examples}
+    return len(parities) == 2
+
+
+def _make_vis_arc_case(r, rule_fn, sampler, title, require_examples=None):
+    for _outer in range(120):
+        examples = []
+        for _ in range(3):
+            for _try in range(60):
+                inp = sampler(r)
+                out = rule_fn(inp)
+                if out != inp and any(v != 0 for row in out for v in row):
+                    examples.append((inp, out))
+                    break
+        if len(examples) == 3 and (require_examples is None or require_examples(examples)):
+            break
     while True:
         test_in = sampler(r)
         test_out = rule_fn(test_in)
@@ -480,15 +584,15 @@ def _make_vis_arc_case(r, rule_fn, sampler, title):
 @_reg("extreme", "vision_arc_compose", "multimodal", "multimodal")
 def vision_arc_compose(r, b, d):
     if b == 0:
-        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, True, True), _samp_quad9, "4-QUADRANT RULE: FIND 4X4")
-    return _make_vis_arc_case(r, lambda g: _vis_asym_crop(g, True), _samp_asym8, "FIND ASYMMETRIC OBJECT")
+        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, True, True), _samp_quad9, "4-QUADRANT RULE: FIND 4X4", require_examples=_req_vis_quad)
+    return _make_vis_arc_case(r, lambda g: _vis_asym_crop(g, True), _samp_asym8, "FIND ASYMMETRIC OBJECT", require_examples=_req_vis_asym(True))
 
 
 @_reg("extreme_cal", "cal_vision_arc_compose", "multimodal", "multimodal")
 def cal_vision_arc_compose(r, b, d):
     if b == 0:
-        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, False, True, cal_mode=True), _samp_quad9, "CAL 4-QUAD RULE: FIND 4X4")
-    return _make_vis_arc_case(r, lambda g: _vis_asym_crop(g, False), _samp_asym8, "CAL ASYMMETRIC OBJECT")
+        return _make_vis_arc_case(r, lambda g: _vis_quad_xor_transform(g, False, True, cal_mode=True), _samp_quad9, "CAL 4-QUAD RULE: FIND 4X4", require_examples=_req_vis_quad)
+    return _make_vis_arc_case(r, lambda g: _vis_asym_crop(g, False), _samp_asym8, "CAL ASYMMETRIC OBJECT", require_examples=_req_vis_asym(False))
 
 
 # =====================================================================
