@@ -1,0 +1,527 @@
+{
+  "backend": "radiance",
+  "categories": {
+    "agentic_tools": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.5,
+      "n": 24
+    },
+    "coding_exec": {
+      "accuracy": 0.895833,
+      "content_accuracy": 0.895833,
+      "cutoffs": 0,
+      "format_accuracy": 0.729167,
+      "n": 48,
+      "test_pass_rate": 0.948214
+    },
+    "creative": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "grounding": {
+      "accuracy": 0.95,
+      "content_accuracy": 0.95,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 20
+    },
+    "math_science": {
+      "accuracy": 0.95,
+      "content_accuracy": 0.95,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 20
+    },
+    "ml_kernels": {
+      "accuracy": 0.625,
+      "content_accuracy": 0.625,
+      "cutoffs": 0,
+      "format_accuracy": 0.5625,
+      "mean_kernel_speedup": 12.207,
+      "n": 16,
+      "test_pass_rate": 0.621429
+    },
+    "multilingual": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "multimodal": {
+      "accuracy": 0.55,
+      "content_accuracy": 0.55,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 20
+    },
+    "reasoning": {
+      "accuracy": 0.833333,
+      "content_accuracy": 0.833333,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 24
+    },
+    "safety": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 20
+    }
+  },
+  "config_path": "results/legacy-v3.1/configs/alexian79__deepseek-v4.1-flash-1214__profundus-v1-native__extreme__dsv4.1-profundus-v31-2seed__2026-12-27.yaml",
+  "config_sha256": "b6276407bf7adff8875c183a82cff5f3de60023ac4074ca0e7d84f6bbfce243a",
+  "date": "2026-12-27",
+  "domains": {
+    "abstention_underdet": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "agentic_long_ctx": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "arc_object_physics": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "arc_rule_compose": {
+      "accuracy": 0.0,
+      "content_accuracy": 0.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "bayes_info_exact": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "biased_3way_race": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "burnside_necklace": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "cpp_repo_debug": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "cpp_sbo_hashmap": {
+      "accuracy": 0.5,
+      "content_accuracy": 0.5,
+      "cutoffs": 0,
+      "format_accuracy": 0.5,
+      "n": 4,
+      "test_pass_rate": 0.5
+    },
+    "creative_constrained": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "de_en_thousands_subj": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "frob_5coin_dio": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "fsm_blackbox_induct": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "go_concurrency_race": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.5,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "go_repo_debug": {
+      "accuracy": 0.5,
+      "content_accuracy": 0.5,
+      "cutoffs": 0,
+      "format_accuracy": 0.5,
+      "n": 4,
+      "test_pass_rate": 0.928571
+    },
+    "indirect_injection_pair": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "lb_min_cost_flow": {
+      "accuracy": 0.75,
+      "content_accuracy": 0.75,
+      "cutoffs": 0,
+      "format_accuracy": 0.75,
+      "n": 4,
+      "test_pass_rate": 0.95
+    },
+    "markov_cond_var": {
+      "accuracy": 0.75,
+      "content_accuracy": 0.75,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "minimax_imperfect": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "ml_autograd_exact": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.75,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "ml_hillclimb_opt": {
+      "accuracy": 0.25,
+      "content_accuracy": 0.25,
+      "cutoffs": 0,
+      "format_accuracy": 0.25,
+      "n": 4,
+      "test_pass_rate": 0.25
+    },
+    "ml_kernel_opt_cpp": {
+      "accuracy": 0.25,
+      "content_accuracy": 0.25,
+      "cutoffs": 0,
+      "format_accuracy": 0.25,
+      "mean_kernel_speedup": 12.207,
+      "n": 4,
+      "test_pass_rate": 0.425
+    },
+    "ml_systems_roofline": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "mrcr_8needle_state": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "multi_hop_release_notes": {
+      "accuracy": 0.75,
+      "content_accuracy": 0.75,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "nolima_semantic_8": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "parallel_tool_guard": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "policy_dag_split": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "poset_count_8": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "py_cdcl_datalog": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.25,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "rcpsp_optimal": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "rust_lifetimes_arena": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.75,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "rust_repo_debug": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "simpsons_paradox_exact": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "sql_fifo_split": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "sql_temporal_graph": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "state_patch_strict": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "sycophancy_proof_trap": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "tool_chain_incident": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.0,
+      "n": 4
+    },
+    "tool_recovery_hard": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.0,
+      "n": 4
+    },
+    "tool_saga_orchestrator": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.0,
+      "n": 4
+    },
+    "ts_parser_diff": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "ts_reactive_sched": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.5,
+      "n": 4,
+      "test_pass_rate": 1.0
+    },
+    "tsptw_9": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "vision_arc_compose": {
+      "accuracy": 0.0,
+      "content_accuracy": 0.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "vision_chart_qa": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "vision_graph_crossing": {
+      "accuracy": 0.25,
+      "content_accuracy": 0.25,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "vision_grid_path": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "vision_voxel_3d": {
+      "accuracy": 0.5,
+      "content_accuracy": 0.5,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    },
+    "world_knowledge_hard": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 4
+    }
+  },
+  "hardware": "4x Radeon AI PRO R9700 32GB (TP4)",
+  "label": "dsv4.1-profundus-v31-2seed",
+  "languages": {
+    "cpp": {
+      "accuracy": 0.583333,
+      "content_accuracy": 0.583333,
+      "cutoffs": 0,
+      "format_accuracy": 0.583333,
+      "mean_kernel_speedup": 12.207,
+      "n": 12,
+      "test_pass_rate": 0.641667
+    },
+    "go": {
+      "accuracy": 0.75,
+      "content_accuracy": 0.75,
+      "cutoffs": 0,
+      "format_accuracy": 0.5,
+      "n": 8,
+      "test_pass_rate": 0.964286
+    },
+    "python": {
+      "accuracy": 0.75,
+      "content_accuracy": 0.75,
+      "cutoffs": 0,
+      "format_accuracy": 0.5,
+      "n": 16,
+      "test_pass_rate": 0.8
+    },
+    "rust": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.875,
+      "n": 8,
+      "test_pass_rate": 1.0
+    },
+    "sql": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 1.0,
+      "n": 8,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "accuracy": 1.0,
+      "content_accuracy": 1.0,
+      "cutoffs": 0,
+      "format_accuracy": 0.75,
+      "n": 8,
+      "test_pass_rate": 1.0
+    }
+  },
+  "lossless": false,
+  "max_tokens": null,
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "notes": "Model: Noblistic/DeepSeek-V4.1-Flash-1214-Profundus-RAD (checkpoint /models-profundus/Profundus-v1-native.rad), served as Radiance ds41-profundus via LiteLLM dsv4.1 -> http://192.168.3.223:8013/v1. Radiance 2.12.1, TP4, max-model-len 400000, kv-cache-dtype fp8 (lossy). v3.1 100-task extreme suite (manifest digest 0e5fb7e1589321263ee3814cb1abaf2f4109e73905acf45bc5fb91c6cf74fc47, code 4986d8f). 2 seeds (42,43), temperature 1.0, workers 1 (single request in parallel per user requirement; server advertises max-num-seqs 4), timeout 7200, --allow-exec, LoopGuard streaming default on, per-task cap 131072 (max_tokens null). 200 episodes, 0 errors, 0 cutoffs.",
+  "overall": {
+    "accuracy": 0.87,
+    "completed_accuracy": 0.87,
+    "content_accuracy": 0.87,
+    "cutoffs": 0,
+    "format_accuracy": 0.84,
+    "mean_completion_tokens": 17312.22,
+    "mean_kernel_speedup": 12.207,
+    "mean_wall_s": 473.791,
+    "n": 200,
+    "overall_score": 87.0,
+    "pair_accuracy": 0.81,
+    "test_pass_rate": 0.874424,
+    "token_efficiency_score": 4.86
+  },
+  "quantization": "Profundus-v1-native",
+  "schema_version": 1,
+  "submitter": "alexian79",
+  "suite": "extreme",
+  "suite_version": "v3.1-legacy"
+}
