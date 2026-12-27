@@ -892,6 +892,7 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
 
 
 CURRENT_SUITE_VERSION = "v3.2"
+LEGACY_V31_VERSION = "v3.1-legacy"
 LEGACY_V3_VERSION = "v3-legacy"
 LEGACY_V2_VERSION = "v2-legacy"
 LEGACY_SUITE_VERSION = "v1-legacy"
@@ -923,8 +924,17 @@ def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir
     return entries
 
 
+def load_legacy_v31_results(results_dir):
+    """Load and validate archived 100-task v3.1 submissions from results/legacy-v3.1/."""
+    root = Path(results_dir)
+    v31_dir = root / "legacy-v3.1"
+    if not v31_dir.exists():
+        return []
+    return load_results(v31_dir, default_version=LEGACY_V31_VERSION, base_dir=root.resolve().parent)
+
+
 def load_legacy_v3_results(results_dir):
-    """Load and validate archived 100-task v3.0/v3.1 submissions from results/legacy-v3/."""
+    """Load and validate archived 100-task v3.0 submissions from results/legacy-v3/."""
     root = Path(results_dir)
     v3_dir = root / "legacy-v3"
     if not v3_dir.exists():
@@ -951,8 +961,13 @@ def load_legacy_v1_results(results_dir):
 
 
 def load_legacy_results(results_dir):
-    """Load and validate archived submissions from results/legacy-v3/, results/legacy-v2/, and results/legacy/."""
-    return load_legacy_v3_results(results_dir) + load_legacy_v2_results(results_dir) + load_legacy_v1_results(results_dir)
+    """Load and validate archived submissions from results/legacy-v3.1/, results/legacy-v3/, results/legacy-v2/, and results/legacy/."""
+    return (
+        load_legacy_v31_results(results_dir)
+        + load_legacy_v3_results(results_dir)
+        + load_legacy_v2_results(results_dir)
+        + load_legacy_v1_results(results_dir)
+    )
 
 
 _OPENCAST_RE = re.compile(r"\bopen\s*cast(?:\s*[-_ ]?(v\d+(?:\.\d+)*[a-z0-9]*))?\b", re.IGNORECASE)
@@ -1227,6 +1242,25 @@ def _multi_pareto_svg(entries, flags):
 
 
 _LB_EXTRA_CSS = """
+.nav-dd { position: relative; display: inline-block; }
+.nav-dd > summary { list-style: none; cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 5px; }
+.nav-dd > summary::-webkit-details-marker { display: none; }
+.nav-dd > summary .dd-caret { font-size: 10px; opacity: 0.75; transition: transform 0.15s ease; }
+.nav-dd[open] > summary .dd-caret { transform: rotate(180deg); }
+.nav-dd-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); min-width: 215px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.28); padding: 6px; z-index: 60;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.nav-dd-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 10px; border-radius: 7px; text-decoration: none;
+  color: var(--fg); font-size: 13px; font-weight: 560; white-space: nowrap;
+}
+.nav-dd-item:hover { background: rgba(127,127,127,0.14); }
+.nav-dd-item.active { background: rgba(88,166,255,0.16); color: var(--accent); font-weight: 700; }
+.nav-dd-sub { font-size: 11px; color: var(--muted); font-weight: 500; }
 :root {
   --oc: #6d28d9;
   --oc-2: #0d9488;
@@ -2160,7 +2194,16 @@ _LB_JS = r"""
   });
   if (dClose) dClose.addEventListener('click', closeDetail);
   if (dBack) dBack.addEventListener('click', ev => { if (ev.target === dBack) closeDetail(); });
-  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && dBack && dBack.classList.contains('open')) closeDetail(); });
+  const legDd = document.getElementById('oc-legacy-dd');
+  if (legDd) {
+    document.addEventListener('click', ev => { if (legDd.open && !legDd.contains(ev.target)) legDd.open = false; });
+  }
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') {
+      if (dBack && dBack.classList.contains('open')) closeDetail();
+      if (legDd && legDd.open) legDd.open = false;
+    }
+  });
   setView(currentView);
 })();
 """
@@ -2173,18 +2216,20 @@ def render_leaderboard_html(
     repo_url="https://github.com/Code000-211/microBenchmark",
     is_legacy=False,
     legacy_href=None,
+    legacy_v31_href=None,
     legacy_v3_href=None,
     legacy_v2_href=None,
     legacy_v1_href=None,
     current_href="index.html",
     current_count=None,
     legacy_count=None,
+    legacy_v31_count=None,
     legacy_v3_count=None,
     legacy_v2_count=None,
     legacy_v1_count=None,
     active_tab=None,
 ):
-    """Render Public PR-driven Leaderboard (Current v3.2, Legacy v3.0, Legacy v2, or Legacy v1 archive)."""
+    """Render Public PR-driven Leaderboard (Current v3.2, Legacy v3.1, Legacy v3.0, Legacy v2, or Legacy v1 archive)."""
     ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
     flags = compute_pareto_flags(ranked)
     oc_metas = _compute_opencast_metas(ranked)
@@ -2202,26 +2247,46 @@ def render_leaderboard_html(
         return "".join(f'<option value="{escape(v)}">{escape(v)}</option>' for v in vals)
 
     tab = active_tab or ("legacy" if is_legacy else "v3")
-    is_any_legacy = tab in ("legacy", "v3_legacy", "v2", "v1") or is_legacy
+    is_any_legacy = tab in ("legacy", "v31_legacy", "v3_legacy", "v2", "v1") or is_legacy
 
-    has_split_legacy = bool(legacy_v3_href or legacy_v2_href or legacy_v1_href)
+    has_split_legacy = bool(legacy_v31_href or legacy_v3_href or legacy_v2_href or legacy_v1_href)
     cur_lbl = f"Leaderboard {CURRENT_SUITE_VERSION} ({current_count})" if (current_count is not None and has_split_legacy) else (
         f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
     )
     leg_links = []
     if has_split_legacy:
-        if legacy_v3_href:
-            v3_lbl = f"Legacy v3.0 ({legacy_v3_count})" if legacy_v3_count is not None else "Legacy v3.0"
-            v3_cls = "navlink active" if tab == "v3_legacy" else "navlink"
-            leg_links.append(f'<a class="{v3_cls}" href="{escape(legacy_v3_href)}">{escape(v3_lbl)}</a>')
-        if legacy_v2_href:
-            v2_lbl = f"Legacy v2 ({legacy_v2_count})" if legacy_v2_count is not None else "Legacy v2"
-            v2_cls = "navlink active" if tab == "v2" else "navlink"
-            leg_links.append(f'<a class="{v2_cls}" href="{escape(legacy_v2_href)}">{escape(v2_lbl)}</a>')
-        if legacy_v1_href:
-            v1_lbl = f"Legacy v1 ({legacy_v1_count})" if legacy_v1_count is not None else "Legacy v1"
-            v1_cls = "navlink active" if tab == "v1" else "navlink"
-            leg_links.append(f'<a class="{v1_cls}" href="{escape(legacy_v1_href)}">{escape(v1_lbl)}</a>')
+        dd_items = []
+        active_leg_lbl = None
+        total_leg = 0
+        has_counts = False
+        for key, href, base_lbl, cnt, sub_txt in (
+            ("v31_legacy", legacy_v31_href, "Legacy v3.1", legacy_v31_count, "100 tasks"),
+            ("v3_legacy", legacy_v3_href, "Legacy v3.0", legacy_v3_count, "100 tasks"),
+            ("v2", legacy_v2_href, "Legacy v2", legacy_v2_count, "64 tasks"),
+            ("v1", legacy_v1_href, "Legacy v1", legacy_v1_count, "52 tasks"),
+        ):
+            if not href:
+                continue
+            item_lbl = f"{base_lbl} ({cnt})" if cnt is not None else base_lbl
+            if cnt is not None:
+                total_leg += cnt
+                has_counts = True
+            if tab == key:
+                active_leg_lbl = item_lbl
+            item_cls = "nav-dd-item active" if tab == key else "nav-dd-item"
+            dd_items.append(
+                f'<a class="{item_cls}" href="{escape(href)}">'
+                f'<span>{escape(item_lbl)}</span>'
+                f'<span class="nav-dd-sub">{escape(sub_txt)}</span></a>'
+            )
+        dd_lbl = active_leg_lbl or (f"Legacy ({total_leg})" if has_counts else "Legacy")
+        dd_cls = "navlink active" if is_any_legacy else "navlink"
+        leg_links.append(
+            f'<details class="nav-dd" id="oc-legacy-dd">'
+            f'<summary class="{dd_cls}"><span>{escape(dd_lbl)}</span><span class="dd-caret">▾</span></summary>'
+            f'<div class="nav-dd-menu">{"".join(dd_items)}</div>'
+            f'</details>'
+        )
     elif legacy_href:
         leg_lbl = f"Legacy ({legacy_count})" if legacy_count is not None else "Legacy"
         leg_cls = "navlink active" if is_any_legacy else "navlink"
@@ -2237,11 +2302,19 @@ def render_leaderboard_html(
         '</div></nav>'
     )
 
-    if tab == "v3_legacy":
+    if tab == "v31_legacy":
+        hero_title = 'Legacy v3.1 Results (100-task archive)'
+        hero_sub = (
+            'Archived submissions from the 100-task <code>v3.1</code> polyglot &amp; ML/kernel suite (pre-v3.2 frontier pruning &amp; hardening). '
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or earlier <code>v3.0</code>/<code>v2</code>/<code>v1</code> archives.'
+        )
+        page_title = "microBenchmark Legacy v3.1 Leaderboard"
+        default_ver_lbl = LEGACY_V31_VERSION
+    elif tab == "v3_legacy":
         hero_title = 'Legacy v3.0 Results (100-task archive)'
         hero_sub = (
-            'Archived submissions from the 100-task <code>v3.0 / v3.1</code> polyglot &amp; ML/kernel suite (pre-v3.2 frontier pruning). '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or earlier <code>v2</code>/<code>v1</code> archives.'
+            'Archived submissions from the initial 100-task <code>v3.0</code> polyglot &amp; ML/kernel suite. '
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or <code>v3.1</code>/<code>v2</code>/<code>v1</code> archives.'
         )
         page_title = "microBenchmark Legacy v3.0 Leaderboard"
         default_ver_lbl = LEGACY_V3_VERSION

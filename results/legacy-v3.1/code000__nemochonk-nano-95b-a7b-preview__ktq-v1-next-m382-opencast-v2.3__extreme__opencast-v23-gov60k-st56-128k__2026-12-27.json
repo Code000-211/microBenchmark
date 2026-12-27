@@ -3,7 +3,7 @@
   "model": "NemoChonk-Nano-95B-A7B-Preview",
   "quantization": "KTQ-v1-Next-m382 OpenCast v2.3",
   "suite": "extreme",
-  "suite_version": "v3-legacy",
+  "suite_version": "v3.1-legacy",
   "max_tokens": 131072,
   "label": "opencast-v23-gov60k-st56-128k",
   "backend": "radiance",
@@ -11,7 +11,7 @@
   "date": "2026-12-27",
   "submitter": "Code000",
   "lossless": false,
-  "config_path": "results/legacy-v3/configs/code000__nemochonk-nano-95b-a7b-preview__ktq-v1-next-m382-opencast-v2.3__extreme__opencast-v23-gov60k-st56-128k__2026-12-27.yaml",
+  "config_path": "results/legacy-v3.1/configs/code000__nemochonk-nano-95b-a7b-preview__ktq-v1-next-m382-opencast-v2.3__extreme__opencast-v23-gov60k-st56-128k__2026-12-27.yaml",
   "config_sha256": "4f35b10c8bdf79c9ad85e06a7ae5d145e0898f7e4d860872746af5463c80b493",
   "notes": "Paired blind validation on the 100-task v3.1 frontier extreme suite (seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, LoopGuard ON, --allow-exec) using OpenCAST v2.3 Zero-Bloat Dual-Safety-Governor ABI-53 HIP plugin (opencast_tap_v20.so) wrapping libr4d_nemochonk.so \u2014 calibrated exclusively on disjoint extreme-cal. Zero steering on 0..60k non-looping tokens (OPENCAST_CAP_ALPHA=0.0); late-think cutoff brake active at 60k..92k (OPENCAST_BRAKE_ALPHA=0.020, L29..L45 geodesic CNP); GPU L22 64-D CountSketch repetition-escape at cos>=0.94, streak>=56 (OPENCAST_REP_ALPHA=0.095, L43..L69, fired on 0.00064% of decode rows / 5 episodes). Vs. paired Stock: 84/100 (84.00%, +8.00 pp, +9/-1, exact McNemar p=0.0215, 95% CI [+2.0, +14.0] pp), Matched-Completed 86.17% vs 80.85% (+5.32 pp), 2 cutoffs (-60%), 0 LoopGuards (-100%), format 90.0% (+4.0 pp), mean kernel speedup 6.432x (+9.1%), 0 category regressions across all 10 categories. Lossy due to wht6 TP wire, fp8 KV, moe-h-a8, and control-vector steering.",
   "overall": {

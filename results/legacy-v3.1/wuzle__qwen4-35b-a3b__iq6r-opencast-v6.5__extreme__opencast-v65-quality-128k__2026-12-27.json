@@ -26,7 +26,7 @@
   "submitter": "wuzle",
   "notes": "100-task v3.1 extreme suite (seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, LoopGuard ON, --allow-exec, all 6 local compilers: g++ 16.2.1, rustc 1.101.0, go 1.27.5, node v26.15.1, python 3.14.10, sqlite3 3.55.0). Radiance 2.13.0, gostar77/qwen4-35b-a3b-iq6r-radiance long-MTP (a3eb0c3), OpenCAST v6.5 (bundle v6.2, profile=quality, control-vector.shim.gguf), reasoning-effort=high, tp-wire=exact, kv-cache-dtype=bf16, 295k ctx, 210W/GPU. Marked lossy because OpenCAST control-vector steering modifies activations.",
   "lossless": false,
-  "config_path": "results/configs/wuzle__qwen4-35b-a3b__iq6r-opencast-v6.5__extreme__opencast-v65-quality-128k__2026-12-27.yaml",
+  "config_path": "results/legacy-v3.1/configs/wuzle__qwen4-35b-a3b__iq6r-opencast-v6.5__extreme__opencast-v65-quality-128k__2026-12-27.yaml",
   "config_sha256": "f9076901ed78d30613de7143e6384aff209119c511bc52f142f92687ef911db2",
   "languages": {
     "cpp": {
@@ -522,5 +522,6 @@
       "content_accuracy": 0.5,
       "format_accuracy": 1.0
     }
-  }
+  },
+  "suite_version": "v3.1-legacy"
 }

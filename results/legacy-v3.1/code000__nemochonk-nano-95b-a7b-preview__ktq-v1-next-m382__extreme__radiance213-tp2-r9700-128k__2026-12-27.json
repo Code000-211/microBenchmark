@@ -3,7 +3,7 @@
   "model": "NemoChonk-Nano-95B-A7B-Preview",
   "quantization": "KTQ-v1-Next-m382",
   "suite": "extreme",
-  "suite_version": "v3-legacy",
+  "suite_version": "v3.1-legacy",
   "max_tokens": 131072,
   "label": "radiance213-tp2-r9700-128k",
   "backend": "radiance",
@@ -11,7 +11,7 @@
   "date": "2026-12-27",
   "submitter": "Code000",
   "lossless": false,
-  "config_path": "results/legacy-v3/configs/code000__nemochonk-nano-95b-a7b-preview__ktq-v1-next-m382__extreme__radiance213-tp2-r9700-128k__2026-12-27.yaml",
+  "config_path": "results/legacy-v3.1/configs/code000__nemochonk-nano-95b-a7b-preview__ktq-v1-next-m382__extreme__radiance213-tp2-r9700-128k__2026-12-27.yaml",
   "config_sha256": "3e26f31c6db09918d1404434bc6c2ec9c4af78fa58a01080f9b4f0b539509d95",
   "notes": "Paired Stock baseline on the 100-task v3.1 frontier extreme suite (seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, LoopGuard ON, --allow-exec, all 6 local compilers) on Radiance 2.13.0 + libr4d_nemochonk@0.1.0 (NO OpenCAST plugin). 76/100 (76.00%), 5 cutoffs, 3 LoopGuard aborts (tokens estimated via run median tok/s for aborted SSE turns), mean kernel speedup 5.898x. Lossy due to wht6 TP wire, fp8 KV, and moe-h-a8.",
   "overall": {
