@@ -134,6 +134,10 @@ def _consume_sse_or_json(response, use_loop_guard=True):
         msg["tool_calls"] = [tc_map[k] for k in sorted(tc_map)]
     if loop_hit:
         msg["_loop_guard"] = loop_hit
+        if "completion_tokens" not in usage:
+            n_chars = len(msg["content"]) + len(msg.get("reasoning_content") or "")
+            usage["completion_tokens"] = max(1, (n_chars + 3) // 4)
+            usage["completion_tokens_estimated"] = True
         return msg, "loop_guard", usage
     reason = finish_reason or ("tool_calls" if tc_map else "stop")
     if reason not in ("stop", "length", "tool_calls"):

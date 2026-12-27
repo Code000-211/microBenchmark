@@ -1396,7 +1396,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
     # Build PR submission prefill payload & interactive modal
     mean_tok = ov.get("mean_completion_tokens")
     if mean_tok is None:
-        mean_tok = float(ov.get("completion_tokens", 0)) / max(1, int(ov["n"]))
+        mean_tok = float(ov.get("completion_tokens") or 0) / max(1, int(ov["n"]))
     ov_score = ov.get("overall_score")
     if ov_score is None:
         ov_score = round(100.0 * float(ov["accuracy"]), 2)

@@ -76,9 +76,31 @@ def scores(rows):
     if judged:
         summary["judge_pass_rate"] = rate(j["pass"] for j in judged)
         summary["judge_mean_score"] = rate(j["score"] for j in judged)
+    # Estimate missing completion_tokens ONLY on loop_guard-aborted SSE turns using run median tok/s
+    tps_samples = [
+        float(s["usage"]["completion_tokens"]) / float(s["sec"])
+        for s in steps
+        if isinstance((s.get("usage") or {}).get("completion_tokens"), int)
+        and isinstance(s.get("sec"), (int, float))
+        and float(s["sec"]) > 0.1
+    ]
+    median_tps = sorted(tps_samples)[len(tps_samples) // 2] if tps_samples else 0.0
     for metric in ("prompt_tokens", "completion_tokens"):
-        counts = [s["usage"].get(metric) for s in steps]
-        if counts and all(isinstance(n, int) for n in counts):
+        counts = []
+        all_ok = True
+        for s in steps:
+            v = (s.get("usage") or {}).get(metric)
+            if isinstance(v, int):
+                counts.append(v)
+            elif metric == "completion_tokens" and s.get("finish") == "loop_guard" and median_tps > 0.0:
+                est = max(1, int(round(float(s.get("sec") or 0.0) * median_tps)))
+                counts.append(est)
+            elif metric == "prompt_tokens" and s.get("finish") == "loop_guard":
+                counts.append(0)
+            else:
+                all_ok = False
+                break
+        if counts and all_ok:
             summary[metric] = sum(counts)
             summary["peak_" + metric] = max(counts)
         else:

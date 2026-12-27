@@ -1,0 +1,50 @@
+# NemoChonk-Nano-95B-A7B-Preview, KTQ-V1-Next (m382), on 2x R9700 32 GB (TP=2)
+server:
+  host: "127.0.0.1"
+  log: info
+  port: 8098
+  kernels: "opencast_tap,libr4d_heph,libr4d,libgeneric,libavx,ktqi,spechub"
+
+memory:
+  gpu-headroom-mib: 64
+
+models:
+  nemochonk-nano-95b-v1-next:
+    model: /rad/nemochonk-nano-95b-a7b-preview-ktq-v1-next-m382.rad
+    tp: 2
+    p2p: off
+    tp-wire: wht6
+    placement: all_vram
+    host-pool-mib: 0
+    kv-cache-dtype: fp8
+    state-cache-dtype: f32
+    embedding-placement: ram
+    vision-tower-placement: ram
+    draft-expert-placement: auto
+    num-speculative-tokens: 3
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-max: 4
+    draft-depth-min: 1
+    draft-depth-stop: 0.30
+    draft-depth-load: on
+    draft-suffix: on
+    draft-suffix-max: 5
+    draft-hybrid: off
+    prefill-span: 8
+    prefill-span-pass: step
+    prefill-span-first: on
+    prefill-tail-snapshot: off
+    checkpoint-slots: 32
+    checkpoint-dtype: bf16
+    max-model-len: 1048576
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+    reasoning-effort: high
+    plugin-options:
+      ktqi:
+        moe-h-a8: on
