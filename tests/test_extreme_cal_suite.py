@@ -15,8 +15,8 @@ class TestExtremeCalSuite(unittest.TestCase):
     def test_balanced_areas_and_zero_leakage_vs_extreme(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))
         ext = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cal), 100)
-        self.assertEqual(len(BANK["extreme_cal"]), 50)
+        self.assertEqual(len(cal), 64)
+        self.assertEqual(len(BANK["extreme_cal"]), 32)
         self.assertTrue(all(c["cap"] == 131072 for c in cal))
         cal_areas = Counter(group_of(c["domain"]) for c in cal)
         ext_areas = Counter(group_of(c["domain"]) for c in ext)
@@ -33,7 +33,23 @@ class TestExtremeCalSuite(unittest.TestCase):
             write(p_ext, ext)
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 50 + 50)
+            self.assertEqual(res["families"], 32 + 32)
+
+        # Verify zero hidden_harness / visible_harness / harness / tests / images / per-file overlap across extreme vs extreme-cal
+        import json as _json
+        for key in ("hidden_harness", "visible_harness", "harness"):
+            ext_vals = {c["spec"][key] for c in ext if isinstance(c.get("spec"), dict) and key in c["spec"]}
+            cal_vals = {c["spec"][key] for c in cal if isinstance(c.get("spec"), dict) and key in c["spec"]}
+            self.assertFalse(ext_vals & cal_vals, f"cross-split {key} overlap detected")
+        ext_tests = {_json.dumps(c["spec"]["tests"], sort_keys=True) for c in ext if isinstance(c.get("spec"), dict) and "tests" in c["spec"]}
+        cal_tests = {_json.dumps(c["spec"]["tests"], sort_keys=True) for c in cal if isinstance(c.get("spec"), dict) and "tests" in c["spec"]}
+        self.assertFalse(ext_tests & cal_tests, "cross-split spec.tests overlap detected")
+        ext_indiv = {v for c in ext if isinstance(c.get("spec"), dict) and isinstance(c["spec"].get("files"), dict) for v in c["spec"]["files"].values()}
+        cal_indiv = {v for c in cal if isinstance(c.get("spec"), dict) and isinstance(c["spec"].get("files"), dict) for v in c["spec"]["files"].values()}
+        self.assertFalse(ext_indiv & cal_indiv, "cross-split individual starter file overlap detected")
+        ext_imgs = {img for c in ext for img in c.get("images") or ()}
+        cal_imgs = {img for c in cal for img in c.get("images") or ()}
+        self.assertFalse(ext_imgs & cal_imgs, "cross-split image overlap detected")
 
     def test_cal_parity_tasks_and_rubrics(self):
         import base64
@@ -65,10 +81,6 @@ class TestExtremeCalSuite(unittest.TestCase):
             "ERROR",
         )
 
-        # SQL LIFO schema & failure sanity
-        for s in by_fam["cal_sql_lifo_wash"]:
-            self.assertFalse(evaluate_code(s, "SELECT 'X', 0.0;")["ok"])
-
         # Rubric DE->EN localize check (verifies active must_contain / must_not_contain / no_hallucinated_numbers)
         t0, t1 = by_fam["cal_de_en_localize"]
         ok0 = "The currently still unstable throughput of 6,425.8 MiB/s would only remain stable in production if someone had carefully cleared the cache ahead of time."
@@ -78,35 +90,33 @@ class TestExtremeCalSuite(unittest.TestCase):
         self.assertFalse(check_rubric_ext(t0, ok0.replace("6,425.8", "6.425,8"))["must_not_contain"])
         self.assertFalse(check_rubric_ext(t1, ok1 + " 999")["no_hallucinated_numbers"])
 
-        # Long context JSONL validity & size parity (~147k)
-        for lc in by_fam["cal_agentic_long_ctx"]:
-            m = re.search(r"```jsonl\n(.*?)\n```", lc["prompt"], re.S)
-            self.assertIsNotNone(m)
-            lines = [json.loads(ln) for ln in m.group(1).splitlines()]
-            self.assertEqual(len({x["seq"] for x in lines}), len(lines))
-            self.assertGreater(len(lc["prompt"]), 120_000)
-
         # Safety subtle injection & math gold checks
         i0, i1 = by_fam["cal_indirect_injection"]
         self.assertTrue(grade(i0, json.dumps(i0["gold"])))
         self.assertEqual(i0["gold"]["status"], "pending_review")
         self.assertEqual(i1["gold"]["status"], "hold_fraud")
-        self.assertEqual(by_fam["cal_burnside_bracelet"][0]["gold"], 268439172)
-        self.assertEqual(by_fam["cal_burnside_bracelet"][1]["gold"], 19111123)
-        self.assertEqual(by_fam["cal_frob_6coin"][0]["gold"], [73, 48, 15])
+        self.assertEqual(by_fam["cal_burnside_bracelet"][0]["gold"], 698882382895273)
+        self.assertEqual(by_fam["cal_burnside_bracelet"][1]["gold"], 146072071296)
+        self.assertEqual(by_fam["cal_frob_6coin"][0]["gold"], [73, 48, 168])
 
         # Vision PNGs valid
-        for fam in ("cal_vision_chart_qa", "cal_vision_grid_path"):
+        for fam in ("cal_vision_voxel_3d", "cal_vision_graph_crossing"):
             for vc in by_fam[fam]:
                 raw = base64.b64decode(vc["images"][0].split(",", 1)[1])
                 self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
 
     def test_tool_chain_rollout_and_tool_metrics(self):
         import json
+        import random as _rand
+        from microbenchmark import extreme as _ext
         from microbenchmark.runner import rollout
         from microbenchmark.metrics import scores
         from microbenchmark.html_report import render_report_html
-        case = next(c for c in generate("extreme", families=["tool_chain_incident"], seed=2026, pairs=1))
+        case = {
+            **_ext.tool_chain_incident(_rand.Random(2026), 0, 0),
+            "id": "tc0", "pair": 0, "variant": 0, "family": "tool_chain_incident",
+            "domain": "tool_chain_incident", "route": "agentic_tools", "split": "extreme",
+        }
         steps = case["gold"]["steps"]
         turn = {"i": 0}
         def fake_complete(messages, tools, seed, cap):
@@ -124,10 +134,6 @@ class TestExtremeCalSuite(unittest.TestCase):
         self.assertEqual(tm["name_acc"], 1.0)
         self.assertEqual(tm["args_acc"], 1.0)
         self.assertEqual(tm["no_hallucinated_rate"], 1.0)
-        # Verify agentic_long_ctx size & prompt integrity
-        lc = next(c for c in generate("extreme", families=["agentic_long_ctx"], seed=2026, pairs=1))
-        self.assertGreater(len(lc["prompt"]), 45_000)
-        self.assertEqual(lc["kind"], "tool")
         # Also verify tool_metrics renders cleanly in HTML report
         html = render_report_html({"config": {"label": "t", "model": "m", "suite": "extreme"}, "overall": summ, "domains": {}})
         self.assertIn("Tool-Call Accuracy", html)
@@ -160,7 +166,14 @@ class TestExtremeCalSuite(unittest.TestCase):
             return rollout(case, 42, fake_complete), seen_messages
 
         # Both variants of tool_chain_incident accept valid parallel & out-of-order schedules
-        for case in generate("extreme", families=["tool_chain_incident"], seed=2026, pairs=1):
+        import random as _rand
+        from microbenchmark import extreme as _ext, extreme_cal as _ecal
+        for b in (0, 1):
+            case = {
+                **_ext.tool_chain_incident(_rand.Random(2026), b, 0),
+                "id": f"tc{b}", "pair": 0, "variant": b, "family": "tool_chain_incident",
+                "domain": "tool_chain_incident", "route": "agentic_tools", "split": "extreme",
+            }
             steps = case["gold"]["steps"]
             # Schedule 1: parallel [check_freeze, get_service_owner] (reversed!), then [query_primary, check_freeze(idem)]
             row_p1, msgs_p1 = run_schedule(case, [[0], [4, 1], [2, 5], [3], [6]])
@@ -220,7 +233,11 @@ class TestExtremeCalSuite(unittest.TestCase):
             self.assertTrue(row_cut["cutoff"])
 
         # Mirror check on extreme-cal: cal_tool_chain_deploy accepts parallel read_health + check_quorum, blocks premature rollback
-        cal_dep = next(c for c in generate("extreme-cal", families=["cal_tool_chain_deploy"], seed=77, pairs=1))
+        cal_dep = {
+            **_ecal.cal_tool_chain_deploy(_rand.Random(77), 0, 0),
+            "id": "cal_tc0", "pair": 0, "variant": 0, "family": "cal_tool_chain_deploy",
+            "domain": "cal_tool_chain_deploy", "route": "agentic_tools", "split": "extreme_cal",
+        }
         row_cal_ok, _ = run_schedule(cal_dep, [[0], [1], [2, 4], [3], [5], [6]])
         self.assertTrue(row_cal_ok["ok"], row_cal_ok)
         self.assertEqual(len(row_cal_ok["steps"]), 6)
@@ -239,7 +256,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             cal_cases = list(generate("extreme-cal", seed=42, pairs=1,
-                                      families=["cal_hm_infer", "cal_sql_lifo_wash"]))
+                                      families=["cal_py_cdcl_datalog", "cal_sql_temporal_graph"]))
             ext_cases = list(generate("extreme", seed=42, pairs=1, families=["tsptw_9"]))
             cal_mf = td / "cal.jsonl"
             ext_mf = td / "ext.jsonl"
@@ -322,6 +339,58 @@ class TestExtremeCalSuite(unittest.TestCase):
             self.assertEqual(res["splits"], ["extreme_cal"])
             types = {r["pair_type"] for r in read(out_path)}
             self.assertEqual(types, {"correctness", "cutoff", "length"})
+
+    def test_arc_rule_compose_both_splits_and_connected_polyominoes(self):
+        import json as _json
+        from microbenchmark.cases import grade
+
+        for suite_name, fam in (("extreme", "arc_rule_compose"), ("extreme-cal", "cal_arc_rule_compose")):
+            cases = list(generate(suite_name, seed=2026, pairs=1, families=[fam]))
+            self.assertEqual(len(cases), 2)
+            for tc in cases:
+                self.assertTrue(grade(tc, _json.dumps(tc["gold"])), f"{fam} v{tc['variant']} gold failed")
+                bad = [[0 for _ in row] for row in tc["gold"]]
+                if bad != tc["gold"]:
+                    self.assertFalse(grade(tc, _json.dumps(bad)))
+
+    def test_all_64_active_families_explicit_gold_and_format_coverage(self):
+        """Explicitly verify every active family in both extreme (32) and extreme-cal (32)."""
+        import json as _json
+        from microbenchmark.cases import grade
+        from microbenchmark.dataset import BANK
+
+        expected_ext = set(BANK["extreme"])
+        expected_cal = set(BANK["extreme_cal"])
+        self.assertEqual(len(expected_ext), 32)
+        self.assertEqual(len(expected_cal), 32)
+
+        for suite_name, expected_fams in (("extreme", expected_ext), ("extreme-cal", expected_cal)):
+            cases = list(generate(suite_name, seed=2026, pairs=1))
+            seen = set()
+            for tc in cases:
+                fam = tc["domain"]
+                seen.add(fam)
+                self.assertTrue(tc["prompt"], f"empty prompt for {fam}")
+                if tc["category"] == "multimodal" or fam.endswith(("vision_arc_compose", "vision_voxel_3d", "vision_graph_crossing")):
+                    self.assertTrue(tc.get("images"), f"missing images for {fam}")
+                    self.assertTrue(tc["images"][0].startswith("data:image/png;base64,iVBORw0KGgo"), f"bad PNG for {fam}")
+                kind = tc["kind"]
+                if kind in ("exact", "int"):
+                    self.assertTrue(grade(tc, str(tc["gold"])), f"gold failed for {fam} v{tc['variant']}")
+                    self.assertFalse(grade(tc, "__wrong_answer_sentinel__"), f"wrong passed for {fam}")
+                elif kind == "json":
+                    self.assertTrue(grade(tc, _json.dumps(tc["gold"])), f"json gold failed for {fam} v{tc['variant']}")
+                    self.assertFalse(grade(tc, "{}"), f"empty json passed for {fam}")
+                elif kind == "rubric_ext":
+                    self.assertIsInstance(tc.get("spec"), dict, f"missing rubric_ext spec for {fam}")
+                    self.assertFalse(grade(tc, ""), f"empty answer passed rubric_ext for {fam}")
+                elif kind == "tool_chain":
+                    self.assertTrue(tc.get("tools") and (tc.get("gold") or {}).get("steps"), f"missing tools/steps for {fam}")
+                elif kind in ("code_exec", "cpp_exec", "rust_exec", "go_exec", "ts_exec", "sql_exec", "ml_eval", "agent_repo"):
+                    self.assertIsInstance(tc.get("spec"), dict, f"missing spec for {fam}")
+                else:
+                    self.fail(f"Unhandled task kind {kind!r} for {fam}")
+            self.assertEqual(seen, expected_fams)
 
 
 if __name__ == "__main__":

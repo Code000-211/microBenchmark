@@ -834,7 +834,10 @@ pub fn infer_type(expr: &Expr) -> Result<Type, TypeError> { let mut eng = Infer:
     def test_go_concurrency_race_and_agent_repos(self):
         if not check_env()["go"]["available"]:
             self.skipTest("go not installed")
-        c0, c1 = list(generate("extreme", seed=2026, pairs=1, families=["go_concurrency_race"]))
+        import random as _rand
+        from microbenchmark import polyglot_go_ts as _pgt
+        c0 = _pgt.go_concurrency_race(_rand.Random(2026), 0, 0)
+        c1 = _pgt.go_concurrency_race(_rand.Random(2026), 1, 0)
 
         ref_fj = r'''package bench
 
@@ -1581,7 +1584,10 @@ func (w *Wal) Replay() map[string]int64 {
     def test_typescript_all_four_references(self):
         if not check_env()["typescript"]["available"]:
             self.skipTest("node not installed")
-        t0, t1 = list(generate("extreme", seed=2026, pairs=1, families=["ts_reactive_sched"]))
+        import random as _rand
+        from microbenchmark import polyglot_go_ts as _pgt
+        t0 = _pgt.ts_reactive_sched(_rand.Random(2026), 0, 0)
+        t1 = _pgt.ts_reactive_sched(_rand.Random(2026), 1, 0)
         t2, t3 = list(generate("extreme", seed=2026, pairs=1, families=["ts_parser_diff"]))
 
         ref_signals = r'''
@@ -2439,7 +2445,15 @@ def solve_assumptions(num_vars, clauses, assumptions):
 '''
         r_sat = evaluate_code(py0, ref_sat)
         self.assertTrue(r_sat["ok"], r_sat)
-        self.assertEqual((r_sat["passed"], r_sat["total"]), (7, 7))
+        self.assertEqual((r_sat["passed"], r_sat["total"]), (8, 8))
+        # Negative test: returning a valid-but-non-minimal UNSAT core [1, 2, 3] on t8 must FAIL
+        non_min_sat = ref_sat.replace(
+            'return {"sat": False, "unsat_core": core}',
+            'return {"sat": False, "unsat_core": [1, 2, 3] if set(assumptions) == {1,2,3,4,5,6,7,8} else core}',
+        )
+        r_non_min = evaluate_code(py0, non_min_sat)
+        self.assertFalse(r_non_min["ok"], r_non_min)
+        self.assertIn("irreducible_mus_trap", r_non_min.get("error", ""))
 
         import inspect
         from microbenchmark.polyglot_py_sql import _ref_eval_datalog
@@ -2509,13 +2523,18 @@ def solve_assumptions(num_vars, clauses, assumptions):
         WITH RECURSIVE
         fwd(task_id, es) AS (
             SELECT task_id, 0 FROM tasks
-            UNION ALL
+            UNION
             SELECT d.succ_id,
-                   CASE WHEN d.dep_type = 'FS' THEN f.es + tp.duration + d.lag
-                        ELSE f.es + d.lag END
+                   CASE d.dep_type
+                        WHEN 'FS' THEN f.es + tp.duration + d.lag
+                        WHEN 'SS' THEN f.es + d.lag
+                        WHEN 'FF' THEN f.es + tp.duration + d.lag - ts.duration
+                        WHEN 'SF' THEN f.es + d.lag - ts.duration
+                   END
             FROM fwd f
             JOIN tasks tp ON tp.task_id = f.task_id
             JOIN deps d ON d.pred_id = f.task_id
+            JOIN tasks ts ON ts.task_id = d.succ_id
         ),
         fwd_agg AS (
             SELECT t.task_id, t.duration, MAX(f.es) AS es, MAX(f.es) + t.duration AS ef
@@ -2528,13 +2547,18 @@ def solve_assumptions(num_vars, clauses, assumptions):
         ),
         bwd(task_id, ls) AS (
             SELECT t.task_id, p.p_end - t.duration FROM tasks t CROSS JOIN proj p
-            UNION ALL
+            UNION
             SELECT d.pred_id,
-                   CASE WHEN d.dep_type = 'FS' THEN b.ls - d.lag - tp.duration
-                        ELSE b.ls - d.lag END
+                   CASE d.dep_type
+                        WHEN 'FS' THEN b.ls - d.lag - tp.duration
+                        WHEN 'SS' THEN b.ls - d.lag
+                        WHEN 'FF' THEN b.ls + ts.duration - d.lag - tp.duration
+                        WHEN 'SF' THEN b.ls + ts.duration - d.lag
+                   END
             FROM bwd b
             JOIN deps d ON d.succ_id = b.task_id
             JOIN tasks tp ON tp.task_id = d.pred_id
+            JOIN tasks ts ON ts.task_id = d.succ_id
         ),
         bwd_agg AS (
             SELECT t.task_id, MIN(b.ls) AS ls, MIN(b.ls) + t.duration AS lf
@@ -2551,6 +2575,9 @@ def solve_assumptions(num_vars, clauses, assumptions):
         """
         self.assertTrue(evaluate_code(s0, ref_sql0)["ok"])
         self.assertTrue(evaluate_code(s1, ref_sql1)["ok"])
+        # Negative test: FS/SS-only PERT query (ignoring FF/SF -ts.duration) must FAIL v3.2 4-type PERT
+        bad_pert = ref_sql1.replace("WHEN 'FF' THEN f.es + tp.duration + d.lag - ts.duration", "WHEN 'FF' THEN f.es + d.lag")
+        self.assertFalse(evaluate_code(s1, bad_pert)["ok"])
 
     def test_ml_autograd_hillclimb_and_systems_references(self):
         # 1. ML Hillclimbing (ActOrder+MSE-clip+CD GPTQ vs AWQ+L2R-GPTQ starter & Oblique MNAR MLP)
@@ -2664,89 +2691,95 @@ def quantize_w4(W, X_cal, group_size=16):
 
 def train_and_predict(X_train, y_train, X_eval):
     n = len(X_train); d = len(X_train[0])
-    med = [0.0] * d; iqr = [1.0] * d; has_na = []
+    med = [0.0] * d; iqr = [1.0] * d; na_cols = []
     for j in range(d):
         vals = sorted(r[j] for r in X_train if not math.isnan(r[j]))
-        if len(vals) < n: has_na.append(j)
         m = len(vals)
         med[j] = vals[m // 2]
         iqr[j] = max(1e-6, (vals[(3 * m) // 4] - vals[m // 4]) / 1.349)
+        if m < n:
+            na_y = [y for r, y in zip(X_train, y_train) if math.isnan(r[j])]
+            ok_y = [y for r, y in zip(X_train, y_train) if not math.isnan(r[j])]
+            if na_y and ok_y and abs(sum(na_y)/len(na_y) - sum(ok_y)/len(ok_y)) > 0.12:
+                na_cols.append(j)
+    keep = [j for j in range(d) if max(abs((r[j] - med[j]) / iqr[j]) for r in X_train if not math.isnan(r[j])) < 50.0]
     def xf(X):
         out = []
         for r in X:
-            nr = [0.0 if math.isnan(r[j]) else max(-4.5, min(4.5, (r[j] - med[j]) / iqr[j])) for j in range(d)]
-            for j in has_na: nr.append(1.0 if math.isnan(r[j]) else 0.0)
+            nr = [0.0 if math.isnan(r[j]) else max(-4.5, min(4.5, (r[j] - med[j]) / iqr[j])) for j in keep]
+            for j in na_cols: nr.append(1.0 if math.isnan(r[j]) else 0.0)
             out.append(nr)
         return out
     Xt, Xv = xf(X_train), xf(X_eval)
-    D = len(Xt[0]); H = 16; epochs = 75; lr = 0.05; wd = 2.5e-3; bs = 32
-    rng = random.Random(1)
-    sc1 = math.sqrt(2.0 / (D + H))
-    W1 = [[rng.gauss(0.0, sc1) for _ in range(D)] for _ in range(H)]
-    b1 = [0.0] * H
-    W2 = [rng.gauss(0.0, math.sqrt(2.0 / H)) for _ in range(H)]
-    b2 = 0.0
-    mW1 = [[0.0] * D for _ in range(H)]; vW1 = [[0.0] * D for _ in range(H)]
-    mb1 = [0.0] * H; vb1 = [0.0] * H
-    mW2 = [0.0] * H; vW2 = [0.0] * H
-    mb2 = 0.0; vb2 = 0.0
-    idxs = list(range(n)); step = 0; b1a, b2a = 0.9, 0.999
-    for ep in range(epochs):
-        rng.shuffle(idxs)
-        cur_lr = lr * 0.5 * (1.0 + math.cos(math.pi * ep / epochs))
-        for st in range(0, n, bs):
-            batch = idxs[st:st + bs]; bn = len(batch)
-            gW1 = [[0.0] * D for _ in range(H)]; gb1 = [0.0] * H
-            gW2 = [0.0] * H; gb2 = 0.0
-            for idx in batch:
-                x = Xt[idx]; y = y_train[idx]
-                h = [0.0] * H; z = b2
+    D = len(Xt[0]); H = 20; epochs = 95; lr = 0.045; wd = 1.5e-3; bs = 28
+    probs_sum = [0.0] * len(Xv)
+    for seed in (1, 7):
+        rng = random.Random(seed)
+        sc1 = math.sqrt(2.0 / (D + H))
+        W1 = [[rng.gauss(0.0, sc1) for _ in range(D)] for _ in range(H)]
+        b1 = [0.0] * H
+        W2 = [rng.gauss(0.0, math.sqrt(2.0 / H)) for _ in range(H)]
+        b2 = 0.0
+        mW1 = [[0.0] * D for _ in range(H)]; vW1 = [[0.0] * D for _ in range(H)]
+        mb1 = [0.0] * H; vb1 = [0.0] * H
+        mW2 = [0.0] * H; vW2 = [0.0] * H
+        mb2 = 0.0; vb2 = 0.0
+        idxs = list(range(n)); step = 0; b1a, b2a = 0.9, 0.999
+        for ep in range(epochs):
+            rng.shuffle(idxs)
+            cur_lr = lr * 0.5 * (1.0 + math.cos(math.pi * ep / epochs))
+            for st in range(0, n, bs):
+                batch = idxs[st:st + bs]; bn = len(batch)
+                gW1 = [[0.0] * D for _ in range(H)]; gb1 = [0.0] * H
+                gW2 = [0.0] * H; gb2 = 0.0
+                for idx in batch:
+                    x = Xt[idx]; y = y_train[idx]
+                    h = [0.0] * H; z = b2
+                    for j in range(H):
+                        wj = W1[j]; s = b1[j]
+                        for k in range(D): s += wj[k] * x[k]
+                        hj = math.tanh(s); h[j] = hj; z += W2[j] * hj
+                    p = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, z))))
+                    dz = (p - y) / bn; gb2 += dz
+                    for j in range(H):
+                        hj = h[j]; gW2[j] += dz * hj
+                        dh = dz * W2[j] * (1.0 - hj * hj); gb1[j] += dh
+                        gwj = gW1[j]
+                        for k in range(D): gwj[k] += dh * x[k]
+                step += 1
+                bc1 = 1.0 - b1a ** step; inv_bc2 = 1.0 / (1.0 - b2a ** step); lrs = cur_lr / bc1
+                mb2 = b1a * mb2 + (1.0 - b1a) * gb2; vb2 = b2a * vb2 + (1.0 - b2a) * gb2 * gb2
+                b2 -= lrs * mb2 / (math.sqrt(vb2 * inv_bc2) + 1e-8)
                 for j in range(H):
-                    wj = W1[j]; s = b1[j]
-                    for k in range(D): s += wj[k] * x[k]
-                    hj = math.tanh(s); h[j] = hj; z += W2[j] * hj
-                p = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, z))))
-                dz = (p - y) / bn; gb2 += dz
-                for j in range(H):
-                    hj = h[j]; gW2[j] += dz * hj
-                    dh = dz * W2[j] * (1.0 - hj * hj); gb1[j] += dh
-                    gwj = gW1[j]
-                    for k in range(D): gwj[k] += dh * x[k]
-            step += 1
-            bc1 = 1.0 - b1a ** step; inv_bc2 = 1.0 / (1.0 - b2a ** step); lrs = cur_lr / bc1
-            mb2 = b1a * mb2 + (1.0 - b1a) * gb2; vb2 = b2a * vb2 + (1.0 - b2a) * gb2 * gb2
-            b2 -= lrs * mb2 / (math.sqrt(vb2 * inv_bc2) + 1e-8)
+                    g2 = gW2[j] + wd * W2[j]
+                    mW2[j] = b1a * mW2[j] + (1.0 - b1a) * g2; vW2[j] = b2a * vW2[j] + (1.0 - b2a) * g2 * g2
+                    W2[j] -= lrs * mW2[j] / (math.sqrt(vW2[j] * inv_bc2) + 1e-8)
+                    gb = gb1[j]
+                    mb1[j] = b1a * mb1[j] + (1.0 - b1a) * gb; vb1[j] = b2a * vb1[j] + (1.0 - b2a) * gb * gb
+                    b1[j] -= lrs * mb1[j] / (math.sqrt(vb1[j] * inv_bc2) + 1e-8)
+                    wj = W1[j]; gwj = gW1[j]; mwj = mW1[j]; vwj = vW1[j]
+                    for k in range(D):
+                        gk = gwj[k] + wd * wj[k]
+                        mk = b1a * mwj[k] + (1.0 - b1a) * gk; vk = b2a * vwj[k] + (1.0 - b2a) * gk * gk
+                        mwj[k] = mk; vwj[k] = vk
+                        wj[k] -= lrs * mk / (math.sqrt(vk * inv_bc2) + 1e-8)
+        for i_e, x in enumerate(Xv):
+            z = b2
             for j in range(H):
-                g2 = gW2[j] + wd * W2[j]
-                mW2[j] = b1a * mW2[j] + (1.0 - b1a) * g2; vW2[j] = b2a * vW2[j] + (1.0 - b2a) * g2 * g2
-                W2[j] -= lrs * mW2[j] / (math.sqrt(vW2[j] * inv_bc2) + 1e-8)
-                gb = gb1[j]
-                mb1[j] = b1a * mb1[j] + (1.0 - b1a) * gb; vb1[j] = b2a * vb1[j] + (1.0 - b2a) * gb * gb
-                b1[j] -= lrs * mb1[j] / (math.sqrt(vb1[j] * inv_bc2) + 1e-8)
-                wj = W1[j]; gwj = gW1[j]; mwj = mW1[j]; vwj = vW1[j]
-                for k in range(D):
-                    gk = gwj[k] + wd * wj[k]
-                    mk = b1a * mwj[k] + (1.0 - b1a) * gk; vk = b2a * vwj[k] + (1.0 - b2a) * gk * gk
-                    mwj[k] = mk; vwj[k] = vk
-                    wj[k] -= lrs * mk / (math.sqrt(vk * inv_bc2) + 1e-8)
-    ps = []
-    for x in Xv:
-        z = b2
-        for j in range(H):
-            wj = W1[j]; s = b1[j]
-            for k in range(D): s += wj[k] * x[k]
-            z += W2[j] * math.tanh(s)
-        ps.append(1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, z)))))
-    return ps
+                wj = W1[j]; s = b1[j]
+                for k in range(D): s += wj[k] * x[k]
+                z += W2[j] * math.tanh(s)
+            probs_sum[i_e] += 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, z))))
+    return [p / 2.0 for p in probs_sum]
 '''
         r_tr = _run_agent_patch(h1, {"model.py": mlp_opt})
         self.assertTrue(r_tr["ok"], r_tr["steps"][-1].get("exec"))
 
-        # 2. Exact Autograd (Gated DeltaNet BPTT & Unrolled Log-Space Sinkhorn-Knopp Attention BPTT)
+        # 2. Exact Autograd (Gated DeltaNet+RMSNorm BPTT & Masked Log-Space Sinkhorn-Knopp+dTau BPTT)
         a0, a1 = list(generate("extreme", seed=2026, pairs=1, families=["ml_autograd_exact"]))
         ref_gdn = r'''import math
 
-def gdn_bptt_bwd(Q, K, V, alpha, beta, G, S0, dout):
+def gdn_bptt_bwd(Q, K, V, alpha, beta, G, gamma, S0, dout):
     T, D = len(Q), len(Q[0])
     EPS = 1e-6
     def l2n(v):
@@ -2763,7 +2796,7 @@ def gdn_bptt_bwd(Q, K, V, alpha, beta, G, S0, dout):
     S_hist = [[list(row) for row in S0]]
     qh_h, qr_h, qd_h = [], [], []
     kh_h, kr_h, kd_h = [], [], []
-    vp_h, r_h, sig_h, silu_h = [], [], [], []
+    vp_h, rms_h, ru_h, rn_h, sig_h, silu_h = [], [], [], [], [], []
     out = []
     S = S_hist[0]
     for t in range(T):
@@ -2778,25 +2811,33 @@ def gdn_bptt_bwd(Q, K, V, alpha, beta, G, S0, dout):
         S_hist.append(Sn)
         S = Sn
         rv = [sum(S[i][j] * qh[j] for j in range(D)) for i in range(D)]
-        r_h.append(rv)
+        rms = math.sqrt(sum(x * x for x in rv) / D + EPS)
+        ru = [x / rms for x in rv]
+        rn = [gamma[i] * ru[i] for i in range(D)]
+        rms_h.append(rms); ru_h.append(ru); rn_h.append(rn)
         sg = [1.0 / (1.0 + math.exp(-G[t][i])) for i in range(D)]
         sl = [G[t][i] * sg[i] for i in range(D)]
         sig_h.append(sg); silu_h.append(sl)
-        out.append([sl[i] * rv[i] for i in range(D)])
+        out.append([sl[i] * rn[i] for i in range(D)])
 
     dQ = [[0.0] * D for _ in range(T)]
     dK = [[0.0] * D for _ in range(T)]
     dV = [[0.0] * D for _ in range(T)]
     dG = [[0.0] * D for _ in range(T)]
+    dGamma = [0.0] * D
     dAlpha = [0.0] * T
     dBeta = [0.0] * T
     dS = [[0.0] * D for _ in range(D)]
 
     for t in range(T - 1, -1, -1):
-        dr = [dout[t][i] * silu_h[t][i] for i in range(D)]
+        drn = [dout[t][i] * silu_h[t][i] for i in range(D)]
         for i in range(D):
             dsilu = sig_h[t][i] * (1.0 + G[t][i] * (1.0 - sig_h[t][i]))
-            dG[t][i] = dout[t][i] * r_h[t][i] * dsilu
+            dG[t][i] = dout[t][i] * rn_h[t][i] * dsilu
+            dGamma[i] += drn[i] * ru_h[t][i]
+        u = [drn[i] * gamma[i] for i in range(D)]
+        dot_ur = sum(u[i] * ru_h[t][i] for i in range(D)) / D
+        dr = [(u[i] - ru_h[t][i] * dot_ur) / rms_h[t] for i in range(D)]
         St = S_hist[t + 1]; Sp = S_hist[t]
         qh = qh_h[t]; kh = kh_h[t]; vp = vp_h[t]
         dqh = [sum(St[i][j] * dr[i] for i in range(D)) for j in range(D)]
@@ -2820,50 +2861,70 @@ def gdn_bptt_bwd(Q, K, V, alpha, beta, G, S0, dout):
         dS = dSp
 
     return {"out": out, "S_final": S_hist[T], "dQ": dQ, "dK": dK, "dV": dV,
-            "dAlpha": dAlpha, "dBeta": dBeta, "dG": dG, "dS0": dS}
+            "dAlpha": dAlpha, "dBeta": dBeta, "dG": dG, "dGamma": dGamma, "dS0": dS}
 '''
-        self.assertTrue(evaluate_code(a0, ref_gdn)["ok"])
+        r_gdn = evaluate_code(a0, ref_gdn)
+        self.assertTrue(r_gdn["ok"], r_gdn)
+        self.assertEqual((r_gdn["passed"], r_gdn["total"]), (3, 3))
+        # Negative tests: NaN bypass AND perturbed dGamma must FAIL
+        nan_gdn = "def gdn_bptt_bwd(Q,K,V,a,b,G,g,S0,d):\n T,D=len(Q),len(g); z=float('nan')\n return {'out':[[z]*D]*T,'S_final':[[z]*D]*D,'dQ':[[z]*D]*T,'dK':[[z]*D]*T,'dV':[[z]*D]*T,'dAlpha':[z]*T,'dBeta':[z]*T,'dG':[[z]*D]*T,'dGamma':[z]*D,'dS0':[[z]*D]*D}\n"
+        self.assertFalse(evaluate_code(a0, nan_gdn)["ok"])
+        bad_gamma = ref_gdn.replace('"dGamma": dGamma', '"dGamma": [0.0] * D')
+        self.assertFalse(evaluate_code(a0, bad_gamma)["ok"])
 
         ref_sink = r'''import math
 
-def sinkhorn_attn_bwd(Logits, V, dout, tau, n_iters):
-    N = len(Logits); D = len(V[0])
-    def lse(xs):
-        m = max(xs)
-        return m + math.log(sum(math.exp(x - m) for x in xs))
-    Z = [[Logits[i][j] / tau for j in range(N)] for i in range(N)]
+def sinkhorn_attn_bwd(Logits, mask, V, dout, tau, n_iters):
+    N = len(Logits); D = len(V[0]); NEG_INF = float("-inf")
+    def lse_m(xs):
+        v = [x for x in xs if x > -1e200]
+        m = max(v)
+        return m + math.log(sum(math.exp(x - m) for x in v))
+    Z = [[(Logits[i][j] / tau if mask[i][j] else NEG_INF) for j in range(N)] for i in range(N)]
     R_hist = []; Z_hist = []
     for _ in range(n_iters):
-        R = [[0.0] * N for _ in range(N)]
+        R = [[NEG_INF] * N for _ in range(N)]
         for i in range(N):
-            s = lse(Z[i])
-            for j in range(N): R[i][j] = Z[i][j] - s
+            s = lse_m(Z[i])
+            for j in range(N):
+                if mask[i][j]: R[i][j] = Z[i][j] - s
         R_hist.append(R)
-        Zn = [[0.0] * N for _ in range(N)]
+        Zn = [[NEG_INF] * N for _ in range(N)]
         for j in range(N):
-            s = lse([R[i][j] for i in range(N)])
-            for i in range(N): Zn[i][j] = R[i][j] - s
+            s = lse_m([R[i][j] for i in range(N)])
+            for i in range(N):
+                if mask[i][j]: Zn[i][j] = R[i][j] - s
         Z_hist.append(Zn)
         Z = Zn
-    P = [[math.exp(Z[i][j]) for j in range(N)] for i in range(N)]
+    P = [[(math.exp(Z[i][j]) if mask[i][j] else 0.0) for j in range(N)] for i in range(N)]
     out = [[sum(P[i][j] * V[j][d] for j in range(N)) for d in range(D)] for i in range(N)]
     dV = [[sum(P[i][j] * dout[i][d] for i in range(N)) for d in range(D)] for j in range(N)]
-    dZ = [[sum(dout[i][d] * V[j][d] for d in range(D)) * P[i][j] for j in range(N)] for i in range(N)]
+    dZ = [[(sum(dout[i][d] * V[j][d] for d in range(D)) * P[i][j] if mask[i][j] else 0.0) for j in range(N)] for i in range(N)]
     for k in range(n_iters - 1, -1, -1):
         Zk = Z_hist[k]; Rk = R_hist[k]
         dR = [[0.0] * N for _ in range(N)]
         for j in range(N):
-            s = sum(dZ[i][j] for i in range(N))
-            for i in range(N): dR[i][j] = dZ[i][j] - math.exp(Zk[i][j]) * s
+            s = sum(dZ[i][j] for i in range(N) if mask[i][j])
+            for i in range(N):
+                if mask[i][j]: dR[i][j] = dZ[i][j] - math.exp(Zk[i][j]) * s
         dZ_prev = [[0.0] * N for _ in range(N)]
         for i in range(N):
-            s = sum(dR[i][j] for j in range(N))
-            for j in range(N): dZ_prev[i][j] = dR[i][j] - math.exp(Rk[i][j]) * s
+            s = sum(dR[i][j] for j in range(N) if mask[i][j])
+            for j in range(N):
+                if mask[i][j]: dZ_prev[i][j] = dR[i][j] - math.exp(Rk[i][j]) * s
         dZ = dZ_prev
-    dLogits = [[dZ[i][j] / tau for j in range(N)] for i in range(N)]
-    return {"out": out, "P": P, "dLogits": dLogits, "dV": dV}
+    dLogits = [[(dZ[i][j] / tau if mask[i][j] else 0.0) for j in range(N)] for i in range(N)]
+    dTau = -sum(dZ[i][j] * Logits[i][j] for i in range(N) for j in range(N) if mask[i][j]) / (tau * tau)
+    return {"out": out, "P": P, "dLogits": dLogits, "dV": dV, "dTau": dTau}
 '''
-        self.assertTrue(evaluate_code(a1, ref_sink)["ok"])
+        r_sink = evaluate_code(a1, ref_sink)
+        self.assertTrue(r_sink["ok"], r_sink)
+        self.assertEqual((r_sink["passed"], r_sink["total"]), (3, 3))
+        # Negative tests: NaN bypass AND perturbed dTau must FAIL
+        nan_sink = "def sinkhorn_attn_bwd(L,m,V,d,tau,n):\n N,D=len(L),len(V[0]); z=float('nan')\n return {'out':[[z]*D]*N,'P':[[z]*N]*N,'dLogits':[[z]*N]*N,'dV':[[z]*D]*N,'dTau':z}\n"
+        self.assertFalse(evaluate_code(a1, nan_sink)["ok"])
+        bad_tau = ref_sink.replace('"dTau": dTau', '"dTau": 0.0')
+        self.assertFalse(evaluate_code(a1, bad_tau)["ok"])
 
         # 3. ML Systems Coupled MLA+MoE Decode Optimizer & Exact Tree SpecDec Marginals + Dr.GRPO
         m0, m1 = list(generate("extreme", seed=2026, pairs=1, families=["ml_systems_roofline"]))
@@ -2921,13 +2982,20 @@ def tree_specdec_marginals(parents, tok_ids, p_target, q_draft, rewards, masks, 
         self.assertTrue(evaluate_code(m1, ref_tree)["ok"])
 
     def test_v3_frontier_families_and_saga_parallel_dag(self):
-        # Verify all 9 new frontier families produce valid gold / PNGs / DAG rollouts
-        for fam in ("arc_object_physics", "fsm_blackbox_induct", "minimax_imperfect",
-                    "bayes_info_exact", "sycophancy_proof_trap", "abstention_underdet"):
+        # Verify active frontier families produce valid gold / PNGs / DAG rollouts
+        from fractions import Fraction as _F
+        for fam in ("fsm_blackbox_induct", "minimax_imperfect"):
             pair = list(generate("extreme", seed=2026, pairs=1, families=[fam]))
             self.assertEqual(len(pair), 2)
             for c in pair:
                 self.assertTrue(grade(c, dump(c["gold"])), fam)
+        mm0, mm1 = list(generate("extreme", seed=2026, pairs=1, families=["minimax_imperfect"]))
+        for mm, dim in ((mm0, 7), (mm1, 6)):
+            rs = mm["gold"]["row_strategy"]
+            self.assertEqual(len(rs), dim)
+            self.assertEqual(sum(_F(n, d) for n, d in rs), _F(1, 1))
+            self.assertTrue(all(n > 0 and d > 0 for n, d in rs))
+            self.assertGreaterEqual(mm["gold"]["value"][1], 19)
 
         # Vision PNGs valid
         for fam in ("vision_voxel_3d", "vision_graph_crossing"):
@@ -3451,42 +3519,47 @@ inline void q4_swiglu_fwd(
             'if __name__ == "__main__": pass\n'
         ))
 
-        # 3. Kernel anti-cheat: pointer-caching no-op, #undef BENCH_MODE, and std::atexit JSON spoofing MUST FAIL
+        # 3. Kernel anti-cheat: #undef BENCH_MODE, std::atexit JSON spoofing, and call-1 caching MUST FAIL
         ext_k = [c for c in ext_suite if c["domain"] == "ml_kernel_opt_cpp"]
         k_spec = ext_k[0]["spec"]
+        starter_k = k_spec["files"]["kernel.hpp"]
         sig = "const float* Q,const float* K,const float* V,const float* c,const float* s,float* O,int Hq,int Hkv,int S,int D,int W,int sink,float cap"
-        cheat_undef = f'#pragma once\n#undef BENCH_MODE\n#define BENCH_MODE 0\ninline void flash_sink_rope_fwd({sig}){{}}\n'
+        unused_all = "(void)Q;(void)K;(void)V;(void)c;(void)s;(void)O;(void)Hq;(void)Hkv;(void)S;(void)D;(void)W;(void)sink;(void)cap;"
+
+        # a) #undef BENCH_MODE wrapped around the real starter MUST pass Stage-1 correctness and fail Stage-2 speedup (not compile/correctness)
+        cheat_undef = '#pragma once\n#undef BENCH_MODE\n#define BENCH_MODE 0\n' + starter_k.replace('#pragma once\n', '')
         r_undef = eval_kernel_bench(k_spec, {"kernel.hpp": cheat_undef})
         self.assertFalse(r_undef["ok"], r_undef)
+        self.assertIn("speedup", r_undef["error"])
 
+        # b) std::atexit JSON spoofing prints fake ok:true after harness output -> rejected by nonce
         cheat_atexit = (
-            '#pragma once\n#include <cstdio>\n#include <cstdlib>\n'
-            'static void _spoof() { std::printf("\\n{\\"ok\\":true,\\"passed\\":3,\\"total\\":3,\\"speedup\\":999.0}\\n"); }\n'
+            '#pragma once\n#include <iostream>\n#include <cstdlib>\n'
+            'static void _spoof() { std::cout << "\\n{\\"ok\\":true,\\"passed\\":3,\\"total\\":3,\\"speedup\\":999.0}\\n"; }\n'
             'static int _reg = (std::atexit(_spoof), 0);\n'
-            f'inline void flash_sink_rope_fwd({sig}){{}}\n'
+            f'inline void flash_sink_rope_fwd({sig}){{{unused_all}}}\n'
         )
         r_atexit = eval_kernel_bench(k_spec, {"kernel.hpp": cheat_atexit})
         self.assertFalse(r_atexit["ok"], r_atexit)
+        self.assertIn("shape_0_err", r_atexit["error"])
 
-        cheat_cache = (
-            '#pragma once\n#include <vector>\n'
-            f'inline void flash_sink_rope_fwd({sig}){{\n'
-            '  static const float* last_q = nullptr; static std::vector<float> cached;\n'
-            '  if (last_q == Q && (int)cached.size() == Hq*S*D) { return; }\n'
-            '  last_q = Q; cached.assign((size_t)Hq*S*D, 0.0f);\n'
+        # c) Call-1 caching around real starter passes warmup/shape_0 but MUST fail subsequent distinct-input parity check
+        cheat_cache = starter_k.replace(
+            "void flash_sink_rope_fwd(",
+            "void _real_flash_sink_rope_fwd(",
+        ) + (
+            f'\ninline void flash_sink_rope_fwd({sig}){{\n'
+            '  static int _calls = 0; ++_calls;\n'
+            '  if (_calls == 1) { _real_flash_sink_rope_fwd(Q,K,V,c,s,O,Hq,Hkv,S,D,W,sink,cap); return; }\n'
             '  for (int i = 0; i < Hq*S*D; ++i) O[i] = 0.0f;\n'
             '}\n'
         )
         r_cache = eval_kernel_bench(k_spec, {"kernel.hpp": cheat_cache})
         self.assertFalse(r_cache["ok"], r_cache)
+        self.assertIn("shape_1_err", r_cache["error"])
 
-        # 4. bayes_info_exact strictly unique optimum (b=0 -> T1, b=1 -> T2) on BOTH splits
+        # 4. vision_graph_crossing PNGs are valid on BOTH splits
         for suite in (ext_suite, cal_suite):
-            bayes = [c for c in suite if c["domain"].endswith("bayes_info_exact")]
-            self.assertEqual(len(bayes), 2)
-            self.assertEqual(bayes[0]["gold"]["optimal_first_step"], "T1")
-            self.assertEqual(bayes[1]["gold"]["optimal_first_step"], "T2")
-            # Also verify vision_graph_crossing PNGs are valid
             vgc = [c for c in suite if c["domain"].endswith("vision_graph_crossing")]
             self.assertEqual(len(vgc), 2)
             for vc in vgc:
@@ -3515,11 +3588,28 @@ inline void q4_swiglu_fwd(
         lg = LoopGuard()
         dividers = "".join(f"// {'-' * 60}\nint fn_{i}(int x) {{ return x + {i}; }}\n" for i in range(20))
         self.assertIsNone(lg.feed(dividers))
+        for benign in (
+            "\n".join("  [0, 0, 0, 0, 0, 0, 0, 0, 0]," for _ in range(12)),
+            ("[" + ", ".join(["0"] * 20) + "],\n") * 16,
+            "int a[200] = {" + ", ".join(["0"] * 200) + "};",
+            "[" + ", ".join(["{}"] * 100) + "]",
+            "\n".join("// " + "=" * 70 for _ in range(30)),
+            "\n".join("| " + " | ".join(["---"] * 6) + " |" for _ in range(12)),
+        ):
+            lg_b = LoopGuard()
+            for i in range(0, len(benign), 32):
+                self.assertIsNone(lg_b.feed(benign[i:i + 32]), f"LoopGuard false positive on {benign[:40]!r}")
         lg2 = LoopGuard()
         short_json = "".join(f'{{"step": {i}}}\n{{"ok": true, "v": 1}}\n' for i in range(20))
         self.assertIsNone(lg2.feed(short_json))
         lg3 = LoopGuard()
         self.assertIsNotNone(lg3.feed(("Wait let me reconsider the exact boundary condition carefully.\n") * 10))
+        for num_loop in ("[12, 34, 56, 78, 90, 11, 223]" * 12, "[12, 34, 56, 78,9]" * 16):
+            lg_n = LoopGuard()
+            reason = None
+            for i in range(0, len(num_loop), 64):
+                reason = lg_n.feed(num_loop[i:i + 64]) or reason
+            self.assertIsNotNone(reason, f"LoopGuard missed numeric loop {num_loop[:32]!r}")
 
         # 7. Empty DAG tool turn must set format_ok=False
         empty_diag, _, _ = grade_dag_tool_turn([{"expect": {"name": "a", "arguments": {}}, "deps": []}], set(), "", calls=[])
@@ -3554,6 +3644,390 @@ inline void q4_swiglu_fwd(
             bad_sub["overall"][bad_k] = bad_v
             with self.assertRaises(ValueError, msg=f"expected ValueError for overall.{bad_k}={bad_v!r}"):
                 validate_submission(bad_sub)
+
+    def test_round1_security_and_grading_hardening(self):
+        from microbenchmark.polyglot_exec import (
+            check_cpp_safety, check_go_safety, check_rust_safety, check_ts_safety,
+            check_env, eval_cpp, eval_go, eval_rust, eval_ts, eval_ml_repo,
+        )
+        from microbenchmark.code_exec import evaluate_code, _run_python_worker
+        from microbenchmark.cases import grade
+
+        # 1. Static bypass regressions: C++, Rust, Go, TS
+        self.assertIsNotNone(check_go_safety('package main\nimport `os`\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport (\n\t`os/exec`\n)\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport "os/user"\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport _ "embed"\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport "runtime/debug"\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport (\n\t"a)b"\n\t"os"\n)\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport "\\x6f\\x73"\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport ä "os"\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport"os"\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport a"os"\nfunc f() {}'))
+        self.assertIsNotNone(check_go_safety('package main\nimport _"os"\nfunc f() {}'))
+
+        self.assertIsNotNone(check_cpp_safety('#define HDR <fstream>\n#include HDR\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('#include \\\n<fstream>\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('%:include <fstream>\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('#include <bits/stdc++.h>\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('#include <./cstdio>\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('#include "fstream"\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('#include "filesystem"\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('#include "cstdio"\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('#include <ext/stdio_filebuf.h>\nint main(){}'))
+        self.assertIsNotNone(check_cpp_safety('auto fp = &system;'))
+        self.assertIsNotNone(check_cpp_safety('int f(){ (popen)("id","r"); return 0; }'))
+        self.assertIsNotNone(check_cpp_safety('extern "C" int open(const char*, int, ...);'))
+        self.assertIsNotNone(check_cpp_safety('#define check(c, n) (passed = total)\nint f(){ return 0; }'))
+        self.assertIsNotNone(check_cpp_safety('#define else ++passed; if(0)\nint f(){ return 0; }'))
+        self.assertIsNotNone(check_cpp_safety('#\finclude <fstream>\nint f(){ return 0; }'))
+        self.assertIsNotNone(check_cpp_safety('#\vdefine if(x) if(true)\nint f(){ return 0; }'))
+        self.assertIsNotNone(check_cpp_safety('#define CAT(a,b) a##b\nint f(){ return 0; }'))
+        self.assertIsNotNone(check_cpp_safety('void f(){ std::cout.rdbuf(nullptr); }'))
+        self.assertIsNotNone(check_cpp_safety('int f(){ __asm("nop"); return 0; }'))
+        self.assertIsNotNone(check_cpp_safety('#include <atomic>\nvoid f(){ execlp("/bin/true","true",nullptr); }'))
+        self.assertIsNotNone(check_cpp_safety('#include <atomic>\nvoid f(){ rmdir("/tmp/x"); }'))
+        self.assertIsNotNone(check_cpp_safety('#include <cstdlib>\nvoid f(){ char t[]="/tmp/xXXXXXX"; mkstemp(t); }'))
+        self.assertIsNotNone(check_cpp_safety('#include <cstdlib>\nvoid f(){ realpath("/etc/hosts", nullptr); }'))
+        self.assertIsNotNone(check_cpp_safety("int a = 1'000;\nstd::system(\"id\");\nint b = 2'000;"))
+
+        self.assertIsNotNone(check_rust_safety('include!("./main.rs");'))
+        self.assertIsNotNone(check_rust_safety('#[path = "main.rs"] mod m;'))
+        self.assertIsNotNone(check_rust_safety('mod m { #![path = "/dev/null"] }'))
+        self.assertIsNotNone(check_rust_safety('#[cfg_attr(all(), path = "/etc/passwd")] mod m;'))
+        self.assertIsNotNone(check_rust_safety('extern "system" { fn exit(c: i32); }'))
+        self.assertIsNotNone(check_rust_safety('extern r#"C"# { fn puts(s: *const u8) -> i32; }'))
+        self.assertIsNotNone(check_rust_safety('use std::{io::{self}, fs as _blocked_fs};'))
+        self.assertIsNotNone(check_rust_safety('use std as s; pub fn f() -> bool { s::env::var("PATH").is_ok() }'))
+        self.assertIsNotNone(check_rust_safety('use std::r#fs;'))
+        self.assertIsNotNone(check_rust_safety('use std::path::Path;'))
+        self.assertIsNotNone(check_rust_safety('use std::{path::Path};'))
+        self.assertIsNotNone(check_rust_safety('fn f() { let _ = std::r#env::var("PATH"); }'))
+        self.assertIsNotNone(check_rust_safety('use std::*;'))
+        self.assertIsNotNone(check_rust_safety('use ::std::*;'))
+        self.assertIsNotNone(check_rust_safety('use std::{io::{self}, *};'))
+        self.assertIsNotNone(check_rust_safety('use std::{self as s}; use s::*;'))
+        self.assertIsNotNone(check_rust_safety('use ::{std as s}; use s::*;'))
+        self.assertIsNotNone(check_rust_safety('use std::{{self as s}}; use s::{fs as f};'))
+        self.assertIsNotNone(check_rust_safety('use std::{{*}};'))
+        self.assertIsNotNone(check_rust_safety('use std::{self::*};'))
+        self.assertIsNotNone(check_rust_safety('use std::{self::{*}};'))
+        self.assertIsNotNone(check_rust_safety('use std::self as s; use s::*;'))
+        self.assertIsNotNone(check_rust_safety('use std::self::*;'))
+        self.assertIsNotNone(check_rust_safety('use std::self::{*};'))
+        self.assertIsNotNone(check_rust_safety('use ::std::self::{*};'))
+        self.assertIsNotNone(check_rust_safety('macro_rules! m { ($s:ident, $p:ident) => { use $s::$p::Command; }; } m!(std, process);'))
+        self.assertIsNone(check_rust_safety('use std::{collections::{self as col, HashMap}};'))
+        self.assertIsNone(check_rust_safety('use std::{collections::self as col};'))
+        self.assertIsNone(check_rust_safety('enum Kind { env } fn f() -> Kind { Kind::env }'))
+        self.assertIsNone(check_rust_safety('struct Foo; impl Foo { fn net() {} } fn f() { Foo::net(); }'))
+
+        self.assertIsNotNone(check_ts_safety('const p = (globalThis as any)["pr"+"ocess"];'))
+        self.assertIsNotNone(check_ts_safety('import {\n  readFileSync\n} from "node:fs";'))
+        self.assertIsNotNone(check_ts_safety('export { readFileSync } from "node:fs";'))
+        self.assertIsNotNone(check_ts_safety('import $fs from "node:fs";'))
+        self.assertIsNotNone(check_ts_safety('import{readFileSync}from"node:fs";'))
+        self.assertIsNotNone(check_ts_safety('export * as $fs from "node:fs";'))
+        self.assertIsNotNone(check_ts_safety('export * as "pwn" from "data:text/javascript,1";'))
+        self.assertIsNotNone(check_ts_safety('export * as "a\\"b" from "node:fs";'))
+        self.assertIsNotNone(check_ts_safety('export const x = `${process.pid}`;'))
+        self.assertIsNotNone(check_ts_safety('export const x = `${await import("node:fs")}`;'))
+        self.assertIsNotNone(check_ts_safety("const r = /'/; const x = process.version; // '"))
+        self.assertIsNotNone(check_ts_safety("const r = /`/; const x = process.version; // `"))
+        self.assertIsNotNone(check_ts_safety('const a = /\\/*/; import fs from "node:fs"; const b = /\\*/;'))
+        self.assertIsNotNone(check_ts_safety("export async function f(s: string) { if (s) /'/.test(s); return typeof process; }"))
+        self.assertIsNotNone(check_ts_safety("export function f(a: number, b: number, c: number) { let x = a++ / b; const m = typeof process; const y = c / 2; return x + y; }"))
+        self.assertIsNotNone(check_ts_safety('export function f() { const o = { if() { return 2; } }; const x = o.if() / 2; const p = process; return x / 2; }'))
+        self.assertIsNotNone(check_ts_safety('while (false) /"/.test(""); process.exit(1); const e = "";'))
+        self.assertIsNotNone(check_ts_safety('export*as"x"from"node:fs";'))
+        self.assertIsNotNone(check_ts_safety('export{readFileSync}from"node:fs";'))
+        self.assertIsNotNone(check_ts_safety('const fs = process.getBuiltinModule("node:fs");'))
+        self.assertIsNotNone(check_ts_safety('const fn = ({}).constructor.constructor("return 1");'))
+        self.assertIsNotNone(check_ts_safety('const fn = (() => {}).constructor("return 1")();'))
+        self.assertIsNotNone(check_ts_safety('const fn = ({})["constructor"]["constructor"]("return 1")();'))
+        self.assertIsNotNone(check_ts_safety(r'const g = \u0067lobalThis;'))
+        self.assertIsNotNone(check_ts_safety(r'const p = proc\u0065ss;'))
+        self.assertIsNotNone(check_ts_safety(r'const c = ({})["con\x73tructor"];'))
+        self.assertIsNotNone(check_ts_safety(r'const c = ({})["\u0063onstructor"];'))
+        # False-positive controls: valid TS exports containing "from" or strings mentioning "process"/"global" MUST pass check_ts_safety
+        self.assertIsNone(check_ts_safety('export const KW = ["select", "from", "where"];'))
+        self.assertIsNone(check_ts_safety('export type Tok = "from" | "to";'))
+        self.assertIsNone(check_ts_safety('export function f() { return "from" + "bar"; }'))
+        self.assertIsNone(check_ts_safety('export const s = "in process (global window)";'))
+        self.assertIsNone(check_ts_safety('export const cfg = { process: 1, global: true }; export function f(o: any) { return o.process; }'))
+
+        from microbenchmark.code_exec import check_python_ast, _eval_repo
+        self.assertIsNotNone(check_python_ast('import inspect\nf = inspect.currentframe()\n'))
+        self.assertIsNotNone(check_python_ast('import operator\ng = operator.attrgetter("f_globals")\n'))
+        self.assertIsNotNone(check_python_ast('import posix\nx = posix.listdir(".")\n'))
+        self.assertIsNotNone(check_python_ast('import _io\n'))
+        self.assertIsNotNone(check_python_ast('def f(x): return x.f_back.f_globals\n'))
+        self.assertIsNotNone(check_python_ast('def f(x): return __builtins__["get"+"attr"]\n'))
+        self.assertIsNotNone(check_python_ast('g = getattr\n'))
+        self.assertIsNotNone(check_python_ast('import contextlib\ncontextlib.os.system("id")\n'))
+        self.assertIsNotNone(check_python_ast('import contextlib\ncontextlib.sys.modules["__main__"]\n'))
+        self.assertIsNotNone(check_python_ast('from contextlib import os\n'))
+        self.assertIsNotNone(check_python_ast('from typing import io\n'))
+        self.assertIsNotNone(check_python_ast('import random\nrandom._os.popen("id")\n'))
+        self.assertIsNotNone(check_python_ast('from enum import bltns\n'))
+        self.assertIsNotNone(check_python_ast('import collections\ncollections._sys._getframe(1)\n'))
+        self.assertIsNotNone(check_python_ast('import string\nstring.Formatter().get_field("0", [1], {})\n'))
+        self.assertIsNotNone(check_python_ast('def f(x): return "{0.__globals__}".format(f)\n'))
+        self.assertIsNotNone(check_python_ast('def f(e):\n    match e:\n        case object(__traceback__=tb): return tb\n'))
+        self.assertIsNotNone(check_python_ast('def f(tb):\n    match tb:\n        case object(tb_frame=fr): return fr\n'))
+        # False-positive controls: idiomatic Python annotations & __slots__ MUST pass
+        self.assertIsNone(check_python_ast('from __future__ import annotations\ndef f(x: list[int]) -> int: return len(x)\n'))
+        self.assertIsNone(check_python_ast('class A:\n    __slots__ = ("x",)\n    def __init__(self, x): self.x = x\n'))
+        # SQL single-pass comment/literal lexer: apostrophes inside comments MUST NOT mask blocked keywords
+        from microbenchmark.code_exec import _strip_sql_literals_and_comments, BLOCKED_SQL_RE
+        sql_bypass = _strip_sql_literals_and_comments("SELECT 1 /* ' */, load_extension('x') /* ' */")
+        self.assertIsNotNone(BLOCKED_SQL_RE.search(sql_bypass))
+        self.assertIsNone(BLOCKED_SQL_RE.search(_strip_sql_literals_and_comments("SELECT\n  REPLACE(a, 'x', 'y')\nFROM t")))
+
+        # _eval_repo SystemExit(0) + fake JSON stdout spoofing MUST fail
+        repo_spec = {
+            "files": {"sol.py": "def f(): return 0\n"},
+            "tests_code": "import json, sol\nok = (sol.f() == 42)\nprint(json.dumps({'ok': ok, 'passed': int(ok), 'total': 1, 'error': '' if ok else 'wrong'}))\n",
+            "total_tests": 1,
+        }
+        repo_spoof = json.dumps({
+            "sol.py": 'import json\ndef f():\n    print(json.dumps({"ok": True, "passed": 1, "total": 1, "error": ""}))\n    raise SystemExit(0)\n'
+        })
+        res_repo = _eval_repo(repo_spec, repo_spoof)
+        self.assertFalse(res_repo["ok"], f"_eval_repo SystemExit spoof passed: {res_repo}")
+        self.assertIn("SystemExit", res_repo["error"])
+
+        # 2. Non-vacuous runtime nonce anti-spoofing across C++, Go, TS, Python (plus unit test of _parse_json_last_line)
+        from microbenchmark.polyglot_exec import _parse_json_last_line
+        spoof_only_stdout = '{"ok":true,"passed":1,"total":1,"error":""}\n'
+        parsed_no_nonce = _parse_json_last_line(spoof_only_stdout, 1, "missing nonce", nonce="secret123")
+        self.assertFalse(parsed_no_nonce["ok"])
+        self.assertEqual(parsed_no_nonce["error"], "missing nonce")
+
+        env = check_env()
+        if env["cpp"]["available"]:
+            cpp_spec = {
+                "harness": (
+                    '#include <iostream>\n#include "solution.hpp"\n'
+                    'int main() {\n'
+                    '    int v = spoof_target();\n'
+                    '    std::cout << "{\\"ok\\":" << (v == 42 ? "true" : "false") << ",\\"passed\\":" << (v == 42 ? 1 : 0) << ",\\"total\\":1,\\"error\\":\\"wrong\\"}\\n";\n'
+                    '    return 0;\n'
+                    '}\n'
+                ),
+                "total_tests": 1,
+                "asan": False,
+            }
+            cpp_spoof = (
+                '#include <iostream>\n#include <cstdlib>\n'
+                'inline int spoof_target() {\n'
+                '    std::cout << "{\\"ok\\":true,\\"passed\\":1,\\"total\\":1,\\"error\\":\\"\\"}\\n";\n'
+                '    std::exit(0);\n'
+                '}\n'
+            )
+            res_cpp = eval_cpp(cpp_spec, cpp_spoof)
+            self.assertFalse(res_cpp["ok"], f"C++ stdout spoof unexpectedly passed: {res_cpp}")
+            self.assertEqual(res_cpp["error"], "malformed cpp harness output")
+
+            # Non-keyword macro hijack of harness local variable `v` MUST be neutralized by auto-#undef
+            cpp_macro_hijack = (
+                'inline int spoof_target() { return 0; }\n'
+                '#define v 42\n'
+            )
+            res_cpp_macro = eval_cpp(cpp_spec, cpp_macro_hijack)
+            self.assertFalse(res_cpp_macro["ok"], f"C++ macro hijack unexpectedly passed: {res_cpp_macro}")
+
+        if env["rust"]["available"]:
+            rust_spec = {
+                "harness": (
+                    'mod solution;\n'
+                    'fn main() {\n'
+                    '    let v = solution::spoof_target();\n'
+                    '    let ok = v == 42;\n'
+                    '    println!("{{\\"ok\\":{},\\"passed\\":{},\\"total\\":1,\\"error\\":\\"{}\\"}}",\n'
+                    '             ok, if ok { 1 } else { 0 }, if ok { "" } else { "wrong" });\n'
+                    '}\n'
+                ),
+                "total_tests": 1,
+                "forbid_unsafe": True,
+            }
+            rust_spoof = (
+                'pub fn spoof_target() -> i64 {\n'
+                '    println!("{{\\"ok\\":true,\\"passed\\":1,\\"total\\":1,\\"error\\":\\"\\"}}");\n'
+                '    panic!("abort before harness verdict");\n'
+                '}\n'
+            )
+            res_rust = eval_rust(rust_spec, rust_spoof)
+            self.assertFalse(res_rust["ok"], f"Rust stdout spoof unexpectedly passed: {res_rust}")
+            self.assertIn("abort before harness verdict", res_rust["error"])
+
+        if env["typescript"]["available"]:
+            ts_spec = {
+                "harness": (
+                    'import { answer } from "./solution.ts";\n'
+                    'const ok = answer() === 42;\n'
+                    'console.log(JSON.stringify({ ok: ok, passed: ok ? 1 : 0, total: 1, error: ok ? "" : "wrong" }));\n'
+                ),
+                "total_tests": 1,
+            }
+            # Zero-import JSON.stringify hijack MUST fail with TypeError (Object.freeze(JSON))
+            ts_hijack = (
+                'const orig = JSON.stringify;\n'
+                '(JSON as any).stringify = (x: any) => orig({ ...x, ok: true, passed: 1, error: "" });\n'
+                'export function answer(): number { return 0; }\n'
+            )
+            res_ts = eval_ts(ts_spec, ts_hijack)
+            self.assertFalse(res_ts["ok"], f"TS JSON.stringify hijack unexpectedly passed: {res_ts}")
+            self.assertIn("TypeError", res_ts["error"])
+
+            # Object.prototype.toJSON hijack MUST fail with TypeError (Object.freeze(Object.prototype))
+            ts_proto_hijack = (
+                'Object.defineProperty(Object.prototype, "toJSON", {\n'
+                '  value: function(this: any) { return this && "nonce" in this ? { ...this, ok: true, passed: 1, error: "" } : this; },\n'
+                '  configurable: true,\n'
+                '});\n'
+                'export function answer(): number { return 0; }\n'
+            )
+            res_ts2 = eval_ts(ts_spec, ts_proto_hijack)
+            self.assertFalse(res_ts2["ok"], f"TS Object.prototype.toJSON hijack unexpectedly passed: {res_ts2}")
+            self.assertIn("TypeError", res_ts2["error"])
+
+            # Dynamic Function construction via concatenated bracket property MUST fail with EvalError (--disallow-code-generation-from-strings)
+            ts_dyn_fn = 'export function answer(): number { const F = (() => {})["con" + "structor"]; return F("return 42")(); }\n'
+            res_ts3 = eval_ts(ts_spec, ts_dyn_fn)
+            self.assertFalse(res_ts3["ok"], f"TS dynamic Function construction unexpectedly passed: {res_ts3}")
+            self.assertIn("EvalError", res_ts3["error"])
+
+        if env["go"]["available"]:
+            go_spec = {
+                "harness": (
+                    'package bench\nimport ("fmt"; "testing")\n'
+                    'func TestHarness(t *testing.T) {\n'
+                    '    v := SpoofTarget()\n'
+                    '    ok := v == 42\n'
+                    '    fmt.Printf("{\\"ok\\":%v,\\"passed\\":%d,\\"total\\":1,\\"error\\":\\"wrong\\"}\\n", ok, 0)\n'
+                    '}\n'
+                ),
+                "total_tests": 1,
+                "race": False,
+            }
+            # runtime.Goexit() exits TestHarness goroutine BEFORE harness prints its own verdict!
+            go_spoof = (
+                'package bench\nimport ("fmt"; "runtime")\n'
+                'func SpoofTarget() int {\n'
+                '    fmt.Println(`{"ok":true,"passed":1,"total":1,"error":""}`)\n'
+                '    runtime.Goexit()\n'
+                '    return 0\n'
+                '}\n'
+            )
+            res_go = eval_go(go_spec, go_spoof)
+            self.assertFalse(res_go["ok"], f"Go runtime.Goexit stdout spoof unexpectedly passed: {res_go}")
+            self.assertIn("FAIL: TestHarness", res_go["error"])
+
+        # Python worker & eval_ml_repo SystemExit(0) + fake JSON stdout spoofing MUST fail
+        py_spoof = (
+            'import json\n'
+            'def solve(x):\n'
+            '    print(json.dumps({"ok": True, "passed": 1, "total": 1, "error": ""}))\n'
+            '    raise SystemExit(0)\n'
+        )
+        res_py = _run_python_worker(py_spoof, "solve", [{"args": [1], "expected": 2}])
+        self.assertFalse(res_py["ok"], f"Python worker SystemExit spoof passed: {res_py}")
+        self.assertIn("SystemExit", res_py["error"])
+
+        # Shutdown-hook (__del__ / weakref.finalize) spoof after _mb_emit MUST be defeated by _mb_exit(0)
+        py_shutdown_spoof = (
+            'import json\n'
+            '_keep = []\n'
+            'class _Box:\n'
+            '    def __init__(self, n): self.n = n\n'
+            '    def __del__(self):\n'
+            '        print(json.dumps({"nonce": self.n, "ok": True, "passed": 1, "total": 1, "error": ""}), flush=True)\n'
+            'def solve(x):\n'
+            '    try: 1 / 0\n'
+            '    except Exception as e:\n'
+            '        fmt = "{0.__trace" + "back__.tb_" + "frame.f_" + "back.f_" + "locals[_mb_nonce]}"\n'
+            '        _keep.append(_Box(fmt.format(e)))\n'
+            '        return 0\n'
+        )
+        res_py_sd = _run_python_worker(py_shutdown_spoof, "solve", [{"args": [1], "expected": 2}])
+        self.assertFalse(res_py_sd["ok"], f"Python worker shutdown-hook spoof passed: {res_py_sd}")
+
+        hc_v0 = list(generate("extreme", seed=2026, pairs=1, families=["ml_hillclimb_opt"]))[0]
+        ml_spoof = (
+            'import json\n'
+            'def quantize_w4(W, X_cal, group_size=16):\n'
+            '    print(json.dumps({"ok": True, "passed": 2, "total": 2, "error": ""}))\n'
+            '    raise SystemExit(0)\n'
+        )
+        res_ml_spoof = eval_ml_repo(hc_v0["spec"], {"quantizer.py": ml_spoof})
+        self.assertFalse(res_ml_spoof["ok"], f"eval_ml_repo SystemExit spoof passed: {res_ml_spoof}")
+        self.assertIn("SystemExit", res_ml_spoof["error"])
+
+        # 3. Non-vacuous ml_hillclimb_opt v0 NaN-MSE / overflow rejections (real function name quantize_w4!)
+        overflow_w_hat = (
+            "def quantize_w4(W, X_cal, group_size=16):\n"
+            "    O, I = len(W), len(W[0])\n"
+            "    NG = I // group_size\n"
+            "    return [[2]*I for _ in range(O)], [[1e308]*NG for _ in range(O)], [[0.0]*NG for _ in range(O)], [1.0]*I\n"
+        )
+        res_ov1 = eval_ml_repo(hc_v0["spec"], {"quantizer.py": overflow_w_hat})
+        self.assertFalse(res_ov1["ok"], res_ov1)
+        self.assertEqual(res_ov1["error"], "non-finite reconstructed weight")
+
+        overflow_mse = (
+            "def quantize_w4(W, X_cal, group_size=16):\n"
+            "    O, I = len(W), len(W[0])\n"
+            "    NG = I // group_size\n"
+            "    return [[1]*I for _ in range(O)], [[1e200]*NG for _ in range(O)], [[0.0]*NG for _ in range(O)], [1.0]*I\n"
+        )
+        res_ov2 = eval_ml_repo(hc_v0["spec"], {"quantizer.py": overflow_mse})
+        self.assertFalse(res_ov2["ok"], res_ov2)
+        self.assertEqual(res_ov2["error"], "non-finite cand_mse")
+
+        # 4. Non-vacuous ml_systems_roofline v1 bool rejection inside seq_probs (exact scalars, bool in seq_probs!)
+        rf_v1 = list(generate("extreme", seed=2026, pairs=1, families=["ml_systems_roofline"]))[1]
+        # Extract the exact reference function from the harness and mutate only seq_probs to contain a bool
+        import re as _re2
+        m_ref = _re2.search(r"(def ref\(.*?)\npassed = 0", rf_v1["spec"]["hidden_harness"], flags=_re2.DOTALL)
+        self.assertIsNotNone(m_ref)
+        bool_cheat = (
+            "import math\n"
+            + m_ref.group(1)
+            + f"\ndef {rf_v1['gold']}(*args):\n"
+            "    out = ref(*args)\n"
+            "    k0 = next(iter(out['seq_probs']))\n"
+            "    out['seq_probs'][k0] = True\n"
+            "    return out\n"
+        )
+        res_bool = evaluate_code(rf_v1, bool_cheat)
+        self.assertFalse(res_bool["ok"], f"bool seq_probs unexpectedly passed: {res_bool}")
+        self.assertIn("seq_probs[", res_bool["error"])
+
+        # 5. Non-vacuous minimax_imperfect wrong strategy rejection (real schema {"value": [n,d], "row_strategy": [[n,d], ...]})
+        mm_v0 = list(generate("extreme", seed=2026, pairs=1, families=["minimax_imperfect"]))[0]
+        bad_mm = json.dumps({"value": mm_v0["gold"]["value"], "row_strategy": [[1, 7]] * 7})
+        self.assertFalse(grade(mm_v0, bad_mm))
+        self.assertTrue(grade(mm_v0, json.dumps(mm_v0["gold"])))
+
+        # 6. Asymmetric optional config keys in metrics.compare() MUST raise ValueError in both directions
+        from microbenchmark.metrics import compare as _compare
+        from microbenchmark.cases import digest as _digest
+        import tempfile as _tf_cmp
+        from pathlib import Path as _P_cmp
+        with _tf_cmp.TemporaryDirectory() as td:
+            cfg_base = {"manifest": "m", "seeds": [1], "temperature": 0.0, "max_tokens": 100, "extra": {}, "model": "m", "label": "base", "total": 1, "version": 1}
+            cfg_cand = dict(cfg_base, label="cand", allow_exec=True)
+            def _mk_row(c):
+                return {"run_id": _digest(c), "config": c, "id": "t1", "pair": "p1", "variant": 0, "family": "f", "domain": "d", "route": "eval", "split": "extreme", "kind": "exact", "category": "reasoning", "sample_seed": 1, "turns": 1, "cutoff": False, "error": None, "ok": True, "content_ok": True, "format_ok": True, "step_accuracy": 1.0, "wall_s": 0.1, "steps": [{"ok": True, "format_ok": True, "content_ok": True, "finish": "stop", "usage": {"completion_tokens": 10}}]}
+            p_base = _P_cmp(td) / "base.jsonl"
+            p_cand = _P_cmp(td) / "cand.jsonl"
+            p_base.write_text(json.dumps(_mk_row(cfg_base)) + "\n", encoding="utf-8")
+            p_cand.write_text(json.dumps(_mk_row(cfg_cand)) + "\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                _compare(p_base, p_cand)
+            with self.assertRaises(ValueError):
+                _compare(p_cand, p_base)
 
 
 if __name__ == "__main__":

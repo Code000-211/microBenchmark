@@ -497,7 +497,7 @@ def cal_go_concurrency_race(r, b, d):
 def _go_repo_pubsub_case(cal=False):
     # Upgraded v3.1: 4-file ~250 LOC Sharded LRU-TTL Cache + Token-Bucket Limiter + Singleflight Coalescer (5 cross-file bugs!)
     typ = "CalSmartCache" if cal else "SmartCache"
-    buggy_clock = '''package bench
+    buggy_clock = f'// {typ} clock module\n' + '''package bench
 
 import "sync/atomic"
 
@@ -518,7 +518,7 @@ func (c *Clock) Advance(deltaMs int64) int64 {
 	return atomic.AddInt64(&c.nowMs, deltaMs)
 }
 '''
-    buggy_limiter = '''package bench
+    buggy_limiter = f'// {typ} limiter module\n' + '''package bench
 
 import "sync"
 
@@ -574,7 +574,7 @@ func (l *KeyLimiter) Allow(key string) bool {
 	return true
 }
 '''
-    buggy_shard = '''package bench
+    buggy_shard = f'// {typ} shard module\n' + '''package bench
 
 import (
 	"container/list"
@@ -1794,7 +1794,7 @@ def _ts_json_patch_case(cal=False):
         "Strict Distributed Invariants (verified across 60 randomized 4-replica out-of-order + duplicate delivery schedules!):\n"
         "1. **Strong Eventual Consistency (SEC):** Every replica receiving the same set of `Op`s in ANY order (including duplicates and non-causal order!) MUST converge to the EXACT same `text()`!\n"
         "2. **Causal Buffering:** If an `insert` op arrives before its left-origin node, OR a delete/undo/redo visibility op arrives before the node it targets, `apply(op)` MUST buffer it and automatically integrate it as soon as its dependencies arrive!\n"
-        "3. **Non-Interleaving Concurrent Typing (RGA sibling ordering):** If replica A inserts `\"hello\"` sequentially at index 0 while replica B concurrently inserts `\"world\"` sequentially at index 0, the converged string MUST be `\"helloworld\"` or `\"worldhello\"` — NEVER interleaved characters like `\"hweolrllod\"`!\n"
+        "3. **Non-Interleaving Concurrent Typing (RGA sibling ordering):** If replica A inserts `\"hello\"` sequentially starting at index 0 (i.e., at indices 0..4) while replica B concurrently inserts `\"world\"` sequentially starting at index 0 (indices 0..4), the converged string MUST be `\"helloworld\"` or `\"worldhello\"` — NEVER interleaved characters like `\"hweolrllod\"`!\n"
         "4. **Convergent Causal Undo/Redo:** Concurrent `delete` + `undo`/`redo` on the same node MUST resolve deterministically across all delivery orders (e.g., Lamport-clock Last-Write-Wins visibility state `(visClock, visReplica, visible)` per node!). Undoing an earlier local edit must affect ONLY that exact node, preserving concurrent remote edits around it.\n"
         "Return ONLY TypeScript code."
     )

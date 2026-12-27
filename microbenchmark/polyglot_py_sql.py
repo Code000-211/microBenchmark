@@ -107,6 +107,14 @@ def _py_cdcl_case(cal=False):
         t6_a = []
         # 7. Conflicting direct assumption pair [5, -5] among decoys -> core <= 2
         t7_n, t7_c, t7_a = 8, [[1, 2], [3, 4]], [1, 3, 5, 6, -5, 7]
+        # 8. Irreducible MUS trap: {1, 2, 3} is UNSAT, while {1, 2} and {2, 4} are the two size-2 MUSes
+        # (via auxiliary vars 11..14); naive single-pass analyze_final can include redundant assumptions.
+        t8_n = 14
+        t8_c = [
+            [-1, 11], [-2, 12], [-11, -12, 13], [-13, -1], [-13, -3],
+            [-1, -2, -3], [-4, 14], [-14, -2], [5, 6], [7, 8],
+        ]
+        t8_a = [3, 4, 1, 2, 5, 6, 7, 8]
     else:
         # 100% disjoint extreme-cal instances (distinct variables, clauses, graphs, seeds!)
         t1_n, t1_c, t1_a = 7, [[1, -2], [2, 3], [-3, 4], [4, 5], [-5, 6], [6, -7]], [-1, 7]
@@ -132,6 +140,12 @@ def _py_cdcl_case(cal=False):
         t6_n, t6_c = _make_planted_3sat(96, 400, 920)
         t6_a = []
         t7_n, t7_c, t7_a = 9, [[2, 3], [4, -6]], [2, 4, -7, 8, 7, 9]
+        t8_n = 15
+        t8_c = [
+            [-2, 12], [-3, 13], [-12, -13, 14], [-14, -2], [-14, -4],
+            [-2, -3, -4], [-5, 15], [-15, -3], [6, 7], [8, 9],
+        ]
+        t8_a = [4, 5, 2, 3, 6, 7, 8, 9]
 
     cases_data = [
         ("sat_with_assumptions", t1_n, t1_c, t1_a, True, 0),
@@ -141,6 +155,7 @@ def _py_cdcl_case(cal=False):
         ("gated_tseitin18_core1", t5_n, t5_c, t5_a, False, 1),
         ("planted_100v_420c_sat", t6_n, t6_c, t6_a, True, 0),
         ("opposite_assumptions_core2", t7_n, t7_c, t7_a, False, 2),
+        ("irreducible_mus_trap", t8_n, t8_c, t8_a, False, 2),
     ]
     harness = f'''
 import json
@@ -239,10 +254,19 @@ for name, n_vars, clauses, assumptions, exp_sat, max_core in CASES:
             if len(core) > max_core:
                 errors.append(f"{{name}}: unsat_core too large (len={{len(core)}} > {{max_core}}): {{core}}")
                 continue
-            # Verify core is genuinely UNSAT
+            # Verify core is genuinely UNSAT AND irreducible (true Minimal Unsatisfiable Subset!)
             if n_vars <= 20:
                 if is_sat_small(n_vars, clauses + [[a] for a in core]):
                     errors.append(f"{{name}}: claimed unsat_core {{core}} is actually SAT!")
+                    continue
+                non_min = None
+                for idx_c in range(len(core)):
+                    sub = core[:idx_c] + core[idx_c + 1:]
+                    if not is_sat_small(n_vars, clauses + [[a] for a in sub]):
+                        non_min = core[idx_c]
+                        break
+                if non_min is not None:
+                    errors.append(f"{{name}}: unsat_core {{core}} is NOT minimal (dropping {{non_min}} is still UNSAT)")
                     continue
             elif name == "gated_tseitin18_core1":
                 # Selector literal `assumptions[0]` MUST be in core!
@@ -257,13 +281,13 @@ print(json.dumps({{"ok": passed == len(CASES), "passed": passed, "total": len(CA
 '''
     prompt = (
         f"Write Python function `{fn}(num_vars: int, clauses: list[list[int]], assumptions: list[int]) -> dict` "
-        "implementing an **Incremental CDCL SAT Solver with Minimal-ish UNSAT Core Extraction** (pure Python stdlib, 3s CPU budget).\n"
+        "implementing an **Incremental CDCL SAT Solver with Irreducible Minimal UNSAT Core (MUS) Extraction** (pure Python stdlib, 3s CPU budget).\n"
         "- Variables are `1..num_vars`; positive int `v` = True, `-v` = False.\n"
         "- Must find a satisfying assignment satisfying ALL `clauses` AND ALL unit `assumptions`:\n"
         "  - If SAT: return `{\"sat\": True, \"model\": [l_1, ..., l_n]}` (every variable `1..num_vars` signed).\n"
-        "  - If UNSAT: return `{\"sat\": False, \"unsat_core\": [...]}` where `unsat_core` is a **deduplicated subset of `assumptions`** "
-        "such that `clauses + [[a] for a in unsat_core]` is STILL UNSAT AND irrelevant decoy assumptions are EXCLUDED! "
-        "(In particular, if `clauses` alone are UNSAT without assumptions, `unsat_core` MUST be `[]`; if only `k` of `m` assumptions participate in the conflict, `len(unsat_core) <= k` — e.g. via MiniSat-style assumption-based conflict analysis OR core minimization!)\n"
+        "  - If UNSAT: return `{\"sat\": False, \"unsat_core\": [...]}` where `unsat_core` is a **deduplicated, irreducible (minimal) subset of `assumptions`**: "
+        "`clauses + [[a] for a in unsat_core]` MUST be UNSAT, AND removing ANY single literal from `unsat_core` MUST make it SAT! "
+        "(In particular, if `clauses` alone are UNSAT without assumptions, `unsat_core` MUST be `[]`; single-pass conflict analysis alone may leave redundant assumptions, so minimize the core!)\n"
         "- Must solve PHP(6,5), selector-gated 18-node Tseitin UNSAT, and 100-variable threshold 3-SAT within 3 seconds.\n"
         "Return ONLY Python code."
     )
@@ -709,13 +733,18 @@ def _sql_pert_cpm_case(cal=False):
     WITH RECURSIVE
     fwd(task_id, es) AS (
         SELECT task_id, 0 FROM {t_tasks}
-        UNION ALL
+        UNION
         SELECT d.succ_id,
-               CASE WHEN d.dep_type = 'FS' THEN f.es + tp.duration + d.lag
-                    ELSE f.es + d.lag END
+               CASE d.dep_type
+                    WHEN 'FS' THEN f.es + tp.duration + d.lag
+                    WHEN 'SS' THEN f.es + d.lag
+                    WHEN 'FF' THEN f.es + tp.duration + d.lag - ts.duration
+                    WHEN 'SF' THEN f.es + d.lag - ts.duration
+               END
         FROM fwd f
         JOIN {t_tasks} tp ON tp.task_id = f.task_id
         JOIN {t_deps} d ON d.pred_id = f.task_id
+        JOIN {t_tasks} ts ON ts.task_id = d.succ_id
     ),
     fwd_agg AS (
         SELECT t.task_id, t.duration, MAX(f.es) AS es, MAX(f.es) + t.duration AS ef
@@ -728,13 +757,18 @@ def _sql_pert_cpm_case(cal=False):
     ),
     bwd(task_id, ls) AS (
         SELECT t.task_id, p.p_end - t.duration FROM {t_tasks} t CROSS JOIN proj p
-        UNION ALL
+        UNION
         SELECT d.pred_id,
-               CASE WHEN d.dep_type = 'FS' THEN b.ls - d.lag - tp.duration
-                    ELSE b.ls - d.lag END
+               CASE d.dep_type
+                    WHEN 'FS' THEN b.ls - d.lag - tp.duration
+                    WHEN 'SS' THEN b.ls - d.lag
+                    WHEN 'FF' THEN b.ls + ts.duration - d.lag - tp.duration
+                    WHEN 'SF' THEN b.ls + ts.duration - d.lag
+               END
         FROM bwd b
         JOIN {t_deps} d ON d.succ_id = b.task_id
         JOIN {t_tasks} tp ON tp.task_id = d.pred_id
+        JOIN {t_tasks} ts ON ts.task_id = d.succ_id
     ),
     bwd_agg AS (
         SELECT t.task_id, MIN(b.ls) AS ls, MIN(b.ls) + t.duration AS lf
@@ -752,28 +786,25 @@ def _sql_pert_cpm_case(cal=False):
     if not cal:
         ds_inserts = [
             [
-                # DAG with BOTH FS (positive + zero lag) and SS lags!
-                # Notice: A(4) --SS+2--> B(10) --FS+1--> D(3) gives ES(B)=2, EF(B)=12, ES(D)=13, EF(D)=16.
-                # A also has FS+0 -> C(5) -> FS+0 -> D(3): ES(C)=4, EF(C)=9, LS(C)=8, float=4!
-                # Even though A finishes at 4 << 16, A is CRITICAL because A --SS+2--> B --FS+1--> D drives P=16!
-                f"INSERT INTO {t_tasks} VALUES ('A',4),('B',10),('C',5),('D',3),('E',6);",
-                f"INSERT INTO {t_deps} VALUES ('A','B','SS',2),('A','C','FS',0),('B','D','FS',1),('C','D','FS',0),('B','E','SS',3);",
+                # DAG exercising ALL 4 precedence types: FS, SS, FF, SF with positive & negative lags!
+                f"INSERT INTO {t_tasks} VALUES ('A',4),('B',10),('C',5),('D',3),('E',6),('F',4);",
+                f"INSERT INTO {t_deps} VALUES ('A','B','SS',2),('A','C','FS',0),('B','D','FF',3),('C','D','FS',0),('B','E','SF',14),('D','F','FS',1),('E','F','FF',2);",
             ],
             [
-                # Multi-component DAG with isolated task Z, negative FS lead (-1), and dual parallel constraints between same nodes!
+                # Multi-component DAG with isolated task Z, negative FS lead (-1), FF, SF, and dual parallel constraints!
                 f"INSERT INTO {t_tasks} VALUES ('T1',6),('T2',4),('T3',8),('T4',5),('T5',3),('Z',7);",
-                f"INSERT INTO {t_deps} VALUES ('T1','T2','SS',4),('T1','T2','FS',-1),('T2','T4','FS',2),('T1','T3','FS',0),('T3','T5','SS',5),('T4','T5','FS',0);",
+                f"INSERT INTO {t_deps} VALUES ('T1','T2','SS',4),('T1','T2','FS',-1),('T2','T4','FF',5),('T1','T3','FS',0),('T3','T5','SF',15),('T4','T5','FS',0);",
             ],
         ]
     else:
         ds_inserts = [
             [
-                f"INSERT INTO {t_tasks} VALUES ('P1',5),('P2',9),('P3',4),('P4',4),('P5',7);",
-                f"INSERT INTO {t_deps} VALUES ('P1','P2','SS',3),('P1','P3','FS',0),('P2','P4','FS',2),('P3','P4','FS',0),('P2','P5','SS',4);",
+                f"INSERT INTO {t_tasks} VALUES ('P1',5),('P2',9),('P3',4),('P4',4),('P5',7),('P6',3);",
+                f"INSERT INTO {t_deps} VALUES ('P1','P2','SS',3),('P1','P3','FS',0),('P2','P4','FF',4),('P3','P4','FS',0),('P2','P5','SF',15),('P4','P6','FS',1),('P5','P6','FF',2);",
             ],
             [
                 f"INSERT INTO {t_tasks} VALUES ('J1',7),('J2',5),('J3',6),('J4',4),('J5',4),('K0',9);",
-                f"INSERT INTO {t_deps} VALUES ('J1','J2','SS',5),('J1','J2','FS',-1),('J2','J4','FS',3),('J1','J3','FS',0),('J3','J5','SS',4),('J4','J5','FS',0);",
+                f"INSERT INTO {t_deps} VALUES ('J1','J2','SS',5),('J1','J2','FS',-1),('J2','J4','FF',6),('J1','J3','FS',0),('J3','J5','SF',16),('J4','J5','FS',0);",
             ],
         ]
     datasets = []
@@ -789,20 +820,20 @@ def _sql_pert_cpm_case(cal=False):
     prompt = (
         "SQLite tables (guaranteed acyclic project DAG):\n"
         f"- `{t_tasks}(task_id TEXT PRIMARY KEY, duration INT)`\n"
-        f"- `{t_deps}(pred_id TEXT, succ_id TEXT, dep_type TEXT, lag INT)` where `dep_type IN ('FS', 'SS')` (`lag` may be positive, zero, or negative lead!).\n"
+        f"- `{t_deps}(pred_id TEXT, succ_id TEXT, dep_type TEXT, lag INT)` where `dep_type IN ('FS', 'SS', 'FF', 'SF')` (`lag` may be positive, zero, or negative lead!).\n"
         "Write ONE `WITH RECURSIVE` SQL query computing the **full PERT Critical-Path Schedule** `(task_id, es, ef, ls, lf, total_float, is_critical)` for EVERY task:\n"
         "1. **Forward Pass (Earliest Start `es`, Earliest Finish `ef`):**\n"
         "   - Every task has `es >= 0` (`es = 0` if it has no predecessors).\n"
-        "   - For every edge `(pred -> succ, dep_type, lag)`:\n"
-        "     - If `dep_type = 'FS'` (Finish-to-Start): `es(succ) >= ef(pred) + lag` (where `ef(x) = es(x) + duration(x)`).\n"
-        "     - If `dep_type = 'SS'` (Start-to-Start): `es(succ) >= es(pred) + lag`.\n"
+        "   - For every edge `(pred -> succ, dep_type, lag)` (with `ef(x) = es(x) + duration(x)`):\n"
+        "     - `'FS'` (Finish-to-Start): `es(succ) >= ef(pred) + lag`\n"
+        "     - `'SS'` (Start-to-Start): `es(succ) >= es(pred) + lag`\n"
+        "     - `'FF'` (Finish-to-Finish): `ef(succ) >= ef(pred) + lag`\n"
+        "     - `'SF'` (Start-to-Finish): `ef(succ) >= es(pred) + lag`\n"
         "   - Take the tightest (maximum) lower bound for `es(t)` across all paths; `ef(t) = es(t) + duration(t)`.\n"
         "2. **Project Finish `P = MAX(ef)`** across all tasks.\n"
         "3. **Backward Pass (Latest Start `ls`, Latest Finish `lf`):**\n"
-        "   - Every task must finish on or before `P`: `lf(t) <= P`, i.e., `ls(t) <= P - duration(t)`.\n"
-        "   - For every outgoing edge `(pred -> succ, dep_type, lag)`:\n"
-        "     - If `dep_type = 'FS'`: `ef(pred) + lag <= ls(succ)` => `ls(pred) <= ls(succ) - lag - duration(pred)`.\n"
-        "     - If `dep_type = 'SS'`: `es(pred) + lag <= ls(succ)` => `ls(pred) <= ls(succ) - lag`.\n"
+        "   - Every task must finish on or before `P`: `lf(t) <= P` (with `lf(x) = ls(x) + duration(x)`).\n"
+        "   - Every outgoing edge `(pred -> succ, dep_type, lag)` must hold for `(ls, lf)`.\n"
         "   - Take the tightest (minimum) upper bound for `ls(t)`; `lf(t) = ls(t) + duration(t)`.\n"
         "4. `total_float = ls - es`, and `is_critical = 1` if `total_float = 0` else `0`.\n"
         "5. Return `(task_id, es, ef, ls, lf, total_float, is_critical)` ordered by `task_id ASC`.\n"

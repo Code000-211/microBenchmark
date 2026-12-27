@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT))
 
 from microbenchmark.html_report import render_report_html
 from microbenchmark.leaderboard import (
+    CURRENT_SUITE_VERSION,
     load_legacy_v1_results,
     load_legacy_v2_results,
     load_results,
@@ -19,11 +20,16 @@ def main():
     results_dir = ROOT / "results"
     docs_dir = ROOT / "docs"
     docs_dir.mkdir(exist_ok=True)
-    entries = load_results(results_dir)
+    all_entries = load_results(results_dir)
+    entries = [
+        e for e in all_entries
+        if (e.get("suite_version") or CURRENT_SUITE_VERSION) == CURRENT_SUITE_VERSION
+    ]
     legacy_v2 = load_legacy_v2_results(results_dir)
     legacy_v1 = load_legacy_v1_results(results_dir)
     print(
-        f"Validated {len(entries)} current v3 submission(s), "
+        f"Validated {len(entries)} current {CURRENT_SUITE_VERSION} submission(s) "
+        f"(of {len(all_entries)} in {results_dir}), "
         f"{len(legacy_v2)} legacy-v2 submission(s), and "
         f"{len(legacy_v1)} legacy-v1 submission(s) from {results_dir}"
     )
@@ -38,7 +44,7 @@ def main():
         legacy_v1_count=len(legacy_v1),
     )
 
-    # Current v3 Leaderboard (docs/index.html)
+    # Current v3.2 Leaderboard (docs/index.html)
     (docs_dir / "index.html").write_text(
         render_leaderboard_html(entries, is_legacy=False, active_tab="v3", **nav_kw),
         encoding="utf-8",
@@ -72,7 +78,7 @@ def main():
         "<p>Legacy submissions are now separated into apples-to-apples archives for <code>v2</code> (64 tasks) and <code>v1</code> (52 tasks).</p>"
         f"<div class='btns'><a href='legacy-v2.html'>Legacy v2 ({len(legacy_v2)})</a>"
         f"<a class='sec' href='legacy-v1.html'>Legacy v1 ({len(legacy_v1)})</a>"
-        f"<a class='sec' href='index.html'>Current v3 ({len(entries)})</a></div>"
+        f"<a class='sec' href='index.html'>Current {CURRENT_SUITE_VERSION} ({len(entries)})</a></div>"
         "</div></body></html>\n"
     )
     (docs_dir / "legacy.html").write_text(legacy_redirect, encoding="utf-8")
@@ -156,7 +162,7 @@ def main():
             "a{display:inline-block;padding:9px 16px;border-radius:8px;background:#238636;color:#fff;text-decoration:none;font-weight:600;font-size:14px}"
             "</style></head><body><div class='card'>"
             "<h1>No reports yet</h1>"
-            "<p>The leaderboard was reset for the 100-task polyglot &amp; ML/kernel <code>v3</code> <code>extreme</code> suite. "
+            "<p>The leaderboard was reset for the 64-task polyglot &amp; ML/kernel <code>v3.2</code> <code>extreme</code> suite. "
             "Submit a PR with a summary JSON in <code>results/</code> to appear here "
             "(<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v2.html'>Legacy v2</a> · "
             "<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v1.html'>Legacy v1</a>).</p>"

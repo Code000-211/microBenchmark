@@ -16,11 +16,25 @@ from . import ml_kernel_tasks  # noqa: F401 - register DeepRSI-style ML & kernel
 from . import v3_frontier  # noqa: F401 - register v3 frontier reasoning, tools, math, safety & vision families
 from .horizon import LONG, TRAIN_LONG
 
-# Retire the 5 saturated v2 coding families from v3 `extreme` & `extreme-cal` so both suites
-# have exactly 50 balanced core families (100 tasks), including 4 tasks x 6 languages in Coding.
-for _ret in ("segtree_beats_full", "bug_witness_set", "repo_multifile_bug", "oi_dsu_rollback", "oi_tree_hld"):
+# Retire saturated / slow-duplicate families from v3.2 `extreme` & `extreme-cal` so both suites
+# are fast, high-signal 64-task frontier benchmarks (32 families x 2 variants) covering all 8 areas & 6 languages.
+for _ret in (
+    "segtree_beats_full", "bug_witness_set", "repo_multifile_bug", "oi_dsu_rollback", "oi_tree_hld",
+    "agentic_long_ctx", "nolima_semantic_8", "tool_recovery_hard", "tool_chain_incident",
+    "lb_min_cost_flow", "sql_fifo_split", "vision_chart_qa", "vision_grid_path",
+    "world_knowledge_hard", "policy_dag_split", "parallel_tool_guard",
+    "abstention_underdet", "sycophancy_proof_trap", "rcpsp_optimal",
+    "arc_object_physics", "bayes_info_exact", "ts_reactive_sched", "go_concurrency_race",
+):
     BANK["extreme"].pop(_ret, None)
-for _ret in ("cal_fp8_arith", "cal_bug_witness", "cal_repo_multifile", "cal_oi_dsu_rollback", "cal_oi_tree_hld"):
+for _ret in (
+    "cal_fp8_arith", "cal_bug_witness", "cal_repo_multifile", "cal_oi_dsu_rollback", "cal_oi_tree_hld",
+    "cal_agentic_long_ctx", "cal_nolima_semantic_8", "cal_tool_recovery_hard", "cal_tool_chain_deploy",
+    "cal_hm_infer", "cal_sql_lifo_wash", "cal_vision_chart_qa", "cal_vision_grid_path",
+    "cal_world_knowledge", "cal_policy_dag_16", "cal_parallel_tool_guard",
+    "cal_abstention_underdet", "cal_sycophancy_proof_trap", "cal_rcpsp_12",
+    "cal_arc_object_physics", "cal_bayes_info_exact", "cal_ts_reactive_sched", "cal_go_concurrency_race",
+):
     BANK["extreme_cal"].pop(_ret, None)
 
 CODING_LANGUAGE_FAMILIES = {
@@ -28,23 +42,20 @@ CODING_LANGUAGE_FAMILIES = {
             "cal_cpp_sbo_hashmap", "cal_cpp_repo_debug", "cal_ml_kernel_opt_cpp"),
     "rust": ("rust_lifetimes_arena", "rust_repo_debug",
              "cal_rust_lifetimes_arena", "cal_rust_repo_debug"),
-    "go": ("go_concurrency_race", "go_repo_debug",
-           "cal_go_concurrency_race", "cal_go_repo_debug"),
-    "typescript": ("ts_reactive_sched", "ts_parser_diff",
-                   "cal_ts_reactive_sched", "cal_ts_parser_diff"),
-    "python": ("lb_min_cost_flow", "py_cdcl_datalog", "ml_hillclimb_opt", "ml_autograd_exact",
-               "cal_hm_infer", "cal_py_cdcl_datalog", "cal_ml_hillclimb_opt", "cal_ml_autograd_exact"),
-    "sql": ("sql_fifo_split", "sql_temporal_graph",
-            "cal_sql_lifo_wash", "cal_sql_temporal_graph"),
+    "go": ("go_repo_debug", "cal_go_repo_debug"),
+    "typescript": ("ts_parser_diff", "cal_ts_parser_diff"),
+    "python": ("py_cdcl_datalog", "ml_hillclimb_opt", "ml_autograd_exact",
+               "cal_py_cdcl_datalog", "cal_ml_hillclimb_opt", "cal_ml_autograd_exact"),
+    "sql": ("sql_temporal_graph", "cal_sql_temporal_graph"),
 }
 
 POLYGLOT_EXTREME_FAMILIES = (
     "cpp_sbo_hashmap", "cpp_repo_debug",
     "rust_lifetimes_arena", "rust_repo_debug",
-    "go_concurrency_race", "go_repo_debug",
-    "ts_reactive_sched", "ts_parser_diff",
-    "lb_min_cost_flow", "py_cdcl_datalog",
-    "sql_fifo_split", "sql_temporal_graph",
+    "go_repo_debug",
+    "ts_parser_diff",
+    "py_cdcl_datalog",
+    "sql_temporal_graph",
 )
 
 ML_KERNEL_EXTREME_FAMILIES = (

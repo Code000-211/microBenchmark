@@ -255,7 +255,11 @@ def matched_completed(a, b, keys):
 def compare(baseline, candidate):
     a, left = checked(baseline)
     b, right = checked(candidate)
-    if a.keys() != b.keys() or any(left[k] != right[k] for k in left if k not in ("label", "model")):
+    if a.keys() != b.keys() or any(
+        left.get(k) != right.get(k)
+        for k in (set(left) | set(right))
+        if k not in ("label", "model")
+    ):
         raise ValueError("paired runs require identical manifest, seeds and sampling settings")
     keys = sorted(a)
     out = paired(a, b, keys)
@@ -386,8 +390,15 @@ def format_compare_table(comparison):
     else:
         lines.append(f"Cutoffs delta: {ai['cutoff_delta']:+d}")
     if "overall_score_delta" in ai:
-        eff_txt = ("-" if ai.get("candidate_token_efficiency") is None
-                   else f"{ai['baseline_token_efficiency']:.2f} -> {ai['candidate_token_efficiency']:.2f} ({ai['token_efficiency_delta']:+.2f})")
+        eff_txt = (
+            "-"
+            if (
+                ai.get("baseline_token_efficiency") is None
+                or ai.get("candidate_token_efficiency") is None
+                or "token_efficiency_delta" not in ai
+            )
+            else f"{ai['baseline_token_efficiency']:.2f} -> {ai['candidate_token_efficiency']:.2f} ({ai['token_efficiency_delta']:+.2f})"
+        )
         lines.append(
             f"Scores: Gesamt={ai['baseline_overall_score']:.2f} -> {ai['candidate_overall_score']:.2f} "
             f"({ai['overall_score_delta']:+.2f}) | Token-Efficiency={eff_txt} | Pareto={ai.get('pareto_status') or '-'}"

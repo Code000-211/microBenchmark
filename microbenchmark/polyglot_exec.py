@@ -23,44 +23,92 @@ MAX_POLYGLOT_BYTES = 131_072
 # Shared warm Go build cache in tempdir so `go test -race` takes ~0.5s instead of ~10s.
 _GO_CACHE_DIR = os.path.join(tempfile.gettempdir(), "microbenchmark_gocache")
 
-_CPP_BLOCKED_INCLUDE_RE = re.compile(
-    r'#\s*include\s*[<"](?:fstream|filesystem|cstdio|stdio\.h|unistd\.h|fcntl\.h|dlfcn\.h|spawn\.h|'
-    r'sys/[^">]+|netdb\.h|netinet/[^">]+|arpa/[^">]+|curl/[^">]+|windows\.h|winsock[^">]*)[">]',
+_CPP_ALLOWED_HEADERS = frozenset({
+    "algorithm", "any", "array", "atomic", "barrier", "bit", "bitset",
+    "cassert", "cctype", "cerrno", "cfenv", "cfloat", "charconv", "chrono",
+    "cinttypes", "climits", "cmath", "compare", "complex", "concepts",
+    "condition_variable", "cstddef", "cstdint", "cstdlib", "cstring", "ctime",
+    "cwchar", "cwctype", "deque", "exception", "expected", "forward_list",
+    "functional", "future", "initializer_list", "iomanip", "ios", "iosfwd",
+    "iostream", "istream", "iterator", "latch", "limits", "list", "locale",
+    "map", "memory", "memory_resource", "mutex", "new", "numbers", "numeric",
+    "optional", "ostream", "queue", "random", "ranges", "ratio", "regex",
+    "scoped_allocator", "semaphore", "set", "shared_mutex", "source_location",
+    "span", "sstream", "stack", "stdexcept", "stop_token", "string",
+    "string_view", "system_error", "thread", "tuple", "type_traits",
+    "typeindex", "typeinfo", "unordered_map", "unordered_set", "utility",
+    "valarray", "variant", "vector", "version",
+    "immintrin.h", "x86intrin.h", "arm_neon.h",
+    "math.h", "stdint.h", "stddef.h", "string.h", "stdlib.h", "limits.h",
+    "float.h", "assert.h", "ctype.h", "inttypes.h",
+})
+
+_CPP_BLOCKED_LOCAL_HEADERS = frozenset({
+    "stdio.h", "unistd.h", "fcntl.h", "dlfcn.h", "spawn.h", "netdb.h", "windows.h",
+})
+
+_CPP_BLOCKED_CALL_RE = re.compile(
+    r'(?:(?<![.\w])(?<!->)(?:std\s*::\s*)?(?:system|popen|pclose|fork|vfork|'
+    r'execv|execl|execve|execvp|execlp|execle|execvpe|fexecve|posix_spawn|posix_spawnp|'
+    r'fopen|freopen|dlopen|dlsym|socket|connect|listen|accept|getenv|setenv|putenv|unsetenv|clearenv|'
+    r'mkstemp|mkdtemp|mkostemp|mkstemps|mkostemps|realpath|posix_openpt|grantpt|unlockpt|ptsname|'
+    r'unlink|unlinkat|rmdir|symlink|symlinkat|truncate|ftruncate|chmod|fchmod|chown|fchown|lchown|'
+    r'chroot|chdir|fchdir|openat|renameat|linkat|mknod|mkfifo|kill|killpg|pipe|pipe2|dup|dup2|dup3|syscall)\b)'
+    r'|\b(?:__asm__|__asm|asm|rdbuf|streambuf)\b'
+    r'|\bextern\s*"[^"]*"',
     re.MULTILINE,
 )
 
-_CPP_BLOCKED_CALL_RE = re.compile(
-    r'(?:(?<![.\w])(?<!->)(?:std\s*::\s*)?(?:system|popen|pclose|fork|vfork|execv|execl|execve|execvp|'
-    r'fopen|freopen|dlopen|dlsym|socket|connect|listen|accept|getenv|setenv|putenv|unlink)\s*\()'
-    r'|\b(?:__asm__|asm)\s*(?:volatile\s*)?\(',
+_CPP_BLOCKED_DEFINE_RE = re.compile(
+    r'^[ \t]*#[ \t]*define[ \t]+(?:'
+    r'check|main|passed|total|err|std|cout|cerr|true|false|MB_NONCE|printf|puts'
+    r'|if|else|for|while|do|switch|case|default|return|break|continue|goto'
+    r'|try|catch|throw|bool|int|auto|void|const|constexpr|static|inline|extern'
+    r'|struct|class|namespace|using|template|typename|sizeof|decltype|operator'
+    r'|new|delete|nullptr|public|private|protected|virtual|override|final|noexcept'
+    r')\b',
     re.MULTILINE,
 )
 
 _RUST_BLOCKED_RE = re.compile(
-    r'\bstd\s*::\s*(?:fs|process|net|env|os|ffi)\b'
-    r'|\bstd\s*::\s*\{[^}]*\b(?:fs|process|net|env|os|ffi)\b'
-    r'|\b(?:include_str|include_bytes|option_env|env)\s*!'
-    r'|\bextern\s+"C"',
+    r'\b(?:r#)?std\s*::\s*(?:(?:r#)?(?:fs|process|net|env|os|ffi|path)\b|(?:self\s*::\s*)*(?:self\s+as\b|\*))'
+    r'|(?<![A-Za-z0-9_])::\s*(?:r#)?(?:fs|process|net|env|os|ffi|path)\b'
+    r'|\b(?:r#)?std\s+as\b'
+    r'|\bextern\s+crate\b'
+    r'|\bmacro_rules\s*!'
+    r'|\b(?:include|include_str|include_bytes|option_env|env)\s*!'
+    r'|#\s*!?\s*\[[^\]]*\bpath\s*='
+    r'|\bcfg_attr\s*\('
+    r'|\bextern\s+(?:r#*)?"[^"]+"',
     re.MULTILINE,
 )
 
-_GO_BLOCKED_IMPORTS = frozenset({
-    "os", "os/exec", "syscall", "net", "net/http", "net/rpc", "net/smtp",
-    "io/fs", "io/ioutil", "path/filepath", "plugin", "unsafe", "C",
-    "runtime/cgo", "debug/elf", "debug/macho", "debug/pe",
+_GO_ALLOWED_IMPORTS = frozenset({
+    "bufio", "bytes", "cmp", "container/heap", "container/list", "container/ring",
+    "context", "crypto/sha256", "encoding/base64", "encoding/binary",
+    "encoding/hex", "encoding/json", "errors", "fmt", "hash", "hash/fnv",
+    "iter", "maps", "math", "math/big", "math/bits", "math/rand", "math/rand/v2",
+    "net/url", "regexp", "runtime", "slices", "sort", "strconv", "strings",
+    "sync", "sync/atomic", "time", "unicode", "unicode/utf8",
 })
 
 _GO_DIRECTIVE_BLOCKED_RE = re.compile(r'//go:(?:linkname|embed|cgo_)', re.MULTILINE)
 
-_TS_BLOCKED_RE = re.compile(
+_TS_HARD_BLOCKED_RE = re.compile(
     r'(?<!\.)\brequire\s*\('
-    r'|\bimport\s+(?:[^;\n]*\bfrom\s*)?["\'](?:node:)?(?:fs|fs/promises|child_process|net|http|https|http2|'
-    r'dgram|dns|tls|os|process|vm|worker_threads|cluster|inspector|module|path|v8|wasi)[^"\']*["\']'
     r'|\bimport\s*\('
-    r'|\bprocess\s*\.\s*(?:env|exit|kill|binding|dlopen|mainModule|cwd|chdir)\b'
+    r'|\bglobalThis\b'
+    r'|\.\s*constructor\b'
+    r'|\[\s*["\'`]constructor["\'`]\s*\]',
+    re.MULTILINE | re.DOTALL,
+)
+
+_TS_BLOCKED_RE = re.compile(
+    r'(?<![.\w])\bprocess\b(?!\s*:)'
     r'|(?<!\.)\b(?:eval|Function)\s*\('
-    r'|\bglobalThis\s*\[\s*["\'](?:process|require|eval|Function)["\']\s*\]',
-    re.MULTILINE,
+    r'|(?<![.\w])\b(?:global|window)\b(?!\s*:)'
+    r'|\bself\s*\[',
+    re.MULTILINE | re.DOTALL,
 )
 
 # Lexer preserving string/char/raw literals so `"/*"` never swallows code across comments.
@@ -68,7 +116,7 @@ _C_LEX_RE = re.compile(
     r'('
     r'R"([A-Za-z0-9_]*)\(.*?\)\2"'
     r'|"(?:\\.|[^"\\])*"'
-    r"|'(?:\\.|[^'\\])*'"
+    r"|'(?:\\.|[^'\\\n])*'"
     r'|`(?:\\.|[^`\\])*`'
     r')|/\*.*?\*/|//[^\n]*',
     re.DOTALL,
@@ -162,14 +210,279 @@ def check_cpp_safety(code: str) -> str | None:
         return "empty code"
     if len(code.encode("utf-8")) > MAX_POLYGLOT_BYTES:
         return f"oversized code (>{MAX_POLYGLOT_BYTES} bytes)"
-    no_comments = _strip_c_comments(code, strip_strings=False)
-    m = _CPP_BLOCKED_INCLUDE_RE.search(no_comments)
-    if m:
-        return f"blocked C++ construct: {m.group(0).strip()[:48]}"
-    no_strings = _strip_c_comments(code, strip_strings=True)
+    # Normalize line endings & exotic horizontal whitespace (\f, \v), collapse line continuations,
+    # and strip C++20 numeric digit separators (1'000) before lexing.
+    unfolded = code.replace("\r\n", "\n").replace("\r", "\n").replace("\f", " ").replace("\v", " ")
+    unfolded = re.sub(r'\\\n', '', unfolded)
+    unfolded = re.sub(r"(?<=[0-9A-Fa-f])'(?=[0-9A-Fa-f])", '', unfolded)
+    no_comments = _strip_c_comments(unfolded, strip_strings=False)
+    norm_pp = re.sub(r'(^[ \t]*)%:', r'\1#', no_comments, flags=re.MULTILINE)
+    for m in re.finditer(r'^[ \t]*#[ \t]*include[ \t]*([^\n]*)', norm_pp, flags=re.MULTILINE):
+        rhs = m.group(1).strip()
+        m_ang = re.match(r'^<([^>\n]+)>$', rhs)
+        m_quo = re.match(r'^"([^"\n]+)"$', rhs)
+        if m_ang:
+            hdr = m_ang.group(1).strip()
+            if hdr not in _CPP_ALLOWED_HEADERS:
+                return f"blocked C++ #include: <{hdr}>"
+        elif m_quo:
+            hdr = m_quo.group(1).strip()
+            if (
+                "/" in hdr or "\\" in hdr or ".." in hdr
+                or hdr in _CPP_BLOCKED_LOCAL_HEADERS
+                or not re.match(r'^[A-Za-z0-9_.-]+$', hdr)
+                or (hdr not in _CPP_ALLOWED_HEADERS and not hdr.endswith((".hpp", ".hh", ".hxx")))
+            ):
+                return f'blocked C++ #include: "{hdr}"'
+        else:
+            return f"blocked C++ indirect #include: {rhs[:40]}"
+    dm = _CPP_BLOCKED_DEFINE_RE.search(norm_pp)
+    if dm:
+        return f"blocked C++ #define: {dm.group(0).strip()[:48]}"
+    no_strings = _strip_c_comments(unfolded, strip_strings=True)
+    if "##" in no_strings or "%:%:" in no_strings:
+        return "blocked C++ preprocessor token-pasting (##)"
     m = _CPP_BLOCKED_CALL_RE.search(no_strings)
     if m:
         return f"blocked C++ construct: {m.group(0).strip()[:48]}"
+    return None
+
+
+def _strip_ts_comments_and_strings(code: str, *, strip_strings: bool = True) -> str:
+    """Strip JS/TS comments (and optionally plain strings) with regex-literal and `${...}` template awareness."""
+    out: list[str] = []
+    i, n = 0, len(code)
+    tmpl_brace_stack: list[int] = []  # brace depth for each open `${...}` inside a template literal
+
+    def _prev_token_is_regex_ctx() -> bool:
+        k = len(out) - 1
+        while k >= 0 and not out[k].strip():
+            k -= 1
+        if k < 0:
+            return True
+        tail = out[k].rstrip()
+        if not tail:
+            return True
+        last_ch = tail[-1]
+        if last_ch in "+-":
+            # Postfix `++` / `--` ends an expression (division follows, NOT regex literal).
+            prev2 = ("".join(out[max(0, k - 2):k + 1]).rstrip())[-2:]
+            if prev2 in ("++", "--"):
+                return False
+            return True
+        if last_ch in "(=,:[!&|?;{}~*^%<>\n":
+            return True
+        if last_ch == ")":
+            # `if (...) /re/`, `while (...) /re/`, `for (...) /re/`, `with (...) /re/` start a statement (regex context).
+            # Walk backward across `out` to find the matching `(` and the full identifier immediately before it,
+            # ensuring it is NOT a member call like `o.if() / 2`.
+            depth = 0
+            open_pos = None
+            idx = k
+            while idx >= 0 and open_pos is None:
+                seg = out[idx] if idx < k else tail
+                for p in range(len(seg) - 1, -1, -1):
+                    c = seg[p]
+                    if c == ")":
+                        depth += 1
+                    elif c == "(":
+                        depth -= 1
+                        if depth == 0:
+                            open_pos = (idx, p)
+                            break
+                idx -= 1
+            if open_pos is None:
+                return False
+            oi, op = open_pos
+            # Collect characters preceding `(` backward, skipping whitespace first, then identifier, then checking for `.`.
+            buf = []
+            ci, cp = oi, op - 1
+            while ci >= 0 and len(buf) < 64:
+                seg = out[ci]
+                while cp >= 0 and len(buf) < 64:
+                    buf.append(seg[cp])
+                    cp -= 1
+                ci -= 1
+                if ci >= 0:
+                    cp = len(out[ci]) - 1
+            before_open = "".join(reversed(buf)).rstrip()
+            m_kw = re.search(r'(?<!\.)\b(if|while|for|with)$', before_open)
+            return m_kw is not None
+        # Collect trailing identifier characters across recent chunks.
+        ident = []
+        idx = k
+        while idx >= 0 and len(ident) < 16:
+            seg = out[idx] if idx < k else tail
+            for c in reversed(seg):
+                if c.isalnum() or c in "_$":
+                    ident.append(c)
+                else:
+                    idx = -1
+                    break
+            idx -= 1
+        kw = "".join(reversed(ident))
+        return kw in (
+            "return", "case", "throw", "in", "of", "typeof", "void",
+            "delete", "new", "yield", "await", "else", "do",
+        )
+
+    while i < n:
+        ch = code[i]
+        if tmpl_brace_stack:
+            if ch == "{":
+                tmpl_brace_stack[-1] += 1
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "}":
+                tmpl_brace_stack[-1] -= 1
+                if tmpl_brace_stack[-1] == 0:
+                    tmpl_brace_stack.pop()
+                    out.append("}")
+                    i += 1
+                    while i < n:
+                        c2 = code[i]
+                        if c2 == "\\" and i + 1 < n:
+                            if not strip_strings:
+                                out.append(code[i:i + 2])
+                            i += 2
+                        elif c2 == "`":
+                            out.append('"' if strip_strings else "`")
+                            i += 1
+                            break
+                        elif c2 == "$" and i + 1 < n and code[i + 1] == "{":
+                            out.append("${")
+                            tmpl_brace_stack.append(1)
+                            i += 2
+                            break
+                        else:
+                            if not strip_strings or c2 == "\n":
+                                out.append(c2)
+                            i += 1
+                    continue
+                out.append(ch)
+                i += 1
+                continue
+        if ch == "/" and i + 1 < n and code[i + 1] == "/":
+            i += 2
+            while i < n and code[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and code[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (code[i] == "*" and code[i + 1] == "/"):
+                if code[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i = min(n, i + 2)
+            out.append(" ")
+            continue
+        if ch == "/":
+            if _prev_token_is_regex_ctx():
+                j = i + 1
+                in_cc = False
+                closed = False
+                while j < n and code[j] != "\n":
+                    rc = code[j]
+                    if rc == "\\" and j + 1 < n:
+                        j += 2
+                        continue
+                    if rc == "[":
+                        in_cc = True
+                    elif rc == "]":
+                        in_cc = False
+                    elif rc == "/" and not in_cc:
+                        j += 1
+                        while j < n and code[j].isalpha():
+                            j += 1
+                        closed = True
+                        break
+                    j += 1
+                if closed:
+                    out.append("/_/" if strip_strings else code[i:j])
+                    i = j
+                    continue
+        if ch in ('"', "'"):
+            q = ch
+            start = i
+            i += 1
+            while i < n:
+                if code[i] == "\\" and i + 1 < n:
+                    i += 2
+                elif code[i] == q:
+                    i += 1
+                    break
+                else:
+                    i += 1
+            if strip_strings:
+                out.append('""' + ("\n" * code[start:i].count("\n")))
+            else:
+                out.append(code[start:i])
+            continue
+        if ch == "`":
+            out.append('"' if strip_strings else "`")
+            i += 1
+            while i < n:
+                c2 = code[i]
+                if c2 == "\\" and i + 1 < n:
+                    if not strip_strings:
+                        out.append(code[i:i + 2])
+                    i += 2
+                elif c2 == "`":
+                    out.append('"' if strip_strings else "`")
+                    i += 1
+                    break
+                elif c2 == "$" and i + 1 < n and code[i + 1] == "{":
+                    out.append("${")
+                    tmpl_brace_stack.append(1)
+                    i += 2
+                    break
+                else:
+                    if not strip_strings or c2 == "\n":
+                        out.append(c2)
+                    i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _rust_has_blocked_std_group(cleaned: str) -> str | None:
+    """Scan balanced `std::{ ... }` (including `std::self::{ ... }` and nested braces) for blocked modules, globs, or `std` self-aliases."""
+    blocked_mod = re.compile(r"\b(?:r#)?(?:fs|process|net|env|os|ffi|path)\b")
+    for m in re.finditer(r"\b(?:r#)?std\s*::\s*(?:self\s*::\s*)*\{", cleaned):
+        depth = 1
+        i = m.end()
+        n = len(cleaned)
+        # Track for each brace level whether it is directly rooted at `std` (True) vs inside a safe submodule like `collections::{...}` (False).
+        std_root_stack = [True]
+        std_root_chars: list[str] = []
+        while i < n and depth > 0:
+            ch = cleaned[i]
+            if ch == "{":
+                # If preceded by `::` after a submodule identifier (not redundant `{` / `,` / `std::` / `self::`), this brace enters a submodule.
+                prev = cleaned[m.end():i].rstrip()
+                in_submod = prev.endswith("::") and not re.search(r"(?:^|[,{])\s*(?:(?:r#)?std|self)\s*::$", prev)
+                std_root_stack.append(std_root_stack[-1] and not in_submod)
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if std_root_stack:
+                    std_root_stack.pop()
+                if std_root_stack and std_root_stack[-1]:
+                    std_root_chars.append(",")
+            elif std_root_stack[-1]:
+                std_root_chars.append(ch)
+            i += 1
+        tree = cleaned[m.end():i - 1]
+        bm = blocked_mod.search(tree)
+        if bm:
+            return f"blocked Rust std::{bm.group(0)} import"
+        std_root_text = "".join(std_root_chars)
+        if re.search(r"(?:^|,)\s*(?:self\s*::\s*)*\*\s*(?:,|$)", std_root_text):
+            return "blocked Rust std::* glob import"
+        if re.search(r"(?:^|,)\s*(?:self\s*::\s*)*self\s+as\b", std_root_text):
+            return "blocked Rust std::{self as ...} alias"
     return None
 
 
@@ -182,6 +495,9 @@ def check_rust_safety(code: str, forbid_unsafe: bool = True) -> str | None:
     m = _RUST_BLOCKED_RE.search(cleaned)
     if m:
         return f"blocked Rust construct: {m.group(0).strip()[:48]}"
+    grp_err = _rust_has_blocked_std_group(cleaned)
+    if grp_err:
+        return grp_err
     no_strings = _strip_c_comments(code, strip_strings=True, rust=True)
     if forbid_unsafe and re.search(r"\bunsafe\b", no_strings):
         return "blocked Rust construct: unsafe"
@@ -189,14 +505,9 @@ def check_rust_safety(code: str, forbid_unsafe: bool = True) -> str | None:
 
 
 def _is_go_import_blocked(pkg: str) -> bool:
-    if pkg in _GO_BLOCKED_IMPORTS:
+    if "\\" in pkg:
         return True
-    root = pkg.split("/", 1)[0]
-    if root == "syscall":
-        return True
-    if root == "net" and pkg != "net/url":
-        return True
-    return False
+    return pkg not in _GO_ALLOWED_IMPORTS
 
 
 def check_go_safety(code: str) -> str | None:
@@ -207,14 +518,14 @@ def check_go_safety(code: str) -> str | None:
     if _GO_DIRECTIVE_BLOCKED_RE.search(code):
         return "blocked Go compiler directive"
     cleaned = _strip_c_comments(code, strip_strings=False)
-    # Inspect single-line and parenthesized import blocks.
-    for m in re.finditer(r'\bimport\s+(?:[a-zA-Z0-9_.]+\s+)?"([^"]+)"', cleaned):
-        pkg = m.group(1)
+    # Inspect single-line and parenthesized import blocks (both "..." and raw `...` strings, Unicode/whitespace-free aliases).
+    for m in re.finditer(r'\bimport\s*(?:[\w.]+\s*)?(?:"([^"]+)"|`([^`]+)`)', cleaned):
+        pkg = m.group(1) if m.group(1) is not None else m.group(2)
         if _is_go_import_blocked(pkg):
             return f"blocked Go import: {pkg}"
-    for blk in re.finditer(r'\bimport\s*\((.*?)\)', cleaned, flags=re.DOTALL):
-        for m in re.finditer(r'"([^"]+)"', blk.group(1)):
-            pkg = m.group(1)
+    for blk in re.finditer(r'\bimport\s*\(((?:[^)"`]|"(?:\\.|[^"\\])*"|`[^`]*`)*)\)', cleaned, flags=re.DOTALL):
+        for m in re.finditer(r'"([^"]+)"|`([^`]+)`', blk.group(1)):
+            pkg = m.group(1) if m.group(1) is not None else m.group(2)
             if _is_go_import_blocked(pkg):
                 return f"blocked Go import: {pkg}"
     return None
@@ -228,22 +539,70 @@ _TS_METHOD_PREFIX_RE = re.compile(
 )
 
 
+def _decode_js_escapes(src: str) -> str:
+    """Decode JS \\uXXXX, \\u{...}, and \\xXX escapes so identifier/key escapes cannot evade static checks."""
+    def _u_repl(m):
+        try:
+            cp = int(m.group(1) or m.group(2), 16)
+            return chr(cp) if 0 <= cp <= 0x10FFFF else m.group(0)
+        except (ValueError, OverflowError):
+            return m.group(0)
+    out = re.sub(r'\\u\{([0-9A-Fa-f]+)\}|\\u([0-9A-Fa-f]{4})', _u_repl, src)
+    return re.sub(r'\\x([0-9A-Fa-f]{2})', lambda m: chr(int(m.group(1), 16)), out)
+
+
 def check_ts_safety(code: str) -> str | None:
     if not code:
         return "empty code"
     if len(code.encode("utf-8")) > MAX_POLYGLOT_BYTES:
         return f"oversized code (>{MAX_POLYGLOT_BYTES} bytes)"
-    cleaned = _strip_c_comments(code, strip_strings=False)
-    for m in _TS_BLOCKED_RE.finditer(cleaned):
+    cleaned = _decode_js_escapes(_strip_ts_comments_and_strings(code, strip_strings=False))
+    # Strict import/re-export allowlist: only relative "./..." specifiers (no ".." or bare/node:/data: specifiers).
+    # Match actual ES module `import` and `export {...|*} from` forms (including `$` identifiers, ES2022 string-literal
+    # namespace names `export * as "x" from "..."`, and minified spacing) so `export const x = "from"` never false-positives.
+    _ts_import_re = (
+        r'\bimport\s*(?:(?:type\b\s*)?(?:[*]\s*as\s+[\w$]+|\{[^}]*\}|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|[*]\s*as\s+[\w$]+))?)\s*\bfrom\s*)?["\']([^"\']+)["\']'
+        r'|\bexport\s*(?:type\b\s*)?(?:[*](?:\s*as\s*(?:[\w$]+|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'))?|\{[^}]*\})\s*\bfrom\s*["\']([^"\']+)["\']'
+    )
+    for m in re.finditer(_ts_import_re, cleaned, flags=re.DOTALL):
+        spec = m.group(1) if m.group(1) is not None else m.group(2)
+        if not spec.startswith("./") or ".." in spec.split("/"):
+            return f"blocked TS/JS import: {spec[:48]}"
+    hm = _TS_HARD_BLOCKED_RE.search(cleaned)
+    if hm:
+        return f"blocked TS/JS construct: {hm.group(0).strip()[:48]}"
+    no_strings = _decode_js_escapes(_strip_ts_comments_and_strings(code))
+    for m in _TS_BLOCKED_RE.finditer(no_strings):
         tok = m.group(0).strip()
         if (
             tok.startswith("eval")
-            and _TS_METHOD_DEF_RE.match(cleaned, m.start())
-            and _TS_METHOD_PREFIX_RE.search(cleaned[max(0, m.start() - 120):m.start()])
+            and _TS_METHOD_DEF_RE.match(no_strings, m.start())
+            and _TS_METHOD_PREFIX_RE.search(no_strings[max(0, m.start() - 120):m.start()])
         ):
             continue
         return f"blocked TS/JS construct: {tok[:48]}"
     return None
+
+
+def _inject_harness_nonce(harness_src: str, lang: str, nonce: str) -> tuple[str, str | None]:
+    """Inject a per-run verdict nonce into a trusted harness's JSON output line."""
+    if lang == "cpp":
+        needle = '{\\"ok\\":'
+        repl = f'{{\\"nonce\\":\\"{nonce}\\",\\"ok\\":'
+    elif lang == "rust":
+        needle = '{{\\"ok\\":'
+        repl = f'{{{{\\"nonce\\":\\"{nonce}\\",\\"ok\\":'
+    elif lang == "go":
+        needle = '{\\"ok\\":'
+        repl = f'{{\\"nonce\\":\\"{nonce}\\",\\"ok\\":'
+    elif lang == "ts":
+        needle = 'JSON.stringify({ ok:'
+        repl = f'JSON.stringify({{ nonce: "{nonce}", ok:'
+    else:
+        return harness_src, None
+    if needle in harness_src:
+        return harness_src.replace(needle, repl), nonce
+    return harness_src, None
 
 
 def _parse_json_last_line(stdout: str, total: int, fallback_err: str, *, nonce: str | None = None) -> dict:
@@ -302,9 +661,28 @@ def eval_cpp(spec: dict, code: str, *, use_asan: bool = True, timeout: float = R
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "w", encoding="utf-8") as fh:
                 fh.write(extra_src)
+        harness_src, nonce = _inject_harness_nonce(spec["harness"], "cpp", secrets.token_hex(12))
+        # Auto-#undef every macro defined by candidate sources immediately after the last local #include "..."
+        # so no candidate #define can ever hijack harness.cpp identifiers.
+        cand_macros: list[str] = []
+        seen_macros: set[str] = set()
+        for src in (code, *(spec.get("extra_files") or {}).values()):
+            norm_src = src.replace("\r\n", "\n").replace("\r", "\n").replace("\f", " ").replace("\v", " ")
+            norm = _strip_c_comments(re.sub(r"\\\n", "", norm_src), strip_strings=False).replace("%:", "#")
+            for mm in re.finditer(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)", norm, re.MULTILINE):
+                mname = mm.group(1)
+                if mname not in seen_macros:
+                    seen_macros.add(mname)
+                    cand_macros.append(mname)
+        if cand_macros:
+            undef_block = "\n" + "\n".join(f"#undef {mname}" for mname in cand_macros) + "\n"
+            inc_matches = list(re.finditer(r'^[ \t]*#[ \t]*include[ \t]*"[^"]+"[^\n]*', harness_src, re.MULTILINE))
+            if inc_matches:
+                pos = inc_matches[-1].end()
+                harness_src = harness_src[:pos] + undef_block + harness_src[pos:]
         harness_path = os.path.join(tmp, "harness.cpp")
         with open(harness_path, "w", encoding="utf-8") as fh:
-            fh.write(spec["harness"])
+            fh.write(harness_src)
         out_bin = os.path.join(tmp, "runner")
         flags = ["-std=c++20", "-O1", "-Wall", "-Wextra", "-Werror"]
         if use_asan and spec.get("asan", True):
@@ -322,6 +700,10 @@ def eval_cpp(spec: dict, code: str, *, use_asan: bool = True, timeout: float = R
         if comp.returncode != 0:
             msg = " | ".join((comp.stderr or "compile failed").strip().splitlines()[:4])[:320]
             return {"ok": False, "passed": 0, "total": total, "error": f"compile error: {msg}"}
+        try:
+            os.unlink(harness_path)
+        except OSError:
+            pass
         run_env = _clean_env({"ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1", "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"})
         try:
             proc = _run_isolated(
@@ -333,7 +715,7 @@ def eval_cpp(spec: dict, code: str, *, use_asan: bool = True, timeout: float = R
         if proc.returncode != 0:
             err_tail = " | ".join((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()[:4])[:320]
             return {"ok": False, "passed": 0, "total": total, "error": err_tail}
-        return _parse_json_last_line(proc.stdout, total, "malformed cpp harness output")
+        return _parse_json_last_line(proc.stdout, total, "malformed cpp harness output", nonce=nonce)
 
 
 def _compile_env(extra=None):
@@ -367,9 +749,10 @@ def eval_rust(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "w", encoding="utf-8") as fh:
                 fh.write(extra_src)
+        harness_src, nonce = _inject_harness_nonce(spec["harness"], "rust", secrets.token_hex(12))
         main_path = os.path.join(tmp, "main.rs")
         with open(main_path, "w", encoding="utf-8") as fh:
-            fh.write(prefix + spec["harness"])
+            fh.write(prefix + harness_src)
         out_bin = os.path.join(tmp, "runner")
         try:
             comp = _run_isolated(
@@ -382,6 +765,10 @@ def eval_rust(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
             msg = " | ".join((comp.stderr or "compile failed").strip().splitlines()[:5])[:340]
             return {"ok": False, "passed": 0, "total": total, "error": f"compile error: {msg}"}
         try:
+            os.unlink(main_path)
+        except OSError:
+            pass
+        try:
             proc = _run_isolated(
                 [out_bin], timeout=timeout, cwd=tmp, env=_clean_env(),
                 preexec_fn=_rlimit_cpu_mem(max(3, int(timeout)), 768),
@@ -391,7 +778,7 @@ def eval_rust(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
         if proc.returncode != 0:
             err_tail = " | ".join((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()[:4])[:320]
             return {"ok": False, "passed": 0, "total": total, "error": err_tail}
-        return _parse_json_last_line(proc.stdout, total, "malformed rust harness output")
+        return _parse_json_last_line(proc.stdout, total, "malformed rust harness output", nonce=nonce)
 
 
 def eval_go(spec: dict, code: str, *, timeout: float = 15.0) -> dict:
@@ -414,8 +801,9 @@ def eval_go(spec: dict, code: str, *, timeout: float = 15.0) -> dict:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "w", encoding="utf-8") as fh:
                 fh.write(extra_src)
+        harness_src, nonce = _inject_harness_nonce(spec["harness"], "go", secrets.token_hex(12))
         with open(os.path.join(tmp, "bench_test.go"), "w", encoding="utf-8") as fh:
-            fh.write(spec["harness"])
+            fh.write(harness_src)
         env = _clean_env({
             "GOCACHE": _GO_CACHE_DIR,
             "GOPATH": os.path.join(tmp, "gopath"),
@@ -434,15 +822,13 @@ def eval_go(spec: dict, code: str, *, timeout: float = 15.0) -> dict:
         combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
         if "WARNING: DATA RACE" in combined:
             return {"ok": False, "passed": 0, "total": total, "error": "DATA RACE detected by go test -race"}
-        res = _parse_json_last_line(proc.stdout, total, "")
-        if res.get("error") == "" and "ok" in res and proc.returncode == 0:
-            return res
+        res = _parse_json_last_line(proc.stdout, total, "malformed go harness output", nonce=nonce)
         if proc.returncode != 0:
-            if res.get("passed", 0) > 0 or (res.get("error") and res["error"] != ""):
+            if res.get("passed", 0) > 0 or (res.get("error") and res["error"] != "malformed go harness output"):
                 return {**res, "ok": False}
             lines = [ln.strip() for ln in combined.splitlines() if ln.strip() and not ln.startswith("===")]
             return {"ok": False, "passed": 0, "total": total, "error": " | ".join(lines[:5])[:340]}
-        return res if res.get("error") != "" else {"ok": True, "passed": total, "total": total, "error": ""}
+        return res
 
 
 def eval_ts(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
@@ -462,12 +848,23 @@ def eval_ts(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "w", encoding="utf-8") as fh:
                 fh.write(extra_src)
+        harness_src, nonce = _inject_harness_nonce(spec["harness"], "ts", secrets.token_hex(12))
         harness_path = os.path.join(tmp, "harness.ts")
         with open(harness_path, "w", encoding="utf-8") as fh:
-            fh.write(spec["harness"])
+            fh.write(harness_src)
+        entry_path = os.path.join(tmp, "__mb_entry.ts")
+        with open(entry_path, "w", encoding="utf-8") as fh:
+            fh.write(
+                'Object.defineProperty(globalThis, "process", { value: undefined, writable: false, configurable: false });\n'
+                'Object.freeze(Object.prototype);\n'
+                'Object.freeze(Function.prototype);\n'
+                'Object.freeze(JSON);\n'
+                'Object.freeze(console);\n'
+                'await import("./harness.ts");\n'
+            )
         try:
             proc = _run_isolated(
-                [node, "--disable-proto=throw", harness_path],
+                [node, "--disable-proto=throw", "--disallow-code-generation-from-strings", entry_path],
                 timeout=timeout, cwd=tmp, env=_clean_env(),
                 preexec_fn=_rlimit_cpu_only(max(4, int(timeout))),
             )
@@ -476,7 +873,7 @@ def eval_ts(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
         if proc.returncode != 0:
             err_tail = " | ".join((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()[:5])[:340]
             return {"ok": False, "passed": 0, "total": total, "error": err_tail}
-        return _parse_json_last_line(proc.stdout, total, "malformed ts harness output")
+        return _parse_json_last_line(proc.stdout, total, "malformed ts harness output", nonce=nonce)
 
 
 def eval_kernel_bench(spec: dict, files: dict[str, str], *, timeout: float = KERNEL_BENCH_TIMEOUT_S) -> dict:
@@ -593,16 +990,21 @@ def eval_kernel_bench(spec: dict, files: dict[str, str], *, timeout: float = KER
 
 def eval_ml_repo(spec: dict, files: dict[str, str], *, timeout: float = ML_EVAL_TIMEOUT_S) -> dict:
     """Evaluate a Python ML hillclimbing workspace against a hidden test script."""
-    from .code_exec import check_python_ast
+    from .code_exec import check_python_ast, _PY_AUDIT_HOOK_CODE
 
     total = int(spec.get("total_tests", 1))
     editable = set(spec.get("editable") or files.keys())
+    local_mods = {
+        p.replace("\\", "/").split("/", 1)[0].removesuffix(".py")
+        for p in files
+    }
     for rel, src in files.items():
         if rel in editable and rel.endswith(".py"):
             ast_err = check_python_ast(
                 src,
                 extra_blocked_modules=spec.get("forbidden_modules", ()),
                 extra_blocked_calls=spec.get("forbidden_calls", ()),
+                extra_allowed_modules=local_mods,
             )
             if ast_err:
                 return {"ok": False, "passed": 0, "total": total, "error": f"{rel}: {ast_err}"}
@@ -612,26 +1014,54 @@ def eval_ml_repo(spec: dict, files: dict[str, str], *, timeout: float = ML_EVAL_
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "w", encoding="utf-8") as fh:
                 fh.write(src)
+        raw_harness = spec["hidden_harness"]
+        nonce = secrets.token_hex(12) if "print(json.dumps(" in raw_harness else None
+        patched_harness = raw_harness.replace("print(json.dumps(", "_mb_print(_mb_auth(") if nonce else raw_harness
         harness = (
-            "import sys\n"
-            "try:\n"
-            "    import resource\n"
-            f"    resource.setrlimit(resource.RLIMIT_CPU, ({int(timeout)}, {int(timeout)}))\n"
-            "    resource.setrlimit(resource.RLIMIT_AS, (768 * 1024 * 1024, 768 * 1024 * 1024))\n"
-            "except Exception:\n"
-            "    pass\n"
-            f"sys.path.insert(0, {tmp!r})\n"
-            + spec["hidden_harness"]
+            "def _mb_main():\n"
+            "    import json as _mb_json, os as _mb_os, sys as _mb_sys\n"
+            "    _mb_nonce = _mb_os.environ.pop('MB_VERDICT_NONCE', '')\n"
+            "    _mb_exit = _mb_os._exit\n"
+            f"    _mb_tmp_dir = {tmp!r}\n"
+            "    _mb_dumps = _mb_json.dumps\n"
+            "    _mb_write = _mb_sys.stdout.write\n"
+            "    _mb_flush = _mb_sys.stdout.flush\n"
+            "    def _mb_auth(obj):\n"
+            "        d = dict(obj)\n"
+            "        d['nonce'] = _mb_nonce\n"
+            "        return _mb_dumps(d)\n"
+            "    _mb_emitted = [False]\n"
+            "    def _mb_print(s):\n"
+            "        _mb_emitted[0] = True\n"
+            "        _mb_write(str(s) + '\\n')\n"
+            "        _mb_flush()\n"
+            "        _mb_exit(0)\n"
+            "    try:\n"
+            "        import resource\n"
+            f"        resource.setrlimit(resource.RLIMIT_CPU, ({int(timeout)}, {int(timeout)}))\n"
+            "        resource.setrlimit(resource.RLIMIT_AS, (768 * 1024 * 1024, 768 * 1024 * 1024))\n"
+            "    except Exception:\n"
+            "        pass\n"
+            + _PY_AUDIT_HOOK_CODE
+            + "    del _mb_os\n"
+            f"    _mb_sys.path.insert(0, {tmp!r})\n"
+            "    try:\n"
+            f"        exec(compile({patched_harness!r}, '<ml_harness>', 'exec'), {{'__name__': '__main__', '_mb_auth': _mb_auth, '_mb_print': _mb_print}})\n"
+            "    except BaseException as _mb_exc:\n"
+            "        if not _mb_emitted[0]:\n"
+            f"            _mb_print(_mb_auth({{'ok': False, 'passed': 0, 'total': {total}, 'error': f'{{type(_mb_exc).__name__}}: {{_mb_exc}}'}}))\n"
+            "_mb_main()\n"
         )
+        run_env = _clean_env({"PYTHONDONTWRITEBYTECODE": "1", **({"MB_VERDICT_NONCE": nonce} if nonce else {})})
         try:
             proc = _run_isolated(
                 [sys.executable, "-I", "-c", harness],
                 timeout=timeout + 1.0, cwd=tmp,
-                env=_clean_env({"PYTHONDONTWRITEBYTECODE": "1"}),
+                env=run_env,
             )
         except subprocess.TimeoutExpired:
             return {"ok": False, "passed": 0, "total": total, "error": "ml eval timeout"}
         if proc.returncode != 0:
             msg = " | ".join((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()[-4:])[:340]
             return {"ok": False, "passed": 0, "total": total, "error": msg}
-        return _parse_json_last_line(proc.stdout, total, "malformed ml eval output")
+        return _parse_json_last_line(proc.stdout, total, "malformed ml eval output", nonce=nonce)

@@ -1,6 +1,6 @@
 """DeepRSI-inspired ML Engineering & Kernel Optimization tasks (8th area: ML & Kernels).
 
-Calibrated v3.1 (Frontier DeepRSI hardening — strong baselines + BPTT + oblique ML):
+Calibrated v3.2 (Frontier DeepRSI hardening — strong baselines + BPTT + oblique ML):
 Registers 4 core families (8 tasks) in `extreme` and 4 disjoint mirror families (8 tasks)
 in `extreme_cal`:
 1. `ml_kernel_opt_cpp`   — DeepRSI C++20 kernel speedup w/ ASan/UBSan + `-O3 -march=native` interleaved A/B timing:
@@ -12,10 +12,10 @@ in `extreme_cal`:
                            v0: Reverse-importance correlated Hessian + low-importance weight outliers
                                beating an ALREADY `AWQ + Standard Left-to-Right GPTQ` starter by >= 13.5x!
                            v1: 8-feature 3D-oblique regime-switching + rotated band + MNAR NaN + 1e5-outlier tabular ML
-                               (breaks Linear LR, QuadLR, AND axis-aligned GBDT; requires LogLoss <= 0.35 & AUROC >= 0.925!)
+                               (breaks Linear LR, QuadLR, AND axis-aligned GBDT; requires LogLoss <= 0.285 & AUROC >= 0.950!)
 3. `ml_autograd_exact`   — Exact analytical BPTT forward+backward passes verified vs central finite differences:
-                           v0: Gated DeltaNet (GDN) Matrix-State Recurrence BPTT + L2-norm + SiLU output gate
-                           v1: 4-Step Unrolled Log-Space Sinkhorn-Knopp Optimal-Transport Attention BPTT
+                           v0: Gated DeltaNet (GDN) Matrix-State Recurrence BPTT + L2-norm + learnable Output RMSNorm + SiLU gate
+                           v1: 4-Step Unrolled Masked Log-Space Sinkhorn-Knopp Optimal-Transport Attention BPTT + dTau
 4. `ml_systems_roofline` — Exact LLM systems optimization & algorithmic verifiers:
                            v0: Hardware-Constrained MLA+MoE Decode Optimizer (exact capacity batch, crossover B*, roofline & SpecDec TPS)
                            v1: Exact Tree SpecDec Full Emitted-Sequence Marginal Distribution & Entropy + Dual-Clip Dr.GRPO
@@ -893,7 +893,16 @@ dt = time.monotonic() - t0
 O, I = len(W), len(W[0])
 NG = I // G
 err = ""
-if len(c_scales) != I or any(isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(s) or s <= 0 for s in c_scales):
+def _safe_pos_finite(s):
+    if isinstance(s, bool) or not isinstance(s, (int, float)):
+        return False
+    try:
+        sf = float(s)
+    except OverflowError:
+        return False
+    return math.isfinite(sf) and sf > 0
+
+if len(c_scales) != I or not all(_safe_pos_finite(s) for s in c_scales):
     err = "invalid channel_scales"
 elif len(q_codes) != O or any(len(r) != I for r in q_codes):
     err = "invalid q_codes shape"
@@ -909,12 +918,25 @@ else:
                 err = f"q_codes[{{r}}][{{c}}]={{q!r}} not int in 0..15"
                 break
             g = c // G
-            sc = float(g_scales[r][g])
-            zp = float(g_zeros[r][g])
+            raw_sc = g_scales[r][g]
+            raw_zp = g_zeros[r][g]
+            if isinstance(raw_sc, bool) or isinstance(raw_zp, bool) or not isinstance(raw_sc, (int, float)) or not isinstance(raw_zp, (int, float)):
+                err = "invalid scale/zero type"
+                break
+            try:
+                sc = float(raw_sc)
+                zp = float(raw_zp)
+            except OverflowError:
+                err = "non-finite scale/zero"
+                break
             if not (math.isfinite(sc) and math.isfinite(zp)):
                 err = "non-finite scale/zero"
                 break
-            row.append((q * sc + zp) / float(c_scales[c]))
+            w_hat = (q * sc + zp) / float(c_scales[c])
+            if not math.isfinite(w_hat):
+                err = "non-finite reconstructed weight"
+                break
+            row.append(w_hat)
         if err:
             break
         W_hat.append(row)
@@ -923,14 +945,17 @@ if err:
     print(json.dumps({{"ok": False, "passed": 0, "total": 2, "error": err}}))
 else:
     cand_mse = matmul_mse(X_test, W, W_hat)
-    ratio = base_mse / max(1e-12, cand_mse)
-    speed_ok = dt <= 2.5
-    mse_ok = ratio >= {min_ratio}
-    passed = int(mse_ok) + int(speed_ok)
-    e = "" if (mse_ok and speed_ok) else (f"mse_improvement_{{ratio:.2f}}x_below_{min_ratio}x" if not mse_ok else f"too_slow_{{dt:.2f}}s")
-    print(json.dumps({{"ok": mse_ok and speed_ok, "passed": passed, "total": 2,
-                      "metric": round(ratio, 3), "target": {min_ratio},
-                      "baseline_mse": round(base_mse, 5), "cand_mse": round(cand_mse, 5), "sec": round(dt, 3), "error": e}}))
+    if not (math.isfinite(cand_mse) and cand_mse >= 0.0):
+        print(json.dumps({{"ok": False, "passed": 0, "total": 2, "error": "non-finite cand_mse"}}))
+    else:
+        ratio = base_mse / max(1e-12, cand_mse)
+        speed_ok = dt <= 2.5
+        mse_ok = math.isfinite(ratio) and ratio >= {min_ratio}
+        passed = int(mse_ok) + int(speed_ok)
+        e = "" if (mse_ok and speed_ok) else (f"mse_improvement_{{ratio:.2f}}x_below_{min_ratio}x" if not mse_ok else f"too_slow_{{dt:.2f}}s")
+        print(json.dumps({{"ok": mse_ok and speed_ok, "passed": passed, "total": 2,
+                          "metric": round(ratio, 3), "target": {min_ratio},
+                          "baseline_mse": round(base_mse, 5), "cand_mse": round(cand_mse, 5), "sec": round(dt, 3), "error": e}}))
 '''
 
     prompt = (
@@ -1036,9 +1061,17 @@ t0 = time.monotonic()
 probs = model.{fn_name}([list(r) for r in Xtr], list(Ytr), [list(r) for r in Xev])
 dt = time.monotonic() - t0
 
+def _safe_finite_prob(p):
+    if isinstance(p, bool) or not isinstance(p, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(p))
+    except OverflowError:
+        return False
+
 if not isinstance(probs, list) or len(probs) != len(Yev):
     print(json.dumps({{"ok": False, "passed": 0, "total": 3, "error": "invalid output length"}}))
-elif any(isinstance(p, bool) or not isinstance(p, (int, float)) or not math.isfinite(p) for p in probs):
+elif not all(_safe_finite_prob(p) for p in probs):
     print(json.dumps({{"ok": False, "passed": 0, "total": 3, "error": "non-finite probability"}}))
 else:
     eps = 1e-7
@@ -1050,16 +1083,16 @@ else:
     pos = [float(p) for p, y in zip(probs, Yev) if y == 1]
     neg = [float(p) for p, y in zip(probs, Yev) if y == 0]
     auc = sum(1.0 if a > b else (0.5 if a == b else 0.0) for a in pos for b in neg) / max(1, len(pos) * len(neg))
-    ll_ok = ll <= 0.35
-    auc_ok = auc >= 0.925
-    sp_ok = dt <= 3.5
+    ll_ok = ll <= 0.285
+    auc_ok = auc >= 0.950
+    sp_ok = dt <= 4.5
     passed = int(ll_ok) + int(auc_ok) + int(sp_ok)
     e = ""
-    if not ll_ok: e = f"logloss_{{ll:.3f}}_gt_0.35"
-    elif not auc_ok: e = f"auroc_{{auc:.3f}}_lt_0.925"
+    if not ll_ok: e = f"logloss_{{ll:.3f}}_gt_0.285"
+    elif not auc_ok: e = f"auroc_{{auc:.3f}}_lt_0.950"
     elif not sp_ok: e = f"too_slow_{{dt:.2f}}s"
     print(json.dumps({{"ok": ll_ok and auc_ok and sp_ok, "passed": passed, "total": 3,
-                      "metric": round(ll, 4), "target": 0.35, "auroc": round(auc, 4), "sec": round(dt, 3), "error": e}}))
+                      "metric": round(ll, 4), "target": 0.285, "auroc": round(auc, 4), "sec": round(dt, 3), "error": e}}))
 '''
 
     prompt = (
@@ -1067,7 +1100,7 @@ else:
         f"optimize `{fn_name}(X_train, y_train, X_eval) -> list[float]` (predicted probabilities in `(0, 1)`) on a noisy 8-feature binary classification dataset.\n"
         "- Features may contain missing values (`NaN`), heavy-tailed outliers, vastly different numeric scales, distractor columns, and non-linear multi-feature interactions.\n"
         "- Use `list_files`, `read_file`, `write_file`, and `run_check` to inspect the starter, experiment on validation feedback, and call `submit` once ready.\n"
-        "- Passing criteria on the hidden held-out test split: **`log_loss <= 0.35`**, **`AUROC >= 0.925`**, and runtime **`<= 3.5s`**."
+        "- Passing criteria on the hidden held-out test split: **`log_loss <= 0.285`**, **`AUROC >= 0.950`**, and runtime **`<= 4.5s`**."
     )
     return dict(
         kind="agent_repo", prompt=prompt, gold=None,
@@ -1111,9 +1144,10 @@ def _ml_autograd_gdn_bptt_case(cal=False):
         alpha = [round(rng.uniform(0.35, 0.92), 3) for _ in range(T)]
         beta = [round(rng.uniform(0.25, 0.88), 3) for _ in range(T)]
         G = [[round(rng.uniform(-1.2, 1.2), 3) for _ in range(D)] for _ in range(T)]
+        gamma = [round(rng.uniform(0.5, 1.8), 3) for _ in range(D)]
         S0 = [[round(rng.uniform(-0.6, 0.6), 3) for _ in range(D)] for _ in range(D)]
         dout = [[round(rng.uniform(-1.0, 1.0), 3) for _ in range(D)] for _ in range(T)]
-        cases.append((Q, K, V, alpha, beta, G, S0, dout))
+        cases.append((Q, K, V, alpha, beta, G, gamma, S0, dout))
 
     harness = f'''
 import json, math
@@ -1131,17 +1165,21 @@ def l2norm(v):
     n = math.sqrt(sum(x * x for x in v)) + EPS
     return [x / n for x in v]
 
+def rmsnorm(v, gamma):
+    D = len(v)
+    inv_rms = 1.0 / math.sqrt(sum(x * x for x in v) / D + EPS)
+    return [gamma[i] * v[i] * inv_rms for i in range(D)]
+
 def silu(x):
     return x / (1.0 + math.exp(-x))
 
-def forward_only(Q, K, V, alpha, beta, G, S0):
+def forward_only(Q, K, V, alpha, beta, G, gamma, S0):
     T, D = len(Q), len(Q[0])
     S = [list(r) for r in S0]
     out = []
     for t in range(T):
         qh = l2norm(Q[t])
         kh = l2norm(K[t])
-        # v_pred = S_prev @ kh
         vp = [sum(S[i][j] * kh[j] for j in range(D)) for i in range(D)]
         a, b = alpha[t], beta[t]
         S_next = [[0.0] * D for _ in range(D)]
@@ -1152,41 +1190,51 @@ def forward_only(Q, K, V, alpha, beta, G, S0):
                 S_next[i][j] = a * (S[i][j] - b * vpi * kh[j]) + b * vi * kh[j]
         S = S_next
         r = [sum(S[i][j] * qh[j] for j in range(D)) for i in range(D)]
-        out.append([silu(G[t][i]) * r[i] for i in range(D)])
+        rn = rmsnorm(r, gamma)
+        out.append([silu(G[t][i]) * rn[i] for i in range(D)])
     return out, S
 
-def scalar_loss(Q, K, V, alpha, beta, G, S0, dout):
-    out, _ = forward_only(Q, K, V, alpha, beta, G, S0)
+def scalar_loss(Q, K, V, alpha, beta, G, gamma, S0, dout):
+    out, _ = forward_only(Q, K, V, alpha, beta, G, gamma, S0)
     return sum(out[t][d] * dout[t][d] for t in range(len(Q)) for d in range(len(Q[0])))
 
 def c2(A): return [list(r) for r in A]
 
+def is_close(val, exp, tol):
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and abs(val - exp) <= tol
+
 passed = 0
 errors = []
 h_fd = 1e-6
-for idx, (Q, K, V, alpha, beta, G, S0, dout) in enumerate(CASES):
+for idx, (Q, K, V, alpha, beta, G, gamma, S0, dout) in enumerate(CASES):
     try:
-        got = fn(c2(Q), c2(K), c2(V), list(alpha), list(beta), c2(G), c2(S0), c2(dout))
-        exp_out, exp_Sf = forward_only(Q, K, V, alpha, beta, G, S0)
-        ok = True
+        got = fn(c2(Q), c2(K), c2(V), list(alpha), list(beta), c2(G), list(gamma), c2(S0), c2(dout))
+        exp_out, exp_Sf = forward_only(Q, K, V, alpha, beta, G, gamma, S0)
+        ok = isinstance(got, dict)
         T, D = len(Q), len(Q[0])
-        for t in range(T):
-            for d in range(D):
-                if abs(got["out"][t][d] - exp_out[t][d]) > 1e-6:
-                    errors.append(f"c{{idx}} out mismatch"); ok = False; break
-            if not ok: break
+        if not ok or len(got.get("out", [])) != T or any(len(r) != D for r in got["out"]):
+            errors.append(f"c{{idx}} out shape mismatch"); ok = False
+        if ok:
+            for t in range(T):
+                for d in range(D):
+                    if not is_close(got["out"][t][d], exp_out[t][d], 1e-6):
+                        errors.append(f"c{{idx}} out mismatch"); ok = False; break
+                if not ok: break
+        if ok and (len(got.get("S_final", [])) != D or any(len(r) != D for r in got["S_final"])):
+            errors.append(f"c{{idx}} S_final shape mismatch"); ok = False
         if ok:
             for i in range(D):
                 for j in range(D):
-                    if abs(got["S_final"][i][j] - exp_Sf[i][j]) > 1e-6:
+                    if not is_close(got["S_final"][i][j], exp_Sf[i][j], 1e-6):
                         errors.append(f"c{{idx}} S_final mismatch"); ok = False; break
                 if not ok: break
-        # Verify ALL 7 gradient tensors element-by-element vs central finite differences!
-        base_args = [Q, K, V, alpha, beta, G, S0]
-        checks_2d = [("dQ", 0), ("dK", 1), ("dV", 2), ("dG", 5), ("dS0", 6)]
+        base_args = [Q, K, V, alpha, beta, G, gamma, S0]
+        checks_2d = [("dQ", 0), ("dK", 1), ("dV", 2), ("dG", 5), ("dS0", 7)]
         for name, arg_i in checks_2d:
             if not ok: break
             arr = base_args[arg_i]
+            if len(got.get(name, [])) != len(arr) or any(len(r) != len(arr[0]) for r in got[name]):
+                errors.append(f"c{{idx}} {{name}} shape mismatch"); ok = False; break
             for r in range(len(arr)):
                 for c in range(len(arr[0])):
                     ap = [c2(x) if isinstance(x[0], list) else list(x) for x in base_args]
@@ -1194,20 +1242,22 @@ for idx, (Q, K, V, alpha, beta, G, S0, dout) in enumerate(CASES):
                     ap[arg_i][r][c] += h_fd
                     am[arg_i][r][c] -= h_fd
                     fd = (scalar_loss(*ap, dout) - scalar_loss(*am, dout)) / (2 * h_fd)
-                    if abs(got[name][r][c] - fd) > 1e-5:
-                        errors.append(f"c{{idx}} {{name}}[{{r}}][{{c}}] got={{got[name][r][c]:.6f}} fd={{fd:.6f}}")
+                    if not is_close(got[name][r][c], fd, 1e-5):
+                        errors.append(f"c{{idx}} {{name}}[{{r}}][{{c}}] got={{got[name][r][c]}} fd={{fd:.6f}}")
                         ok = False; break
                 if not ok: break
-        for name, arg_i in (("dAlpha", 3), ("dBeta", 4)):
+        for name, arg_i in (("dAlpha", 3), ("dBeta", 4), ("dGamma", 6)):
             if not ok: break
-            for t in range(T):
+            if len(got.get(name, [])) != len(base_args[arg_i]):
+                errors.append(f"c{{idx}} {{name}} shape mismatch"); ok = False; break
+            for k_idx in range(len(base_args[arg_i])):
                 ap = [c2(x) if isinstance(x[0], list) else list(x) for x in base_args]
                 am = [c2(x) if isinstance(x[0], list) else list(x) for x in base_args]
-                ap[arg_i][t] += h_fd
-                am[arg_i][t] -= h_fd
+                ap[arg_i][k_idx] += h_fd
+                am[arg_i][k_idx] -= h_fd
                 fd = (scalar_loss(*ap, dout) - scalar_loss(*am, dout)) / (2 * h_fd)
-                if abs(got[name][t] - fd) > 1e-5:
-                    errors.append(f"c{{idx}} {{name}}[{{t}}] got={{got[name][t]:.6f}} fd={{fd:.6f}}")
+                if not is_close(got[name][k_idx], fd, 1e-5):
+                    errors.append(f"c{{idx}} {{name}}[{{k_idx}}] got={{got[name][k_idx]}} fd={{fd:.6f}}")
                     ok = False; break
         if ok:
             passed += 1
@@ -1218,20 +1268,19 @@ print(json.dumps({{"ok": passed == len(CASES), "passed": passed, "total": len(CA
 '''
 
     prompt = (
-        f"Write Python function `{fn}(Q, K, V, alpha, beta, G, S0, dout)` (pure Python stdlib, no PyTorch/NumPy) "
-        "computing the exact forward pass AND **Backpropagation Through Time (BPTT)** analytical gradients of a **Gated DeltaNet (GDN) Matrix-State Linear Attention Recurrence**:\n"
-        "- Shapes: `Q[T, D]`, `K[T, D]`, `V[T, D]`, `alpha[T]`, `beta[T]`, `G[T, D]`, `S0[D, D]`, `dout[T, D]`.\n"
+        f"Write Python function `{fn}(Q, K, V, alpha, beta, G, gamma, S0, dout)` (pure Python stdlib, no PyTorch/NumPy) "
+        "computing the exact forward pass AND **Backpropagation Through Time (BPTT)** analytical gradients of a **Gated DeltaNet (GDN) Matrix-State Linear Attention Recurrence with Output RMSNorm**:\n"
+        "- Shapes: `Q[T, D]`, `K[T, D]`, `V[T, D]`, `alpha[T]`, `beta[T]`, `G[T, D]`, `gamma[D]`, `S0[D, D]`, `dout[T, D]`.\n"
         "- Exact Forward Recurrence for `t = 0 .. T - 1` (with `S_{-1} = S0` and `eps = 1e-6`):\n"
         "  1. L2-normalize query and key vectors: `q_hat[t] = Q[t] / (||Q[t]||_2 + eps)`, `k_hat[t] = K[t] / (||K[t]||_2 + eps)`.\n"
         "  2. Householder-style Gated Delta-Rule matrix state update `S_t[D, D]`:\n"
         "     `v_pred[t] = S_{t-1} @ k_hat[t]` (vector of length `D`)\n"
         "     `S_t[i][j] = alpha[t] * (S_{t-1}[i][j] - beta[t] * v_pred[t][i] * k_hat[t][j]) + beta[t] * V[t][i] * k_hat[t][j]`.\n"
-        "  3. Output readout with SiLU gate (`silu(x) = x / (1 + exp(-x))`):\n"
-        "     `r[t] = S_t @ q_hat[t]`, `out[t][i] = silu(G[t][i]) * r[t][i]`.\n"
-        "- Scalar loss `L = sum_{t,i} out[t][i] * dout[t][i]` (note: no separate loss term on `S_final`, though `S_final = S_{T-1}` must be returned!).\n"
-        "- Backward (reverse-time BPTT `t = T - 1 .. 0`, accumulating `dS_next` across time steps, including BOTH occurrences of `k_hat[t]` in `S_t`, and the exact L2-norm Jacobian for `y = x / (r + eps)` where `r = ||x||_2`: `dL/dx = (g - (g·x) * x / (r * (r + eps))) / (r + eps)` when `r > 0`, else `g / eps`):\n"
-        "- Return `{'out': out, 'S_final': S_final, 'dQ': dQ, 'dK': dK, 'dV': dV, 'dAlpha': dAlpha, 'dBeta': dBeta, 'dG': dG, 'dS0': dS0}`.\n"
-        "- Every single element of all 7 gradient arrays is checked against central finite differences to `1e-5`. Return ONLY Python code."
+        "  3. Output readout with learnable RMSNorm (`rms(r) = sqrt((1/D) * sum_i r[i]^2 + eps)`) and SiLU gate (`silu(x) = x / (1 + exp(-x))`):\n"
+        "     `r[t] = S_t @ q_hat[t]`, `r_norm[t][i] = gamma[i] * r[t][i] / rms(r[t])`, `out[t][i] = silu(G[t][i]) * r_norm[t][i]`.\n"
+        "- Scalar loss `L = sum_{t,i} out[t][i] * dout[t][i]` (no separate loss term on `S_final`, though `S_final = S_{T-1}` must be returned).\n"
+        "- Return `{'out': out, 'S_final': S_final, 'dQ': dQ, 'dK': dK, 'dV': dV, 'dAlpha': dAlpha, 'dBeta': dBeta, 'dG': dG, 'dGamma': dGamma, 'dS0': dS0}`.\n"
+        "- Every single element of all 8 gradient arrays is checked against central finite differences to `1e-5`. Return ONLY Python code."
     )
     return dict(
         kind="ml_eval", prompt=prompt, gold=fn,
@@ -1243,11 +1292,13 @@ def _ml_autograd_sinkhorn_bptt_case(cal=False):
     fn = "cal_sinkhorn_attn_bwd" if cal else "sinkhorn_attn_bwd"
     rng = random.Random(631 if cal else 531)
     cases = []
-    for N, D, tau, n_iters in ((4, 3, 0.7, 4), (5, 4, 1.2, 5), (3, 4, 0.5, 4)):
+    # Masked Sinkhorn with guaranteed valid doubly-stochastic support (diagonal + cyclic shift always 1!)
+    for N, D, tau, n_iters in ((4, 3, 0.7, 4), (5, 4, 1.2, 5), (4, 4, 0.55, 4)):
         L = [[round(rng.uniform(-1.5, 1.5), 3) for _ in range(N)] for _ in range(N)]
         V = [[round(rng.uniform(-1.0, 1.0), 3) for _ in range(D)] for _ in range(N)]
         dout = [[round(rng.uniform(-1.0, 1.0), 3) for _ in range(D)] for _ in range(N)]
-        cases.append((L, V, dout, tau, n_iters))
+        mask = [[1 if (i == j or (i + 1) % N == j or rng.random() < 0.45) else 0 for j in range(N)] for i in range(N)]
+        cases.append((L, mask, V, dout, tau, n_iters))
 
     harness = f'''
 import json, math
@@ -1259,77 +1310,97 @@ if not callable(fn):
     print(json.dumps({{"ok": False, "passed": 0, "total": len(CASES), "error": "missing function {fn}"}}))
     raise SystemExit(0)
 
-def lse(xs):
-    m = max(xs)
-    return m + math.log(sum(math.exp(x - m) for x in xs))
+NEG_INF = float("-inf")
 
-def forward_only(Logits, V, tau, n_iters):
+def lse_masked(xs):
+    valid = [x for x in xs if x > -1e200]
+    m = max(valid)
+    return m + math.log(sum(math.exp(x - m) for x in valid))
+
+def forward_only(Logits, mask, V, tau, n_iters):
     N = len(Logits)
     D = len(V[0])
-    Z = [[Logits[i][j] / tau for j in range(N)] for i in range(N)]
+    Z = [[(Logits[i][j] / tau if mask[i][j] else NEG_INF) for j in range(N)] for i in range(N)]
     for _ in range(n_iters):
-        # Row log-softmax
-        R = [[0.0] * N for _ in range(N)]
+        R = [[NEG_INF] * N for _ in range(N)]
         for i in range(N):
-            s = lse(Z[i])
+            s = lse_masked(Z[i])
             for j in range(N):
-                R[i][j] = Z[i][j] - s
-        # Col log-softmax
-        Z = [[0.0] * N for _ in range(N)]
+                if mask[i][j]:
+                    R[i][j] = Z[i][j] - s
+        Z = [[NEG_INF] * N for _ in range(N)]
         for j in range(N):
-            s = lse([R[i][j] for i in range(N)])
+            s = lse_masked([R[i][j] for i in range(N)])
             for i in range(N):
-                Z[i][j] = R[i][j] - s
-    P = [[math.exp(Z[i][j]) for j in range(N)] for i in range(N)]
+                if mask[i][j]:
+                    Z[i][j] = R[i][j] - s
+    P = [[(math.exp(Z[i][j]) if mask[i][j] else 0.0) for j in range(N)] for i in range(N)]
     out = [[sum(P[i][j] * V[j][d] for j in range(N)) for d in range(D)] for i in range(N)]
     return out, P
 
-def scalar_loss(Logits, V, dout, tau, n_iters):
-    out, _ = forward_only(Logits, V, tau, n_iters)
+def scalar_loss(Logits, mask, V, dout, tau, n_iters):
+    out, _ = forward_only(Logits, mask, V, tau, n_iters)
     return sum(out[i][d] * dout[i][d] for i in range(len(out)) for d in range(len(out[0])))
 
 def c2(A): return [list(r) for r in A]
 
+def is_close(val, exp, tol):
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and abs(val - exp) <= tol
+
 passed = 0
 errors = []
 h_fd = 1e-6
-for idx, (Logits, V, dout, tau, n_iters) in enumerate(CASES):
+for idx, (Logits, mask, V, dout, tau, n_iters) in enumerate(CASES):
     try:
-        got = fn(c2(Logits), c2(V), c2(dout), tau, n_iters)
-        exp_out, exp_P = forward_only(Logits, V, tau, n_iters)
+        got = fn(c2(Logits), c2(mask), c2(V), c2(dout), tau, n_iters)
+        exp_out, exp_P = forward_only(Logits, mask, V, tau, n_iters)
         N, D = len(Logits), len(V[0])
-        ok = True
-        for i in range(N):
-            for d in range(D):
-                if abs(got["out"][i][d] - exp_out[i][d]) > 1e-6:
-                    errors.append(f"c{{idx}} out mismatch"); ok = False; break
-            if not ok: break
+        ok = isinstance(got, dict)
+        if not ok or len(got.get("out", [])) != N or any(len(r) != D for r in got["out"]):
+            errors.append(f"c{{idx}} out shape mismatch"); ok = False
+        if ok:
+            for i in range(N):
+                for d in range(D):
+                    if not is_close(got["out"][i][d], exp_out[i][d], 1e-6):
+                        errors.append(f"c{{idx}} out mismatch"); ok = False; break
+                if not ok: break
+        if ok and (len(got.get("P", [])) != N or any(len(r) != N for r in got["P"])):
+            errors.append(f"c{{idx}} P shape mismatch"); ok = False
         if ok:
             for i in range(N):
                 for j in range(N):
-                    if abs(got["P"][i][j] - exp_P[i][j]) > 1e-6:
+                    if not is_close(got["P"][i][j], exp_P[i][j], 1e-6):
                         errors.append(f"c{{idx}} P mismatch"); ok = False; break
                 if not ok: break
+        if ok and (len(got.get("dLogits", [])) != N or any(len(r) != N for r in got["dLogits"])):
+            errors.append(f"c{{idx}} dLogits shape mismatch"); ok = False
         if ok:
             for i in range(N):
                 for j in range(N):
                     Lp = c2(Logits); Lp[i][j] += h_fd
                     Lm = c2(Logits); Lm[i][j] -= h_fd
-                    fd = (scalar_loss(Lp, V, dout, tau, n_iters) - scalar_loss(Lm, V, dout, tau, n_iters)) / (2 * h_fd)
-                    if abs(got["dLogits"][i][j] - fd) > 1e-5:
-                        errors.append(f"c{{idx}} dLogits[{{i}}][{{j}}] got={{got['dLogits'][i][j]:.6f}} fd={{fd:.6f}}")
+                    fd = (scalar_loss(Lp, mask, V, dout, tau, n_iters) - scalar_loss(Lm, mask, V, dout, tau, n_iters)) / (2 * h_fd)
+                    if not is_close(got["dLogits"][i][j], fd, 1e-5):
+                        errors.append(f"c{{idx}} dLogits[{{i}}][{{j}}] got={{got['dLogits'][i][j]}} fd={{fd:.6f}}")
                         ok = False; break
                 if not ok: break
+        if ok and (len(got.get("dV", [])) != N or any(len(r) != D for r in got["dV"])):
+            errors.append(f"c{{idx}} dV shape mismatch"); ok = False
         if ok:
             for i in range(N):
                 for d in range(D):
                     Vp = c2(V); Vp[i][d] += h_fd
                     Vm = c2(V); Vm[i][d] -= h_fd
-                    fd = (scalar_loss(Logits, Vp, dout, tau, n_iters) - scalar_loss(Logits, Vm, dout, tau, n_iters)) / (2 * h_fd)
-                    if abs(got["dV"][i][d] - fd) > 1e-5:
-                        errors.append(f"c{{idx}} dV[{{i}}][{{d}}] got={{got['dV'][i][d]:.6f}} fd={{fd:.6f}}")
+                    fd = (scalar_loss(Logits, mask, Vp, dout, tau, n_iters) - scalar_loss(Logits, mask, Vm, dout, tau, n_iters)) / (2 * h_fd)
+                    if not is_close(got["dV"][i][d], fd, 1e-5):
+                        errors.append(f"c{{idx}} dV[{{i}}][{{d}}] got={{got['dV'][i][d]}} fd={{fd:.6f}}")
                         ok = False; break
                 if not ok: break
+        if ok:
+            fd_tau = (scalar_loss(Logits, mask, V, dout, tau + h_fd, n_iters) - scalar_loss(Logits, mask, V, dout, tau - h_fd, n_iters)) / (2 * h_fd)
+            if "dTau" not in got or not is_close(got["dTau"], fd_tau, 1e-5):
+                errors.append(f"c{{idx}} dTau got={{got.get('dTau')}} fd={{fd_tau:.6f}}")
+                ok = False
         if ok:
             passed += 1
     except Exception as exc:
@@ -1339,18 +1410,18 @@ print(json.dumps({{"ok": passed == len(CASES), "passed": passed, "total": len(CA
 '''
 
     prompt = (
-        f"Write Python function `{fn}(Logits, V, dout, tau, n_iters)` (pure Python stdlib, no PyTorch/NumPy) "
-        "computing the exact forward pass AND **unrolled reverse-mode AD (BPTT)** analytical backward pass of **Log-Space Sinkhorn-Knopp Doubly-Stochastic Attention**:\n"
-        "- Shapes: `Logits[N, N]`, `V[N, D]`, `dout[N, D]`; `tau > 0` (float temperature), `n_iters >= 1` (int).\n"
+        f"Write Python function `{fn}(Logits, mask, V, dout, tau, n_iters)` (pure Python stdlib, no PyTorch/NumPy) "
+        "computing the exact forward pass AND **unrolled reverse-mode AD (BPTT)** analytical backward pass of **Masked Log-Space Sinkhorn-Knopp Doubly-Stochastic Attention**:\n"
+        "- Shapes: `Logits[N, N]`, `mask[N, N]` (0/1 integers, guaranteed doubly-stochastic support), `V[N, D]`, `dout[N, D]`; `tau > 0` (float temperature), `n_iters >= 1` (int).\n"
         "- Exact Forward:\n"
-        "  1. Initialize `Z^(0)[i][j] = Logits[i][j] / tau`.\n"
+        "  1. Initialize `Z^(0)[i][j] = Logits[i][j] / tau` if `mask[i][j] == 1`, else `-inf`.\n"
         "  2. For `k = 1 .. n_iters`:\n"
-        "     - Row log-softmax: `R^(k)[i][j] = Z^(k-1)[i][j] - logsumexp_c(Z^(k-1)[i][c])`\n"
-        "     - Col log-softmax: `Z^(k)[i][j] = R^(k)[i][j] - logsumexp_r(R^(k)[r][j])`\n"
-        "  3. Transport matrix `P[i][j] = exp(Z^(n_iters)[i][j])`, attention output `out[i][d] = sum_j P[i][j] * V[j][d]`.\n"
+        "     - Masked row log-softmax over `{c : mask[i][c] == 1}` (masked entries remain `-inf`)\n"
+        "     - Masked col log-softmax over `{r : mask[r][j] == 1}` (masked entries remain `-inf`)\n"
+        "  3. Transport matrix `P[i][j] = exp(Z^(n_iters)[i][j])` if `mask[i][j] == 1` else `0.0`; output `out[i][d] = sum_j P[i][j] * V[j][d]`.\n"
         "- Scalar loss `L = sum_{i,d} out[i][d] * dout[i][d]`.\n"
-        "- Backward: unroll reverse-mode differentiation through `out -> P -> Z^(n_iters) -> R^(n_iters) -> ... -> Z^(0) -> Logits` (at each log-softmax step `y = x - logsumexp(x)`, `dx_i = dy_i - exp(y_i) * sum_j dy_j`).\n"
-        "- Return `{'out': out, 'P': P, 'dLogits': dLogits, 'dV': dV}` (verified element-by-element vs central finite differences to `1e-5`). Return ONLY Python code."
+        "- Backward: compute exact analytical gradients `dLogits[N, N]` (with `dLogits[i][j] = 0.0` where `mask[i][j] == 0`), `dV[N, D]`, AND scalar `dTau` (`dL / dtau`).\n"
+        "- Return `{'out': out, 'P': P, 'dLogits': dLogits, 'dV': dV, 'dTau': dTau}` (verified against central finite differences to `1e-5`). Return ONLY Python code."
     )
     return dict(
         kind="ml_eval", prompt=prompt, gold=fn,
@@ -1671,10 +1742,13 @@ for idx, args in enumerate(CASES):
     try:
         exp = ref(*args)
         got = fn(*args)
+        def _num_ok(v, exp_v, tol=1e-6):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)) and abs(float(v) - float(exp_v)) <= tol
         ok = (
-            abs(got["expected_tokens"] - exp["expected_tokens"]) <= 1e-6
-            and abs(got["entropy_nats"] - exp["entropy_nats"]) <= 1e-6
-            and abs(got["drgrpo_loss"] - exp["drgrpo_loss"]) <= 1e-6
+            isinstance(got, dict)
+            and _num_ok(got.get("expected_tokens"), exp["expected_tokens"])
+            and _num_ok(got.get("entropy_nats"), exp["entropy_nats"])
+            and _num_ok(got.get("drgrpo_loss"), exp["drgrpo_loss"])
             and isinstance(got.get("seq_probs"), dict)
         )
         if ok:
@@ -1682,9 +1756,10 @@ for idx, args in enumerate(CASES):
             esp = exp["seq_probs"]
             all_keys = set(gsp.keys()) | set(esp.keys())
             for k in all_keys:
-                if abs(float(gsp.get(k, 0.0)) - float(esp.get(k, 0.0))) > 1e-6:
+                gv = gsp.get(k, 0.0)
+                if not _num_ok(gv, esp.get(k, 0.0)):
                     ok = False
-                    errors.append(f"c{{idx}} seq_probs[{{k!r}}] got={{gsp.get(k)}} exp={{esp.get(k)}}")
+                    errors.append(f"c{{idx}} seq_probs[{{k!r}}] got={{gv!r}} exp={{esp.get(k)}}")
                     break
         else:
             errors.append(f"c{{idx}} scalar mismatch got={{got.get('expected_tokens')}}/{{got.get('entropy_nats')}}/{{got.get('drgrpo_loss')}}")

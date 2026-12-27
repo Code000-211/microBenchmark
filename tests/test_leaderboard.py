@@ -228,12 +228,12 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("--judge-url and --judge-model", proc.stderr)
 
-        # 6. `generate <output>` defaults to `extreme` (100 tasks in v3)
+        # 6. `generate <output>` defaults to `extreme` (64 tasks in v3.2 compact frontier suite)
         import json as _json
         import tempfile as _tf
         from microbenchmark.dataset import DEFAULT_SUITE, generate
         self.assertEqual(DEFAULT_SUITE, "extreme")
-        self.assertEqual(len(list(generate())), 100)
+        self.assertEqual(len(list(generate())), 64)
         with _tf.TemporaryDirectory() as tmp:
             out_mf = str(Path(tmp) / "default.jsonl")
             gp = subprocess.run(
@@ -244,7 +244,7 @@ class TestLeaderboard(unittest.TestCase):
             self.assertEqual(gp.returncode, 0, gp.stderr)
             meta_out = _json.loads(gp.stdout)
             self.assertEqual(meta_out["suite"], "extreme")
-            self.assertEqual(meta_out["tasks"], 100)
+            self.assertEqual(meta_out["tasks"], 64)
 
     def test_radiance_yaml_config_and_lossless_checks(self):
         import hashlib
@@ -695,6 +695,22 @@ class TestLeaderboard(unittest.TestCase):
             self.assertEqual(written["backend"], "radiance")
             self.assertEqual(written["config_sha256"], sub["config_sha256"])
             self.assertIn('id="oc-pr-btn"', html_out.read_text(encoding="utf-8"))
+
+    def test_opencast_metas_isolated_by_suite_version(self):
+        from microbenchmark.leaderboard import _compute_opencast_metas
+
+        stock_v3 = _sample(model="Demo-95B", quant="KTQ-m382", score=76.0, tok=2000.0)
+        stock_v3["suite_version"] = "v3"
+        oc_v32 = _sample(model="Demo-95B", quant="KTQ-m382 OpenCAST v2.3", score=84.0, tok=1600.0)
+        oc_v32["suite_version"] = "v3.2"
+        # Cross-version: must NOT compute a delta between v3 stock and v3.2 OpenCAST
+        metas_cross = _compute_opencast_metas([oc_v32, stock_v3])
+        self.assertIsNone(metas_cross[0]["score_delta"])
+        # Same-version: MUST compute exact delta (+8.0, -20.0% tokens)
+        stock_v32 = dict(stock_v3, suite_version="v3.2")
+        metas_same = _compute_opencast_metas([oc_v32, stock_v32])
+        self.assertEqual(metas_same[0]["score_delta"], 8.0)
+        self.assertEqual(metas_same[0]["tok_pct"], -20.0)
 
 
 if __name__ == "__main__":

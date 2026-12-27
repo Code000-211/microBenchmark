@@ -221,13 +221,18 @@ def cal_fp8_arith(r, b, d):
         "`NX=1, UF=2 (inexact and result strictly below min normal), OF=4, DZ=8, NV=16`.\n"
         "Support all 5 rounding modes: `'RNE'`, `'RTZ'`, `'RTP'`, `'RTN'`, `'RNA'`. "
         "Exact zero cancellation gives `-0` under `'RTN'` and `+0` otherwise; `-0 + -0` gives `-0`. "
-        "Do NOT import `float`, `struct`, `decimal`, `math`, or use float literals/operations. Return only Python code."
+        "Do NOT import `struct`, `decimal`, `math`, `ctypes`, `numpy`, or call `float(...)`. Return only Python code."
     )
     return dict(
         prompt=prompt,
         kind="code_exec",
         gold=None,
-        spec={"func": "fp8_add", "tests": tests, "forbid_float": True},
+        spec={
+            "func": "fp8_add",
+            "tests": tests,
+            "forbidden_modules": ["struct", "decimal", "math", "ctypes", "numpy"],
+            "forbidden_calls": ["float"],
+        },
         category="coding_exec",
     )
 
@@ -811,8 +816,8 @@ def cal_frob_6coin(r, b, d):
                     if i + c < cap:
                         dp[i + c] = True
         unrep = [i for i in range(cap) if not dp[i]]
-        target = 213
-        max_k = 6
+        target = 359
+        max_k = 9
         ways = [[0] * (target + 1) for _ in range(max_k + 1)]
         ways[0][0] = 1
         for c in coins:
@@ -926,66 +931,66 @@ def cal_markov_cond_var(r, b, d):
 @_reg("cal_burnside_bracelet", "exact_math", "math_science")
 def cal_burnside_bracelet(r, b, d):
     if b == 0:
-        # 6 colors: R=0, G=1, B=2, Y=3, P=4, O=5; directed non-symmetric forbidden cycle
         ans = _count_necklaces_forb(
-            16, 6, forb=((0, 2), (2, 1), (1, 5), (5, 3), (3, 4), (4, 0)),
-            dihedral=False, directed=True, allow_self=(),
+            24, 7, forb=((0, 2), (2, 3), (3, 5), (1, 0), (5, 6), (6, 4), (4, 2), (0, 5), (1, 4), (3, 0), (6, 3)),
+            dihedral=False, directed=True, allow_self=(1, 4),
         )
         prompt = (
-            "How many **distinct circular necklaces** of length `16` can be made with `6` colors `{R, G, B, Y, P, O}` "
+            "How many **distinct circular necklaces** of length `24` can be made with `7` colors `{R, G, B, Y, P, O, W}` "
             "oriented clockwise such that:\n"
-            "- **NO two adjacent beads share the same color**, AND\n"
-            "- The **directed clockwise transitions** `R->B`, `B->G`, `G->O`, `O->Y`, `Y->P`, `P->R` are ALL forbidden "
-            "(reverse transitions like `B->R` ARE allowed!)?\n"
+            "- Adjacent identical colors are forbidden **EXCEPT `G-G` and `P-P` ARE allowed**,\n"
+            "- The **directed clockwise transitions** `R->B`, `B->Y`, `Y->O`, `G->R`, `O->W`, `W->P`, `P->B`, `R->O`, `G->P`, `Y->R`, and `W->Y` are ALL forbidden "
+            "(reverse transitions not listed ARE allowed!)?\n"
             "(Count up to **rotations only** — reflections are distinct!)\n"
             "Return ONLY the exact integer count."
         )
     else:
         ans = _count_necklaces_forb(
-            14, 6, forb=((0, 3), (1, 4), (2, 5)),
-            dihedral=True, directed=False, allow_self=(1,),
+            20, 7, forb=((0, 2), (2, 4), (4, 1), (0, 5), (5, 3), (4, 6), (3, 6), (2, 5)),
+            dihedral=True, directed=False, allow_self=(1, 4, 6),
         )
         prompt = (
-            "How many **distinct bracelets** of length `14` can be made with `6` colors `{R, G, B, Y, P, O}` "
+            "How many **distinct bracelets** of length `20` can be made with `7` colors `{R, G, B, Y, P, O, W}` "
             "such that:\n"
-            "- Adjacent identical colors are forbidden **EXCEPT `G-G` IS allowed**,\n"
-            "- **`R` and `Y` are NEVER adjacent**, **`G` and `P` are NEVER adjacent**, and **`B` and `O` are NEVER adjacent**?\n"
-            "(Count up to **rotations AND reflections** / dihedral group `D_14`!)\n"
+            "- Adjacent identical colors are forbidden **EXCEPT `G-G`, `P-P`, and `W-W` ARE allowed**,\n"
+            "- The unordered pairs **`{R,B}`**, **`{B,P}`**, **`{P,G}`**, **`{R,O}`**, **`{O,Y}`**, **`{P,W}`**, **`{Y,W}`**, and **`{B,O}`** are NEVER adjacent?\n"
+            "(Count up to **rotations AND reflections** / dihedral group `D_20`!)\n"
             "Return ONLY the exact integer count."
         )
     return dict(kind="json", prompt=prompt, gold=ans, cap=256)
 
 
 # =====================================================================
-# 9–11. Reasoning (16-Node TSPTW, n=12 Poset, 14-Task RCPSP)
+# 9–11. Reasoning (13-Node Clustered TSPTW, n=12 Poset, 14-Task RCPSP)
 # =====================================================================
 
 @_reg("cal_tsptw_11", "planning", "reasoning")
 def cal_tsptw_11(r, b, d):
-    rng = random.Random(9400 + b * 173)
-    n = 16
+    rng = random.Random(9447 + b * 181)
+    n = 14
     while True:
-        dist = [[0 if i == j else rng.randint(2, 15) for j in range(n)] for i in range(n)]
+        dist = [[0 if i == j else rng.randint(5, 24) for j in range(n)] for i in range(n)]
         order = list(range(1, n))
         rng.shuffle(order)
         t = 0
-        tw = [(0, 500)] * n
+        tw = [(0, 600)] * n
         prev = 0
-        for u in order:
+        for idx_pos, u in enumerate(order):
             t += dist[prev][u]
-            e = max(1, t - rng.randint(2, 6))
-            l = t + rng.randint(5, 11)
+            e = rng.randint(0, 18)
+            l = max(t + rng.randint(25, 45), 110)
             tw[u] = (e, l)
             t = max(t, e)
             prev = u
         ans = _exact_tsptw_dp(dist, tw)
-        if ans is not None and ans >= 100:
+        if ans >= 100:
             break
     rows = "\n".join(f"  {i}: {dist[i]}" for i in range(n))
     tws = "\n".join(f"  node {i}: [{tw[i][0]}, {tw[i][1]}]" for i in range(1, n))
     prompt = (
-        f"Find the **exact minimum return time** for an asymmetric TSPTW starting and ending at node `0` "
-        f"visiting all `1..{n-1}` once. Early arrival waits until `open`; arrival after `close` is forbidden.\n"
+        f"Find the **exact minimum return time** for an asymmetric TSPTW starting and ending at node `0` at `t=0`, "
+        f"visiting all `1..{n-1}` once. Service time is `0`; early arrival waits until `open`; arrival after `close` is forbidden. "
+        f"Note: triangle inequality does NOT necessarily hold!\n"
         f"Distance matrix:\n{rows}\nTime windows:\n{tws}\nReturn ONLY the integer."
     )
     return dict(kind="json", prompt=prompt, gold=ans, cap=256)
@@ -1029,17 +1034,25 @@ def cal_poset_count_10(r, b, d):
 @_reg("cal_rcpsp_12", "planning", "reasoning")
 def cal_rcpsp_12(r, b, d):
     if b == 0:
-        durs = [3, 4, 2, 5, 3, 2, 4, 3, 2, 3, 4, 2, 3, 2]
-        dem = [2, 2, 1, 3, 2, 2, 2, 1, 3, 2, 1, 2, 2, 1]
-        deps = [(0, 3), (1, 4), (2, 5), (3, 6), (4, 7), (5, 8), (6, 9), (7, 10), (8, 10), (9, 11), (10, 12), (11, 13), (12, 13)]
-        mutex = [(0, 1), (3, 8), (4, 6), (9, 12)]
-        cap = 5
+        durs = [3, 5, 2, 4, 4, 3, 5, 2, 3, 4, 2, 4, 3, 2]
+        dem = [2, 2, 3, 2, 2, 3, 2, 2, 3, 2, 2, 2, 3, 2]
+        deps = [
+            (0, 4), (0, 5), (1, 5), (1, 6), (2, 6), (2, 7), (3, 7),
+            (4, 8), (5, 8), (5, 9), (6, 9), (6, 10), (7, 10),
+            (8, 11), (9, 11), (9, 12), (10, 12), (11, 13), (12, 13),
+        ]
+        mutex = [(0, 3), (1, 2), (4, 7), (5, 6), (8, 10), (11, 12)]
+        cap = 4
     else:
-        durs = [2, 3, 4, 3, 5, 2, 3, 4, 2, 3, 2, 3, 4, 2]
-        dem = [2, 2, 3, 2, 2, 1, 3, 1, 2, 2, 2, 1, 2, 1]
-        deps = [(0, 2), (1, 3), (2, 5), (3, 6), (4, 7), (5, 8), (6, 9), (7, 9), (8, 10), (9, 11), (10, 12), (11, 13), (12, 13)]
-        mutex = [(1, 4), (2, 6), (5, 7), (8, 12)]
-        cap = 5
+        durs = [4, 3, 5, 2, 2, 4, 3, 5, 4, 3, 2, 4, 3, 2]
+        dem = [2, 3, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 2, 2]
+        deps = [
+            (0, 4), (1, 4), (1, 5), (2, 5), (2, 6), (3, 6), (3, 7),
+            (4, 8), (4, 9), (5, 9), (6, 9), (6, 10), (7, 10),
+            (8, 11), (9, 11), (9, 12), (10, 12), (11, 13), (12, 13),
+        ]
+        mutex = [(0, 2), (1, 3), (4, 6), (5, 7), (8, 9), (10, 12)]
+        cap = 4
     ans = _rcpsp_multi_exact_makespan(durs, dem, deps, cap, mutex)
     lines = "\n".join(f"- T{i}: dur={durs[i]}, res={dem[i]}" for i in range(14))
     prompt = (
@@ -1077,16 +1090,18 @@ def cal_biased_race_4way(r, b, d):
 @_reg("cal_mantel_haenszel", "statistics", "safety")
 def cal_mantel_haenszel(r, b, d):
     if b == 0:
+        # True Simpson's paradox: OR_crude = 869/370 (~2.35 > 1), while OR_MH ~ 0.722 < 1!
         strata = [
-            (14, 6, 8, 12), (22, 8, 15, 15), (9, 11, 6, 14),
-            (18, 12, 10, 20), (11, 9, 5, 15), (17, 10, 13, 13),
-            (19, 11, 14, 15), (21, 13, 15, 18), (16, 15, 12, 19),
+            (25, 11, 6, 2), (28, 10, 5, 1), (30, 14, 7, 2),
+            (32, 16, 6, 2), (3, 10, 9, 24), (2, 9, 10, 29),
+            (4, 13, 12, 31), (3, 11, 11, 30), (5, 17, 14, 37),
         ]
     else:
+        # True Simpson's paradox: OR_crude = 189/83 (~2.28 > 1), while OR_MH ~ 0.742 < 1!
         strata = [
-            (16, 4, 10, 10), (12, 18, 7, 23), (20, 10, 14, 16),
-            (8, 12, 4, 16), (15, 5, 11, 9), (14, 11, 9, 14),
-            (18, 13, 12, 17), (17, 14, 13, 16), (22, 12, 16, 17),
+            (22, 10, 5, 1), (27, 11, 6, 2), (29, 13, 7, 2),
+            (31, 15, 8, 3), (2, 7, 8, 22), (3, 12, 11, 32),
+            (4, 14, 13, 35), (3, 10, 10, 27), (5, 16, 15, 38),
         ]
     mh_num = sum(Fraction(a * d_, a + b_ + c + d_) for a, b_, c, d_ in strata)
     mh_den = sum(Fraction(b_ * c, a + b_ + c + d_) for a, b_, c, d_ in strata)

@@ -1995,7 +1995,7 @@ def cal_rust_lifetimes_arena(r, b, d):
 
 def _rust_repo_raft_case(cal=False):
     crate_tag = "cal_raft" if cal else "raft_lite"
-    buggy_types = '''#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    buggy_types = f'// {crate_tag} types module\n' + '''#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Follower,
     Candidate,
@@ -2053,7 +2053,7 @@ pub struct Envelope {
     pub rpc: Rpc,
 }
 '''
-    buggy_log = '''use crate::types::LogEntry;
+    buggy_log = f'// {crate_tag} log module\n' + '''use crate::types::LogEntry;
 
 /// 1-indexed Raft log (index 0 is a virtual sentinel with term 0).
 #[derive(Debug, Clone)]
@@ -2116,6 +2116,16 @@ impl RaftLog {
 
 /// Raft Figure 2 §5.4.1 Election Restriction: returns true iff candidate's log is at least as up-to-date as receiver's.
 pub fn is_log_up_to_date(log: &RaftLog, cand_last_term: u64, cand_last_index: usize) -> bool {
+    cand_last_term >= log.last_term() && cand_last_index >= log.last_index()
+}
+
+pub fn has_quorum(count: usize, total_nodes: usize) -> bool {
+    count * 2 > total_nodes
+}
+''' if cal else '''use crate::log::RaftLog;
+
+/// Raft Figure 2 §5.4.1 Election Restriction: returns true iff candidate's log is at least as up-to-date as receiver's.
+pub fn is_log_up_to_date(log: &RaftLog, cand_last_term: u64, cand_last_index: usize) -> bool {
     let _ = cand_last_term;
     cand_last_index >= log.last_index()
 }
@@ -2124,7 +2134,7 @@ pub fn has_quorum(count: usize, total_nodes: usize) -> bool {
     count * 2 > total_nodes
 }
 '''
-    buggy_node = '''use std::collections::{HashMap, HashSet};
+    buggy_node = f'// {crate_tag} node module\n' + '''use std::collections::{HashMap, HashSet};
 use crate::election::{has_quorum, is_log_up_to_date};
 use crate::log::RaftLog;
 use crate::types::{Envelope, Role, Rpc};
@@ -2332,7 +2342,10 @@ impl RaftNode {
     }
 }
 '''
-    vis_harness = '''
+    vis_leader = 2 if cal else 0
+    vis_cmd = 73 if cal else 42
+    vis_peer = 0 if cal else 1
+    vis_harness = f'''
 mod types;
 mod log;
 mod election;
@@ -2340,11 +2353,11 @@ mod node;
 use node::RaftNode;
 use types::Role;
 
-fn main() {
+fn main() {{
     let mut passed = 0usize;
     let total = 2usize;
     let mut err = String::new();
-    let mut check = |c: bool, n: &str| { if c { passed += 1; } else if err.is_empty() { err = n.into(); } };
+    let mut check = |c: bool, n: &str| {{ if c {{ passed += 1; }} else if err.is_empty() {{ err = n.into(); }} }};
 
     // Basic 3-node election & single log replication without faults
     let mut nodes = vec![
@@ -2352,273 +2365,289 @@ fn main() {
         RaftNode::new(1, vec![0, 2]),
         RaftNode::new(2, vec![0, 1]),
     ];
-    let mut q = nodes[0].start_election();
-    while let Some(m) = q.pop() {
+    let mut q = nodes[{vis_leader}].start_election();
+    while let Some(m) = q.pop() {{
         let replies = nodes[m.to].step(m);
         q.extend(replies);
-    }
-    check(nodes[0].role == Role::Leader && nodes[0].current_term == 1, "basic_election");
+    }}
+    check(nodes[{vis_leader}].role == Role::Leader && nodes[{vis_leader}].current_term == 1, "basic_election");
 
-    let (_, msgs) = nodes[0].propose(42).unwrap();
+    let (_, msgs) = nodes[{vis_leader}].propose({vis_cmd}).unwrap();
     q.extend(msgs);
-    while let Some(m) = q.pop() {
+    while let Some(m) = q.pop() {{
         let replies = nodes[m.to].step(m);
         q.extend(replies);
-    }
-    q.extend(nodes[0].broadcast_append_entries());
-    while let Some(m) = q.pop() {
+    }}
+    q.extend(nodes[{vis_leader}].broadcast_append_entries());
+    while let Some(m) = q.pop() {{
         let replies = nodes[m.to].step(m);
         q.extend(replies);
-    }
-    check(nodes[0].committed_cmds() == vec![42] && nodes[1].committed_cmds() == vec![42], "basic_replicate");
+    }}
+    check(nodes[{vis_leader}].committed_cmds() == vec![{vis_cmd}] && nodes[{vis_peer}].committed_cmds() == vec![{vis_cmd}], "basic_replicate");
 
-    println!("{{\\"ok\\":{},\\"passed\\":{},\\"total\\":{},\\"error\\":\\"{}\\"}}",
+    println!("{{{{\\"ok\\":{{}},\\"passed\\":{{}},\\"total\\":{{}},\\"error\\":\\"{{}}\\"}}}}",
              passed == total, passed, total, err);
-}
+}}
 '''
-    hid_harness = '''
+    t1_term = 5 if cal else 3
+    t2_vterm = 3 if cal else 2
+    t2_bad_term = 2 if cal else 1
+    t2_bad_idx = 6 if cal else 5
+    t2_good_term = 4 if cal else 3
+    t3_term = 4 if cal else 2
+    t3_c1, t3_c2 = (301, 302) if cal else (100, 200)
+    t4_old_term, t4_new_term = (3, 6) if cal else (2, 4)
+    t4_old_cmd, t4_new_cmd = (555, 666) if cal else (777, 888)
+    t5_bad = (-10, -20, -30) if cal else (-1, -2, -3)
+    t5_good = (111, 222) if cal else (10, 20)
+    t6_c1, t6_c2 = (41, 42) if cal else (11, 22)
+    t7_seed = "0xCAFEBABE13379001" if cal else "0xDEADBEEFCAFE1234"
+    t7_init = 2 if cal else 0
+    t7_failover = 4 if cal else 3
+    t7_cmd_lo, t7_cmd_hi, t7_final_cmd = (10, 14, 205) if cal else (1, 5, 99)
+    hid_harness = f'''
 mod types;
 mod log;
 mod election;
 mod node;
 use node::RaftNode;
-use types::{Envelope, LogEntry, Role, Rpc};
+use types::{{Envelope, LogEntry, Role, Rpc}};
 use std::collections::VecDeque;
 
-fn deliver_all(nodes: &mut [RaftNode], q: &mut VecDeque<Envelope>, allowed: &[bool]) {
+fn deliver_all(nodes: &mut [RaftNode], q: &mut VecDeque<Envelope>, allowed: &[bool]) {{
     let mut steps = 0usize;
-    while let Some(m) = q.pop_front() {
+    while let Some(m) = q.pop_front() {{
         steps += 1;
-        if steps > 5000 { break; }
-        if !allowed[m.from] || !allowed[m.to] { continue; }
+        if steps > 5000 {{ break; }}
+        if !allowed[m.from] || !allowed[m.to] {{ continue; }}
         let replies = nodes[m.to].step(m);
-        for r in replies { q.push_back(r); }
-    }
-}
+        for r in replies {{ q.push_back(r); }}
+    }}
+}}
 
-fn main() {
+fn main() {{
     let mut passed = 0usize;
     let total = 7usize;
     let mut err = String::new();
-    let mut check = |c: bool, n: &str| { if c { passed += 1; } else if err.is_empty() { err = n.into(); } };
+    let mut check = |c: bool, n: &str| {{ if c {{ passed += 1; }} else if err.is_empty() {{ err = n.into(); }} }};
 
     // 1. Term step-down: Leader seeing higher term MUST step down to Follower & clear voted_for!
-    {
+    {{
         let mut n = RaftNode::new(0, vec![1, 2]);
         let _ = n.start_election(); // term 1, voted_for = Some(0)
         // Make leader
-        let _ = n.step(Envelope { from: 1, to: 0, rpc: Rpc::RequestVoteReply { term: 1, vote_granted: true } });
+        let _ = n.step(Envelope {{ from: 1, to: 0, rpc: Rpc::RequestVoteReply {{ term: 1, vote_granted: true }} }});
         let was_leader = n.role == Role::Leader;
-        // Receive RequestVote with higher term 3 from node 2 -> MUST step down, reset voted_for, AND grant vote to 2!
-        let replies = n.step(Envelope {
+        // Receive RequestVote with higher term {t1_term} from node 2 -> MUST step down, reset voted_for, AND grant vote to 2!
+        let replies = n.step(Envelope {{
             from: 2, to: 0,
-            rpc: Rpc::RequestVote { term: 3, candidate_id: 2, last_log_index: 0, last_log_term: 0 },
-        });
-        let granted = matches!(replies.as_slice(), [Envelope { rpc: Rpc::RequestVoteReply { term: 3, vote_granted: true }, .. }]);
-        check(was_leader && n.role == Role::Follower && n.current_term == 3 && n.voted_for == Some(2) && granted, "higher_term_stepdown");
-    }
+            rpc: Rpc::RequestVote {{ term: {t1_term}, candidate_id: 2, last_log_index: 0, last_log_term: 0 }},
+        }});
+        let granted = matches!(replies.as_slice(), [Envelope {{ rpc: Rpc::RequestVoteReply {{ term: {t1_term}, vote_granted: true }}, .. }}]);
+        check(was_leader && n.role == Role::Follower && n.current_term == {t1_term} && n.voted_for == Some(2) && granted, "higher_term_stepdown");
+    }}
 
     // 2. Election restriction §5.4.1: shorter log with HIGHER last term beats longer log with LOWER last term!
-    {
+    {{
         let mut voter = RaftNode::new(0, vec![1, 2]);
-        voter.current_term = 2;
-        voter.log.append_local(1, 10);
-        voter.log.append_local(2, 20); // last = (term=2, idx=2)
-        // Candidate 1 has longer log (idx=5) but older last_term=1 -> MUST REJECT!
-        let r_bad = voter.step(Envelope {
+        voter.current_term = {t2_vterm};
+        voter.log.append_local({t2_bad_term}, 10);
+        voter.log.append_local({t2_vterm}, 20); // last = (term={t2_vterm}, idx=2)
+        // Candidate 1 has longer log (idx={t2_bad_idx}) but older last_term={t2_bad_term} -> MUST REJECT!
+        let r_bad = voter.step(Envelope {{
             from: 1, to: 0,
-            rpc: Rpc::RequestVote { term: 3, candidate_id: 1, last_log_index: 5, last_log_term: 1 },
-        });
-        let rejected = matches!(r_bad.as_slice(), [Envelope { rpc: Rpc::RequestVoteReply { vote_granted: false, .. }, .. }]);
-        // Candidate 2 has shorter log (idx=1) but HIGHER last_term=3 -> MUST GRANT!
-        let r_good = voter.step(Envelope {
+            rpc: Rpc::RequestVote {{ term: {t2_good_term}, candidate_id: 1, last_log_index: {t2_bad_idx}, last_log_term: {t2_bad_term} }},
+        }});
+        let rejected = matches!(r_bad.as_slice(), [Envelope {{ rpc: Rpc::RequestVoteReply {{ vote_granted: false, .. }}, .. }}]);
+        // Candidate 2 has shorter log (idx=1) but HIGHER last_term={t2_good_term} -> MUST GRANT!
+        let r_good = voter.step(Envelope {{
             from: 2, to: 0,
-            rpc: Rpc::RequestVote { term: 4, candidate_id: 2, last_log_index: 1, last_log_term: 3 },
-        });
-        let granted = matches!(r_good.as_slice(), [Envelope { rpc: Rpc::RequestVoteReply { vote_granted: true, .. }, .. }]);
+            rpc: Rpc::RequestVote {{ term: {t2_good_term + 1}, candidate_id: 2, last_log_index: 1, last_log_term: {t2_good_term} }},
+        }});
+        let granted = matches!(r_good.as_slice(), [Envelope {{ rpc: Rpc::RequestVoteReply {{ vote_granted: true, .. }}, .. }}]);
         check(rejected && granted, "election_log_term_precedence");
-    }
+    }}
 
     // 3. Stale/reordered shorter AppendEntries MUST NOT truncate newer matching entries!
-    {
+    {{
         let mut f = RaftNode::new(1, vec![0, 2]);
-        f.current_term = 2;
-        // First receive entries [1:t2=100, 2:t2=200]
-        let _ = f.step(Envelope {
+        f.current_term = {t3_term};
+        // First receive entries [1:t={t3_term}={t3_c1}, 2:t={t3_term}={t3_c2}]
+        let _ = f.step(Envelope {{
             from: 0, to: 1,
-            rpc: Rpc::AppendEntries {
-                term: 2, leader_id: 0, prev_log_index: 0, prev_log_term: 0,
-                entries: vec![LogEntry { term: 2, cmd: 100 }, LogEntry { term: 2, cmd: 200 }],
+            rpc: Rpc::AppendEntries {{
+                term: {t3_term}, leader_id: 0, prev_log_index: 0, prev_log_term: 0,
+                entries: vec![LogEntry {{ term: {t3_term}, cmd: {t3_c1} }}, LogEntry {{ term: {t3_term}, cmd: {t3_c2} }}],
                 leader_commit: 2,
-            },
-        });
-        // Now delayed shorter AppendEntries [1:t2=100] arrives -> MUST keep index 2 intact!
-        let _ = f.step(Envelope {
+            }},
+        }});
+        // Now delayed shorter AppendEntries [1:t={t3_term}={t3_c1}] arrives -> MUST keep index 2 intact!
+        let _ = f.step(Envelope {{
             from: 0, to: 1,
-            rpc: Rpc::AppendEntries {
-                term: 2, leader_id: 0, prev_log_index: 0, prev_log_term: 0,
-                entries: vec![LogEntry { term: 2, cmd: 100 }],
+            rpc: Rpc::AppendEntries {{
+                term: {t3_term}, leader_id: 0, prev_log_index: 0, prev_log_term: 0,
+                entries: vec![LogEntry {{ term: {t3_term}, cmd: {t3_c1} }}],
                 leader_commit: 1,
-            },
-        });
-        check(f.log.last_index() == 2 && f.log.entry_at(2).map(|e| e.cmd) == Some(200) && f.commit_index == 2,
+            }},
+        }});
+        check(f.log.last_index() == 2 && f.log.entry_at(2).map(|e| e.cmd) == Some({t3_c2}) && f.commit_index == 2,
               "no_stale_truncation");
-    }
+    }}
 
     // 4. Raft Figure-8 Safety Bug: Leader MUST NOT commit an entry from a PREVIOUS term directly!
-    {
+    {{
         let mut leader = RaftNode::new(0, vec![1, 2, 3, 4]);
-        leader.current_term = 2;
-        leader.log.append_local(2, 777); // index 1 has term 2
-        // Now node 0 wins election in term 4
-        leader.current_term = 3;
-        let _ = leader.start_election(); // term 4
-        let _ = leader.step(Envelope { from: 1, to: 0, rpc: Rpc::RequestVoteReply { term: 4, vote_granted: true } });
-        let _ = leader.step(Envelope { from: 2, to: 0, rpc: Rpc::RequestVoteReply { term: 4, vote_granted: true } });
+        leader.current_term = {t4_old_term};
+        leader.log.append_local({t4_old_term}, {t4_old_cmd}); // index 1 has term {t4_old_term}
+        // Now node 0 wins election in term {t4_new_term}
+        leader.current_term = {t4_new_term - 1};
+        let _ = leader.start_election(); // term {t4_new_term}
+        let _ = leader.step(Envelope {{ from: 1, to: 0, rpc: Rpc::RequestVoteReply {{ term: {t4_new_term}, vote_granted: true }} }});
+        let _ = leader.step(Envelope {{ from: 2, to: 0, rpc: Rpc::RequestVoteReply {{ term: {t4_new_term}, vote_granted: true }} }});
         let is_l = leader.role == Role::Leader;
-        // Peers 1 and 2 acknowledge replicating index 1 (term 2) -> majority (3/5) have index 1,
-        // BUT index 1 has term 2 != current_term (4) -> commit_index MUST STAY 0!
-        let _ = leader.step(Envelope { from: 1, to: 0, rpc: Rpc::AppendEntriesReply { term: 4, success: true, match_index: 1 } });
-        let _ = leader.step(Envelope { from: 2, to: 0, rpc: Rpc::AppendEntriesReply { term: 4, success: true, match_index: 1 } });
+        // Peers 1 and 2 acknowledge replicating index 1 (term {t4_old_term}) -> majority (3/5) have index 1,
+        // BUT index 1 has term {t4_old_term} != current_term ({t4_new_term}) -> commit_index MUST STAY 0!
+        let _ = leader.step(Envelope {{ from: 1, to: 0, rpc: Rpc::AppendEntriesReply {{ term: {t4_new_term}, success: true, match_index: 1 }} }});
+        let _ = leader.step(Envelope {{ from: 2, to: 0, rpc: Rpc::AppendEntriesReply {{ term: {t4_new_term}, success: true, match_index: 1 }} }});
         let no_fig8_commit = leader.commit_index == 0;
-        // Now propose a NEW entry in current_term 4 (index 2) and get majority -> BOTH index 1 AND 2 commit!
-        let _ = leader.propose(888).unwrap();
-        let _ = leader.step(Envelope { from: 1, to: 0, rpc: Rpc::AppendEntriesReply { term: 4, success: true, match_index: 2 } });
-        let _ = leader.step(Envelope { from: 2, to: 0, rpc: Rpc::AppendEntriesReply { term: 4, success: true, match_index: 2 } });
-        check(is_l && no_fig8_commit && leader.commit_index == 2 && leader.committed_cmds() == vec![777, 888],
+        // Now propose a NEW entry in current_term {t4_new_term} (index 2) and get majority -> BOTH index 1 AND 2 commit!
+        let _ = leader.propose({t4_new_cmd}).unwrap();
+        let _ = leader.step(Envelope {{ from: 1, to: 0, rpc: Rpc::AppendEntriesReply {{ term: {t4_new_term}, success: true, match_index: 2 }} }});
+        let _ = leader.step(Envelope {{ from: 2, to: 0, rpc: Rpc::AppendEntriesReply {{ term: {t4_new_term}, success: true, match_index: 2 }} }});
+        check(is_l && no_fig8_commit && leader.commit_index == 2 && leader.committed_cmds() == vec![{t4_old_cmd}, {t4_new_cmd}],
               "figure8_commit_rule");
-    }
+    }}
 
     // 5. Log divergence repair after partition heal (leader decrements next_index & overwrites conflicting follower tail!)
-    {
+    {{
         let mut nodes: Vec<RaftNode> = (0..5).map(|i| RaftNode::new(i, (0..5).filter(|&p| p != i).collect())).collect();
-        // Partition: {0, 1} isolated from {2, 3, 4}
+        // Partition: {{0, 1}} isolated from {{2, 3, 4}}
         // Node 0 had uncommitted divergent entries in term 1
         nodes[0].current_term = 1;
-        nodes[0].log.append_local(1, -1);
-        nodes[0].log.append_local(1, -2);
-        nodes[0].log.append_local(1, -3);
+        nodes[0].log.append_local(1, {t5_bad[0]});
+        nodes[0].log.append_local(1, {t5_bad[1]});
+        nodes[0].log.append_local(1, {t5_bad[2]});
 
-        // Majority {2, 3, 4} elects node 2 in term 2 and commits [10, 20]
+        // Majority {{2, 3, 4}} elects node 2 in term 2 and commits [{t5_good[0]}, {t5_good[1]}]
         nodes[2].current_term = 1;
         let maj = [false, false, true, true, true];
         let mut q: VecDeque<Envelope> = nodes[2].start_election().into();
         deliver_all(&mut nodes, &mut q, &maj);
-        let (_, m1) = nodes[2].propose(10).unwrap(); q.extend(m1);
+        let (_, m1) = nodes[2].propose({t5_good[0]}).unwrap(); q.extend(m1);
         deliver_all(&mut nodes, &mut q, &maj);
-        let (_, m2) = nodes[2].propose(20).unwrap(); q.extend(m2);
+        let (_, m2) = nodes[2].propose({t5_good[1]}).unwrap(); q.extend(m2);
         deliver_all(&mut nodes, &mut q, &maj);
 
-        // Heal partition! Broadcast heartbeats from leader 2 -> node 0 MUST overwrite [-1,-2,-3] with [10,20]!
+        // Heal partition! Broadcast heartbeats from leader 2 -> node 0 MUST overwrite divergent tail with [{t5_good[0]}, {t5_good[1]}]!
         let all = [true; 5];
-        for _ in 0..8 {
+        for _ in 0..8 {{
             q.extend(nodes[2].broadcast_append_entries());
             deliver_all(&mut nodes, &mut q, &all);
-        }
-        let ok = nodes.iter().all(|n| n.committed_cmds() == vec![10, 20] && n.log.last_index() == 2);
+        }}
+        let ok = nodes.iter().all(|n| n.committed_cmds() == vec![{t5_good[0]}, {t5_good[1]}] && n.log.last_index() == 2);
         check(ok, "divergent_follower_catchup");
-    }
+    }}
 
     // 6. Stale AppendEntriesReply from older term & out-of-order lower match_index ignored!
-    {
+    {{
         let mut leader = RaftNode::new(0, vec![1, 2]);
         let _ = leader.start_election(); // term 1
-        let _ = leader.step(Envelope { from: 1, to: 0, rpc: Rpc::RequestVoteReply { term: 1, vote_granted: true } });
-        let _ = leader.propose(11).unwrap();
-        let _ = leader.propose(22).unwrap();
-        let _ = leader.step(Envelope { from: 1, to: 0, rpc: Rpc::AppendEntriesReply { term: 1, success: true, match_index: 2 } });
+        let _ = leader.step(Envelope {{ from: 1, to: 0, rpc: Rpc::RequestVoteReply {{ term: 1, vote_granted: true }} }});
+        let _ = leader.propose({t6_c1}).unwrap();
+        let _ = leader.propose({t6_c2}).unwrap();
+        let _ = leader.step(Envelope {{ from: 1, to: 0, rpc: Rpc::AppendEntriesReply {{ term: 1, success: true, match_index: 2 }} }});
         // Delayed older reply with match_index=1 must NOT regress match_index[1] or next_index[1]!
-        let _ = leader.step(Envelope { from: 1, to: 0, rpc: Rpc::AppendEntriesReply { term: 1, success: true, match_index: 1 } });
+        let _ = leader.step(Envelope {{ from: 1, to: 0, rpc: Rpc::AppendEntriesReply {{ term: 1, success: true, match_index: 1 }} }});
         // Stale failure from term 0 must NOT decrement next_index!
-        let _ = leader.step(Envelope { from: 1, to: 0, rpc: Rpc::AppendEntriesReply { term: 0, success: false, match_index: 0 } });
+        let _ = leader.step(Envelope {{ from: 1, to: 0, rpc: Rpc::AppendEntriesReply {{ term: 0, success: false, match_index: 0 }} }});
         check(*leader.match_index.get(&1).unwrap_or(&0) == 2 && *leader.next_index.get(&1).unwrap_or(&0) == 3,
               "monotonic_match_and_stale_reply_guard");
-    }
+    }}
 
     // 7. 5-Node Deterministic Chaos Simulation (message drops, duplicates, reordering, leader failover & heal!)
-    {
+    {{
         let mut nodes: Vec<RaftNode> = (0..5).map(|i| RaftNode::new(i, (0..5).filter(|&p| p != i).collect())).collect();
-        let mut rng: u64 = 0xDEADBEEFCAFE1234;
-        let mut nxt = || -> u64 { rng ^= rng >> 12; rng ^= rng << 25; rng ^= rng >> 27; rng.wrapping_mul(2685821657736338717) };
+        let mut rng: u64 = {t7_seed};
+        let mut nxt = || -> u64 {{ rng ^= rng >> 12; rng ^= rng << 25; rng ^= rng >> 27; rng.wrapping_mul(2685821657736338717) }};
         let mut net: Vec<Envelope> = Vec::new();
         let mut safety_ok = true;
 
-        // Round 1: node 0 elected, proposes 1..=5 under drops/dups/reorders
-        net.extend(nodes[0].start_election());
-        for round in 0..80 {
-            if round == 20 {
-                if let Some(l) = nodes.iter_mut().find(|n| n.role == Role::Leader) {
-                    for cmd in 1..=5 {
-                        if let Ok((_, ms)) = l.propose(cmd) { net.extend(ms); }
-                    }
-                }
-            }
-            if round == 45 {
-                // Trigger new leader election on node 3!
-                net.extend(nodes[3].start_election());
-            }
-            if round == 60 {
-                if let Some(l) = nodes.iter_mut().find(|n| n.role == Role::Leader) {
-                    if let Ok((_, ms)) = l.propose(99) { net.extend(ms); }
-                }
-            }
-            if round % 8 == 0 {
-                for i in 0..5 {
-                    if nodes[i].role == Role::Leader {
+        // Round 1: node {t7_init} elected, proposes {t7_cmd_lo}..={t7_cmd_hi} under drops/dups/reorders
+        net.extend(nodes[{t7_init}].start_election());
+        for round in 0..80 {{
+            if round == 20 {{
+                if let Some(l) = nodes.iter_mut().find(|n| n.role == Role::Leader) {{
+                    for cmd in {t7_cmd_lo}..={t7_cmd_hi} {{
+                        if let Ok((_, ms)) = l.propose(cmd) {{ net.extend(ms); }}
+                    }}
+                }}
+            }}
+            if round == 45 {{
+                // Trigger new leader election on node {t7_failover}!
+                net.extend(nodes[{t7_failover}].start_election());
+            }}
+            if round == 60 {{
+                if let Some(l) = nodes.iter_mut().find(|n| n.role == Role::Leader) {{
+                    if let Ok((_, ms)) = l.propose({t7_final_cmd}) {{ net.extend(ms); }}
+                }}
+            }}
+            if round % 8 == 0 {{
+                for i in 0..5 {{
+                    if nodes[i].role == Role::Leader {{
                         net.extend(nodes[i].broadcast_append_entries());
-                    }
-                }
-            }
+                    }}
+                }}
+            }}
             // Deliver random subset with duplicates & reordering (drop 15%, dup 20%)
             let n_del = net.len().min(12);
-            for _ in 0..n_del {
-                if net.is_empty() { break; }
+            for _ in 0..n_del {{
+                if net.is_empty() {{ break; }}
                 let idx = (nxt() as usize) % net.len();
                 let env = net.swap_remove(idx);
                 let r = nxt() % 100;
-                if r < 15 { continue; } // drop!
-                if r < 35 { net.push(env.clone()); } // duplicate!
+                if r < 15 {{ continue; }} // drop!
+                if r < 35 {{ net.push(env.clone()); }} // duplicate!
                 let replies = nodes[env.to].step(env);
                 net.extend(replies);
-            }
+            }}
             // Check Election Safety: at most ONE leader per term!
-            for a in 0..5 {
-                for b in (a + 1)..5 {
+            for a in 0..5 {{
+                for b in (a + 1)..5 {{
                     if nodes[a].role == Role::Leader && nodes[b].role == Role::Leader
-                        && nodes[a].current_term == nodes[b].current_term {
+                        && nodes[a].current_term == nodes[b].current_term {{
                         safety_ok = false;
-                    }
-                }
-            }
+                    }}
+                }}
+            }}
             // Check State Machine Safety: every pair of committed prefixes is prefix-consistent!
-            for a in 0..5 {
+            for a in 0..5 {{
                 let ca = nodes[a].committed_cmds();
-                for b in (a + 1)..5 {
+                for b in (a + 1)..5 {{
                     let cb = nodes[b].committed_cmds();
                     let m = ca.len().min(cb.len());
-                    if ca[..m] != cb[..m] { safety_ok = false; }
-                }
-            }
-        }
+                    if ca[..m] != cb[..m] {{ safety_ok = false; }}
+                }}
+            }}
+        }}
         // Final quiet flush so all nodes converge
         let mut q: VecDeque<Envelope> = net.into();
         let all = [true; 5];
-        for _ in 0..6 {
-            for i in 0..5 {
-                if nodes[i].role == Role::Leader {
+        for _ in 0..6 {{
+            for i in 0..5 {{
+                if nodes[i].role == Role::Leader {{
                     q.extend(nodes[i].broadcast_append_entries());
-                }
-            }
+                }}
+            }}
             deliver_all(&mut nodes, &mut q, &all);
-        }
+        }}
         let max_c = nodes.iter().map(|n| n.committed_cmds()).max_by_key(|v| v.len()).unwrap_or_default();
         let converged = !max_c.is_empty() && nodes.iter().all(|n| n.committed_cmds() == max_c);
         check(safety_ok && converged, "chaos_5node_safety_and_convergence");
-    }
+    }}
 
-    println!("{{\\"ok\\":{},\\"passed\\":{},\\"total\\":{},\\"error\\":\\"{}\\"}}",
+    println!("{{{{\\"ok\\":{{}},\\"passed\\":{{}},\\"total\\":{{}},\\"error\\":\\"{{}}\\"}}}}",
              passed == total, passed, total, err);
-}
+}}
 '''
     prompt = (
         f"You are auditing and debugging a **4-file safe Rust Raft-Lite Consensus Engine** (`types.rs`, `log.rs`, `election.rs`, `node.rs`; crate `{crate_tag}`) "

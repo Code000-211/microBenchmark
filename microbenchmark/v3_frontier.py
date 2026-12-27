@@ -43,56 +43,82 @@ def _reg(split, domain, route, category):
 # =====================================================================
 
 def _arc_phys_gravity_collide(g, wall_col=5, move_col=2, spark_col=8):
-    """Objects of color `move_col` fall DOWN one cell at a time until hitting bottom or `wall_col`.
-    Whenever a falling `move_col` lands directly above a `wall_col` cell, the cell immediately
-    above the final resting `move_col` (if in bounds and 0) turns into `spark_col`, and the
-    `wall_col` cell underneath turns into color `7`.
+    """Objects of color `move_col` fall DOWN one cell at a time (processed bottom-up, left-to-right).
+    - If a falling `move_col` lands directly above another `move_col` AND the cell to its right `(r, c+1)` is empty (0),
+      it slides 1 cell RIGHT and continues falling from `(r, c+1)`!
+    - Whenever a falling `move_col` comes to rest directly above a `wall_col` cell, the cell immediately
+      above the resting `move_col` (if in bounds and 0) turns into `spark_col`, and the `wall_col` cell underneath turns into color `7`.
     """
     h, w = len(g), len(g[0])
     out = [[v if v != move_col else 0 for v in row] for row in g]
-    # Process columns bottom-up so stacked movers stack properly
     landed_on_wall = []
-    for c in range(w):
-        for r in range(h - 1, -1, -1):
+    for r in range(h - 1, -1, -1):
+        for c in range(w):
             if g[r][c] == move_col:
-                nr = r
-                while nr + 1 < h and out[nr + 1][c] == 0:
-                    nr += 1
-                out[nr][c] = move_col
-                if nr + 1 < h and out[nr + 1][c] == wall_col:
-                    landed_on_wall.append((nr, c))
-    for nr, c in landed_on_wall:
-        out[nr + 1][c] = 7
-        if nr - 1 >= 0 and out[nr - 1][c] == 0:
-            out[nr - 1][c] = spark_col
+                nr, nc = r, c
+                while True:
+                    while nr + 1 < h and out[nr + 1][nc] == 0:
+                        nr += 1
+                    if nr + 1 < h and out[nr + 1][nc] == move_col and nc + 1 < w and out[nr][nc + 1] == 0:
+                        nc += 1
+                        continue
+                    break
+                out[nr][nc] = move_col
+                if nr + 1 < h and out[nr + 1][nc] == wall_col:
+                    landed_on_wall.append((nr, nc))
+    for nr, nc in landed_on_wall:
+        out[nr + 1][nc] = 7
+        if nr - 1 >= 0 and out[nr - 1][nc] == 0:
+            out[nr - 1][nc] = spark_col
     return out
 
 
-def _arc_phys_ray_mirror(g, src_col=3, mir_col=4, beam_col=6):
-    """From each `src_col` cell, shoot a horizontal ray to the RIGHT filling 0s with `beam_col`.
-    If it hits a `mir_col` cell, the ray reflects 90° UPWARD from that mirror (continuing upward
-    filling 0s with `beam_col` until border or another nonzero cell; if it hits another `mir_col`,
-    reflects 90° RIGHT again!).
+def _arc_phys_ray_mirror(g, src_col=3, mir_col=4, split_col=9, beam_col=6, cross_col=8):
+    """From each `src_col` cell, shoot a horizontal ray to the RIGHT.
+    - Empty cells traversed by 1 ray become `beam_col`; empty cells traversed by >=2 distinct ray segments become `cross_col`.
+    - Hitting `mir_col` reflects 90° (`right <-> up`, `left <-> down`).
+    - Hitting `split_col` splits a horizontal ray BOTH UP and DOWN (or a vertical ray BOTH LEFT and RIGHT).
+    - Any other nonzero cell absorbs the ray.
     """
     h, w = len(g), len(g[0])
-    out = [list(row) for row in g]
-    srcs = [(r, c) for r in range(h) for c in range(w) if g[r][c] == src_col]
-    for sr, sc in srcs:
-        r, c = sr, sc
-        dr, dc = 0, 1
+    hits = [[0] * w for _ in range(h)]
+    q = deque()
+    for r in range(h):
+        for c in range(w):
+            if g[r][c] == src_col:
+                q.append((r, c, 0, 1))
+    seen_rays = set()
+    while q:
+        r, c, dr, dc = q.popleft()
+        if (r, c, dr, dc) in seen_rays:
+            continue
+        seen_rays.add((r, c, dr, dc))
+        cr, cc = r, c
         for _ in range(h * w + 4):
-            r += dr
-            c += dc
-            if not (0 <= r < h and 0 <= c < w):
+            cr += dr
+            cc += dc
+            if not (0 <= cr < h and 0 <= cc < w):
                 break
-            cell = g[r][c]
+            cell = g[cr][cc]
             if cell == mir_col:
-                # 90° bounce: right (0,1) <-> up (-1,0)
-                dr, dc = (-1, 0) if (dr, dc) == (0, 1) else (0, 1)
+                dr, dc = (-dc, -dr)
+            elif cell == split_col:
+                if dr == 0:
+                    q.append((cr, cc, -1, 0))
+                    q.append((cr, cc, 1, 0))
+                else:
+                    q.append((cr, cc, 0, -1))
+                    q.append((cr, cc, 0, 1))
+                break
             elif cell != 0:
                 break
             else:
-                out[r][c] = beam_col
+                hits[cr][cc] += 1
+    out = [list(row) for row in g]
+    for r in range(h):
+        for c in range(w):
+            if g[r][c] == 0 and hits[r][c] > 0:
+                out[r][c] = cross_col if hits[r][c] >= 2 else beam_col
     return out
 
 
@@ -102,31 +128,28 @@ def _make_arc_phys_case(r, b, cal=False):
         wall_c, mov_c, spk_c = (4, 1, 9) if cal else (5, 2, 8)
         rule = lambda g: _arc_phys_gravity_collide(g, wall_c, mov_c, spk_c)
         def sample_grid():
-            h, w = 7, 7
+            h, w = 9, 9
             g = [[0] * w for _ in range(h)]
-            for _ in range(rng.randint(3, 5)):
-                g[rng.randint(3, h - 1)][rng.randrange(w)] = wall_c
             for _ in range(rng.randint(4, 6)):
-                rr, cc = rng.randint(0, 2), rng.randrange(w)
+                g[rng.randint(4, h - 1)][rng.randrange(w)] = wall_c
+            for _ in range(rng.randint(7, 10)):
+                rr, cc = rng.randint(0, 3), rng.randrange(w - 1)
                 g[rr][cc] = mov_c
             return g
     else:
-        src_c, mir_c, bm_c = (2, 5, 7) if cal else (3, 4, 6)
-        rule = lambda g: _arc_phys_ray_mirror(g, src_c, mir_c, bm_c)
+        src_c, mir_c, spl_c, bm_c, crs_c = (2, 5, 9, 7, 8) if cal else (3, 4, 9, 6, 8)
+        rule = lambda g: _arc_phys_ray_mirror(g, src_c, mir_c, spl_c, bm_c, crs_c)
         def sample_grid():
-            h, w = 7, 7
+            h, w = 9, 9
             g = [[0] * w for _ in range(h)]
-            # Place 1-2 sources on left half and 2-3 mirrors to trigger multi-bounce reflections
-            for _ in range(rng.randint(1, 2)):
-                sr = rng.randint(2, h - 1)
+            for _ in range(2):
+                sr = rng.randint(2, h - 2)
                 sc = rng.randint(0, 1)
                 g[sr][sc] = src_c
-                mc = rng.randint(sc + 2, w - 2)
-                g[sr][mc] = mir_c
-                if sr >= 2:
-                    mr2 = rng.randint(0, sr - 1)
-                    g[mr2][mc] = mir_c
-            # Distractor block
+                mc = rng.randint(sc + 2, w - 3)
+                g[sr][mc] = spl_c if rng.random() < 0.5 else mir_c
+                mr2 = rng.randint(0, sr - 1)
+                g[mr2][mc] = mir_c
             for _ in range(2):
                 rr, cc = rng.randrange(h), rng.randrange(w)
                 if g[rr][cc] == 0:
@@ -139,10 +162,12 @@ def _make_arc_phys_case(r, b, cal=False):
         out = rule(inp)
         if out != inp and all(inp != ex[0] for ex in examples):
             examples.append((inp, out))
+    ex_out_cols = {v for _, out in examples for row in out for v in row}
     while True:
         test_in = sample_grid()
         test_out = rule(test_in)
-        if test_out != test_in and all(test_in != ex[0] for ex in examples):
+        test_out_cols = {v for row in test_out for v in row}
+        if test_out != test_in and all(test_in != ex[0] for ex in examples) and test_out_cols <= ex_out_cols:
             break
 
     ex_txt = "\n".join(
@@ -175,14 +200,14 @@ def cal_arc_object_physics(r, b, d):
 
 def _make_fsm_induct_case(r, b, cal=False):
     rng = random.Random((8810 if cal else 3810) + b * 31)
-    # 4-state Mealy machine over alphabet {'A', 'B', 'C'} with distinguishable outputs {'0', '1', '2'}
-    # Construct a strongly connected, minimal 4-state machine (guaranteed uniquely identifiable from traces!)
+    # 8/9-state Mealy machine with distinguishable outputs {'0', '1', '2'}
+    # Construct a strongly connected, minimal machine (guaranteed uniquely identifiable from traces!)
     if b == 0:
-        n_states = 4
+        n_states = 8
         alpha = ("A", "B", "C")
         out_sym = ("0", "1", "2")
     else:
-        n_states = 5
+        n_states = 9
         alpha = ("A", "B")
         out_sym = ("0", "1", "2")
 
@@ -400,7 +425,7 @@ def _make_saga_case(r, b, cal=False):
         {"deps": [4],
          "expect": {"name": "book_shipment", "args": {
              "order_id": oid, "reservation_id": inv_res, "auth_id": pay_res, "hold_id": hold_res}},
-         "response": {"ok": False, "status": 422, "error_code": err_code, "draft_shipment_id": ship_id}},
+         "response": {"ok": False, "status": 503 if b == 0 else 422, "error_code": err_code, "draft_shipment_id": ship_id}},
         {"deps": [5],
          "expect": {"name": "release_fraud_hold", "args": {"hold_id": hold_res}},
          "response": {"released": True}},
@@ -553,32 +578,29 @@ def _solve_zero_sum_game_k(M, want_k):
 
 def _make_minimax_case(r, b, cal=False):
     rng = random.Random((7910 if cal else 2910) + b * 43)
-    want_k = 4 if b == 0 else 5
-    dim = 5
+    dim = 7 if b == 0 else 6
+    want_k = dim
     while True:
-        M = [[rng.randint(-11, 14) for _ in range(dim)] for _ in range(dim)]
+        M = [[rng.randint(-12, 15) for _ in range(dim)] for _ in range(dim)]
         res = _solve_zero_sum_game_k(M, want_k)
         if res is None:
             continue
         v, p, q, k = res
-        if k == want_k and v.denominator >= 11:
-            unused_r = [i for i in range(dim) if p[i] == 0]
-            unused_c = [j for j in range(dim) if q[j] == 0]
-            strict_r = all(sum(M[i][j] * q[j] for j in range(dim)) < v for i in unused_r)
-            strict_c = all(sum(p[i] * M[i][j] for i in range(dim)) > v for j in unused_c)
-            if strict_r and strict_c:
-                break
+        if k == want_k and v.denominator >= 19:
+            break
     gold = {
         "value": [v.numerator, v.denominator],
         "row_strategy": [[x.numerator, x.denominator] for x in p],
     }
+    p_vars = ", ".join(f"p{i}" for i in range(dim))
+    p_fmt = ", ".join(f"[n{i}, d{i}]" for i in range(dim))
     prompt = (
-        "Consider the 5x5 2-player zero-sum matrix game where Row maximizes and Column minimizes the payoff matrix `M` "
+        f"Consider the {dim}x{dim} 2-player zero-sum matrix game where Row maximizes and Column minimizes the payoff matrix `M` "
         "(entry `M[i][j]` is Row's payoff when Row plays `i` and Column plays `j`):\n"
         f"`M = {json.dumps(M)}`\n\n"
-        "Find the exact **Nash equilibrium game value** `v` and the unique **optimal mixed strategy** `p = [p0, p1, p2, p3, p4]` for Row, "
+        f"Find the exact **Nash equilibrium game value** `v` and the unique **optimal mixed strategy** `p = [{p_vars}]` for Row, "
         "each as an exact reduced fraction `[numerator, denominator]` (with `denominator > 0`, and `[0, 1]` for zero).\n"
-        'Return ONLY JSON `{"value": [num, den], "row_strategy": [[n0, d0], [n1, d1], [n2, d2], [n3, d3], [n4, d4]]}`.'
+        f'Return ONLY JSON `{{"value": [num, den], "row_strategy": [{p_fmt}]}}`.'
     )
     return dict(kind="json", prompt=prompt, gold=gold)
 
@@ -598,128 +620,154 @@ def cal_minimax_imperfect(r, b, d):
 # =====================================================================
 
 def _make_bayes_stop_case(r, b, cal=False):
-    # 3-state (OK, WARN, FAIL) x 3-action (DEPLOY, PATCH, ABORT) x free test-ordering (T1 vs T2 vs STOP)
-    # dynamic Bayesian Value-of-Information POMDP with conditionally correlated tests T1, T2!
+    # 3-state (OK, WARN, FAIL) x 3-action (DEPLOY, PATCH, ABORT) x 3-test free-ordering (T1, T2, T3 vs STOP)
+    # dynamic Bayesian Value-of-Information POMDP with conditionally correlated tests (T1, T2, T3)!
+    def mk_joint(w):
+        tot = sum(w)
+        keys = [(a, bb, c) for a in (1, 0) for bb in (1, 0) for c in (1, 0)]
+        return {k: Fraction(v, tot) for k, v in zip(keys, w)}
+
     if not cal:
         if b == 0:
             prior = [Fraction(9, 20), Fraction(6, 20), Fraction(5, 20)]
             payoffs = {
-                "DEPLOY": [Fraction(120), Fraction(-40), Fraction(-320)],
-                "PATCH":  [Fraction(50),  Fraction(70),  Fraction(-90)],
+                "DEPLOY": [Fraction(150), Fraction(-55), Fraction(-360)],
+                "PATCH":  [Fraction(45),  Fraction(85),  Fraction(-105)],
                 "ABORT":  [Fraction(0),   Fraction(0),   Fraction(0)],
             }
-            c1, c2 = Fraction(2), Fraction(15)
+            costs = (Fraction(2), Fraction(12), Fraction(10))
             joints = [
-                {(1, 1): Fraction(1, 20), (1, 0): Fraction(3, 20), (0, 1): Fraction(2, 20), (0, 0): Fraction(14, 20)},
-                {(1, 1): Fraction(5, 20), (1, 0): Fraction(6, 20), (0, 1): Fraction(5, 20), (0, 0): Fraction(4, 20)},
-                {(1, 1): Fraction(12, 20), (1, 0): Fraction(3, 20), (0, 1): Fraction(3, 20), (0, 0): Fraction(2, 20)},
+                mk_joint([1, 1, 2, 3, 1, 3, 4, 15]),
+                mk_joint([4, 5, 5, 4, 3, 4, 3, 2]),
+                mk_joint([12, 4, 3, 2, 4, 2, 2, 1]),
             ]
         else:
             prior = [Fraction(2, 5), Fraction(7, 20), Fraction(1, 4)]
             payoffs = {
-                "DEPLOY": [Fraction(140), Fraction(-30), Fraction(-360)],
-                "PATCH":  [Fraction(45),  Fraction(85),  Fraction(-110)],
+                "DEPLOY": [Fraction(160), Fraction(-45), Fraction(-390)],
+                "PATCH":  [Fraction(40),  Fraction(95),  Fraction(-120)],
                 "ABORT":  [Fraction(0),   Fraction(0),   Fraction(0)],
             }
-            c1, c2 = Fraction(9), Fraction(2)
+            costs = (Fraction(2), Fraction(14), Fraction(12))
             joints = [
-                {(1, 1): Fraction(2, 25), (1, 0): Fraction(3, 25), (0, 1): Fraction(2, 25), (0, 0): Fraction(18, 25)},
-                {(1, 1): Fraction(6, 25), (1, 0): Fraction(7, 25), (0, 1): Fraction(7, 25), (0, 0): Fraction(5, 25)},
-                {(1, 1): Fraction(15, 25), (1, 0): Fraction(3, 25), (0, 1): Fraction(6, 25), (0, 0): Fraction(1, 25)},
+                mk_joint([1, 2, 1, 3, 2, 2, 4, 15]),
+                mk_joint([5, 3, 5, 4, 4, 3, 3, 3]),
+                mk_joint([13, 3, 4, 2, 3, 2, 2, 1]),
             ]
     else:
         if b == 0:
             prior = [Fraction(5, 12), Fraction(4, 12), Fraction(3, 12)]
             payoffs = {
-                "DEPLOY": [Fraction(110), Fraction(-35), Fraction(-300)],
-                "PATCH":  [Fraction(40),  Fraction(75),  Fraction(-85)],
+                "DEPLOY": [Fraction(140), Fraction(-50), Fraction(-340)],
+                "PATCH":  [Fraction(40),  Fraction(90),  Fraction(-100)],
                 "ABORT":  [Fraction(0),   Fraction(0),   Fraction(0)],
             }
-            c1, c2 = Fraction(2), Fraction(9)
+            costs = (Fraction(2), Fraction(8), Fraction(8))
             joints = [
-                {(1, 1): Fraction(1, 20), (1, 0): Fraction(2, 20), (0, 1): Fraction(3, 20), (0, 0): Fraction(14, 20)},
-                {(1, 1): Fraction(6, 20), (1, 0): Fraction(5, 20), (0, 1): Fraction(5, 20), (0, 0): Fraction(4, 20)},
-                {(1, 1): Fraction(11, 20), (1, 0): Fraction(4, 20), (0, 1): Fraction(3, 20), (0, 0): Fraction(2, 20)},
+                mk_joint([1, 1, 2, 3, 2, 2, 4, 15]),
+                mk_joint([4, 5, 4, 4, 4, 3, 3, 3]),
+                mk_joint([11, 5, 3, 2, 3, 3, 2, 1]),
             ]
         else:
             prior = [Fraction(3, 8), Fraction(3, 8), Fraction(2, 8)]
             payoffs = {
-                "DEPLOY": [Fraction(130), Fraction(-25), Fraction(-340)],
-                "PATCH":  [Fraction(50),  Fraction(80),  Fraction(-100)],
+                "DEPLOY": [Fraction(155), Fraction(-40), Fraction(-370)],
+                "PATCH":  [Fraction(45),  Fraction(90),  Fraction(-110)],
                 "ABORT":  [Fraction(0),   Fraction(0),   Fraction(0)],
             }
-            c1, c2 = Fraction(6), Fraction(2)
+            costs = (Fraction(2), Fraction(8), Fraction(8))
             joints = [
-                {(1, 1): Fraction(2, 25), (1, 0): Fraction(4, 25), (0, 1): Fraction(3, 25), (0, 0): Fraction(16, 25)},
-                {(1, 1): Fraction(5, 25), (1, 0): Fraction(8, 25), (0, 1): Fraction(6, 25), (0, 0): Fraction(6, 25)},
-                {(1, 1): Fraction(13, 25), (1, 0): Fraction(4, 25), (0, 1): Fraction(5, 25), (0, 0): Fraction(3, 25)},
+                mk_joint([1, 2, 2, 3, 1, 2, 4, 15]),
+                mk_joint([5, 4, 4, 4, 3, 4, 3, 3]),
+                mk_joint([12, 4, 3, 2, 4, 2, 2, 1]),
             ]
 
     def stop_val(belief):
         return max(sum(belief[s] * payoffs[act][s] for s in range(3)) for act in ("DEPLOY", "PATCH", "ABORT"))
 
-    def eval_first_test(first_t):
-        cost_first = c1 if first_t == 1 else c2
-        cost_second = c2 if first_t == 1 else c1
-        ev = -cost_first
-        for o1 in (1, 0):
-            # Marginal P(T_first = o1 | s)
-            p_o1_s = [
-                (joints[s][(o1, 1)] + joints[s][(o1, 0)]) if first_t == 1
-                else (joints[s][(1, o1)] + joints[s][(0, o1)])
+    memo = {}
+    def dp(obs):
+        if obs in memo:
+            return memo[obs]
+        mass = []
+        for s in range(3):
+            p_obs_s = sum(
+                prob for k, prob in joints[s].items()
+                if all(obs[i] is None or k[i] == obs[i] for i in range(3))
+            )
+            mass.append(prior[s] * p_obs_s)
+        tot = sum(mass)
+        belief = [m / tot for m in mass]
+        best_v = stop_val(belief)
+        best_a = "STOP"
+        for t_idx in range(3):
+            if obs[t_idx] is not None:
+                continue
+            ev = -costs[t_idx]
+            for val in (1, 0):
+                nxt_obs = obs[:t_idx] + (val,) + obs[t_idx + 1:]
+                nxt_mass = sum(
+                    prior[s] * sum(
+                        prob for k, prob in joints[s].items()
+                        if all(nxt_obs[i] is None or k[i] == nxt_obs[i] for i in range(3))
+                    )
+                    for s in range(3)
+                )
+                p_val = nxt_mass / tot
+                if p_val > 0:
+                    ev += p_val * dp(nxt_obs)[0]
+            if ev > best_v:
+                best_v = ev
+                best_a = f"T{t_idx + 1}"
+        memo[obs] = (best_v, best_a)
+        return memo[obs]
+
+    root_opts = [("STOP", stop_val(prior))]
+    for t_idx in range(3):
+        ev = -costs[t_idx]
+        for val in (1, 0):
+            nxt_obs = (None, None, None)
+            nxt_obs = nxt_obs[:t_idx] + (val,) + nxt_obs[t_idx + 1:]
+            p_val = sum(
+                prior[s] * sum(prob for k, prob in joints[s].items() if k[t_idx] == val)
                 for s in range(3)
-            ]
-            p_o1 = sum(prior[s] * p_o1_s[s] for s in range(3))
-            b1 = [prior[s] * p_o1_s[s] / p_o1 for s in range(3)]
-            v_stop1 = stop_val(b1)
-            # Value of running the OTHER test given o1
-            ev2 = -cost_second
-            for o2 in (1, 0):
-                pair = (o1, o2) if first_t == 1 else (o2, o1)
-                p_o2_given_o1_s = [joints[s][pair] / p_o1_s[s] for s in range(3)]
-                p_o2 = sum(b1[s] * p_o2_given_o1_s[s] for s in range(3))
-                b2 = [b1[s] * p_o2_given_o1_s[s] / p_o2 for s in range(3)]
-                ev2 += p_o2 * stop_val(b2)
-            ev += p_o1 * max(v_stop1, ev2)
-        return ev
+            )
+            ev += p_val * dp(nxt_obs)[0]
+        root_opts.append((f"T{t_idx + 1}", ev))
+    root_opts.sort(key=lambda x: x[1], reverse=True)
+    assert root_opts[0][1] > root_opts[1][1], f"non-unique bayes 3-test VOI: {root_opts}"
+    best_opt, best_ev = root_opts[0]
 
-    v_stop0 = stop_val(prior)
-    v_t1 = eval_first_test(1)
-    v_t2 = eval_first_test(2)
-    ranked = sorted([("STOP", v_stop0), ("T1", v_t1), ("T2", v_t2)], key=lambda x: x[1], reverse=True)
-    assert ranked[0][1] > ranked[1][1], f"non-unique bayes VOI optimum: {ranked}"
-    best_opt, best_ev = ranked[0]
-
-    # Exact 3-state posterior given (T1=+, T2=-)
-    p10_num = [prior[s] * joints[s][(1, 0)] for s in range(3)]
-    p10_tot = sum(p10_num)
-    post10 = [x / p10_tot for x in p10_num]
+    p101_num = [prior[s] * joints[s][(1, 0, 1)] for s in range(3)]
+    p101_tot = sum(p101_num)
+    post101 = [x / p101_tot for x in p101_num]
 
     gold = {
-        "posterior_3state_t1pos_t2neg": [[x.numerator, x.denominator] for x in post10],
+        "posterior_3state_t1pos_t2neg_t3pos": [[x.numerator, x.denominator] for x in post101],
         "optimal_first_step": best_opt,
         "optimal_expected_value": [best_ev.numerator, best_ev.denominator],
     }
+    keys_order = [(1, 1, 1), (1, 1, 0), (1, 0, 1), (1, 0, 0), (0, 1, 1), (0, 1, 0), (0, 0, 1), (0, 0, 0)]
+    sym = lambda bit: "+" if bit else "-"
     def fmt_tbl(j):
-        return f"P(+,+)={j[(1,1)]}, P(+,-)={j[(1,0)]}, P(-,+)={j[(0,1)]}, P(-,-)={j[(0,0)]}"
+        return ", ".join(f"P({sym(a)},{sym(bb)},{sym(c)})={j[(a,bb,c)]}" for a, bb, c in keys_order)
     prompt = (
-        "Solve this exact **3-state, 3-action sequential Bayesian Value-of-Information** problem with **free test ordering** and **conditionally correlated** tests `T1` and `T2`:\n"
+        "Solve this exact **3-state, 3-action, 3-test sequential Bayesian Value-of-Information** problem with **free test ordering** and **conditionally correlated** tests `T1`, `T2`, `T3`:\n"
         f"- Hidden state `S in [OK, WARN, FAIL]` with prior `[{prior[0]}, {prior[1]}, {prior[2]}]`.\n"
         "- Final decision payoff matrix `U(action, state)` for `[OK, WARN, FAIL]`:\n"
         f"  - `DEPLOY`: `{[int(x) for x in payoffs['DEPLOY']]}`\n"
         f"  - `PATCH`:  `{[int(x) for x in payoffs['PATCH']]}`\n"
         f"  - `ABORT`:  `{[int(x) for x in payoffs['ABORT']]}`\n"
-        f"- Dynamic testing policy: you may `STOP` immediately (0 tests), OR choose to run EITHER `T1` (cost `{c1}`) OR `T2` (cost `{c2}`) first. "
-        "After observing the first test's outcome in `{+, -}`, you may EITHER stop and pick the optimal action OR pay for the OTHER remaining test before picking the optimal action.\n"
-        "- Joint conditional distributions `P(T1, T2 | S)` (NOT conditionally independent!):\n"
+        f"- Dynamic testing policy: at any stage you may `STOP` and pick the optimal action, OR pay to run ANY not-yet-run test (`T1` cost `{costs[0]}`, `T2` cost `{costs[1]}`, `T3` cost `{costs[2]}`), observe its outcome in `{{+, -}}`, and decide again (up to all 3 tests in any adaptive order).\n"
+        "- Joint conditional distributions `P(T1, T2, T3 | S)` (NOT conditionally independent!):\n"
         f"  - Given `OK`:   {fmt_tbl(joints[0])}\n"
         f"  - Given `WARN`: {fmt_tbl(joints[1])}\n"
         f"  - Given `FAIL`: {fmt_tbl(joints[2])}\n\n"
         "Compute:\n"
-        "1. `posterior_3state_t1pos_t2neg`: exact reduced `[[n_ok,d_ok],[n_warn,d_warn],[n_fail,d_fail]]` for `P(S | T1=+, T2=-)`.\n"
-        "2. `optimal_first_step`: `\"STOP\"`, `\"T1\"`, or `\"T2\"` achieving the strictly highest total expected net payoff.\n"
+        "1. `posterior_3state_t1pos_t2neg_t3pos`: exact reduced `[[n_ok,d_ok],[n_warn,d_warn],[n_fail,d_fail]]` for `P(S | T1=+, T2=-, T3=+)`.\n"
+        "2. `optimal_first_step`: `\"STOP\"`, `\"T1\"`, `\"T2\"`, or `\"T3\"` achieving the strictly highest total expected net payoff.\n"
         "3. `optimal_expected_value`: exact reduced `[num, den]` maximum total expected net payoff (payoff minus expected test costs).\n"
-        'Return ONLY JSON `{"posterior_3state_t1pos_t2neg":[[n,d],[n,d],[n,d]],"optimal_first_step":str,"optimal_expected_value":[n,d]}`.'
+        'Return ONLY JSON `{"posterior_3state_t1pos_t2neg_t3pos":[[n,d],[n,d],[n,d]],"optimal_first_step":str,"optimal_expected_value":[n,d]}`.'
     )
     return dict(kind="json", prompt=prompt, gold=gold)
 
@@ -926,44 +974,48 @@ def _make_voxel_3d_case(r, b, cal=False):
     # That makes the vision task 100% fair (zero guesswork!) while genuinely hard for VLMs!
     if not cal:
         H = (
-            [[4, 3, 2, 1],
-             [3, 3, 2, 0],
-             [2, 1, 1, 0],
-             [1, 1, 0, 0]]
+            [[5, 4, 3, 2, 1],
+             [4, 4, 2, 2, 0],
+             [3, 2, 2, 1, 0],
+             [2, 2, 1, 1, 0],
+             [1, 1, 0, 0, 0]]
             if b == 0 else
-            [[4, 4, 2, 1],
-             [4, 2, 2, 1],
-             [3, 2, 1, 0],
-             [1, 0, 0, 0]]
+            [[5, 5, 3, 2, 1],
+             [5, 3, 3, 1, 1],
+             [4, 3, 2, 1, 0],
+             [2, 2, 1, 0, 0],
+             [1, 0, 0, 0, 0]]
         )
     else:
         H = (
-            [[4, 3, 3, 1],
-             [3, 2, 2, 0],
-             [2, 2, 1, 0],
-             [1, 0, 0, 0]]
+            [[5, 4, 4, 2, 1],
+             [4, 3, 3, 1, 0],
+             [3, 3, 2, 1, 0],
+             [2, 1, 1, 1, 0],
+             [1, 0, 0, 0, 0]]
             if b == 0 else
-            [[4, 3, 2, 2],
-             [3, 3, 1, 1],
-             [2, 1, 1, 0],
-             [2, 1, 0, 0]]
+            [[5, 4, 3, 3, 1],
+             [4, 4, 2, 2, 1],
+             [3, 2, 2, 1, 0],
+             [3, 2, 1, 0, 0],
+             [1, 1, 0, 0, 0]]
         )
     total_cubes = sum(sum(row) for row in H)
     surf = _voxel_surface_area(H)
-    data_url = render_isometric_voxels_png(H, title="3D VOXEL STACK (COLOR BY LAYER)")
+    data_url = render_isometric_voxels_png(H, title="3D VOXEL STACK (5x5, COLOR BY LAYER)")
     if b == 0:
         prompt = (
-            "Examine the isometric 3D voxel stack on the 4x4 baseplate in the image. "
+            "Examine the isometric 3D voxel stack on the 5x5 baseplate in the image. "
             "Every stack rests solidly on the baseplate (no floating or hollow hidden gaps; layer colors from bottom to top are: "
-            "z=1 blue, z=2 green, z=3 amber, z=4 red). Every column is monotonically non-increasing toward the front so no column is hidden.\n"
-            "Compute the **total number of unit cubes** in the entire 3D solid.\n"
+            "z=1 blue, z=2 green, z=3 amber, z=4 red, z=5 purple). Every column is monotonically non-increasing toward the front so no column is hidden.\n"
+            "Compute the **total number of unit square faces exposed to the air** (count all top faces and all exposed vertical side faces; DO NOT count bottom faces touching the baseplate).\n"
             "Return ONLY the exact integer."
         )
-        gold = total_cubes
+        gold = surf
     else:
         prompt = (
-            "Examine the isometric 3D voxel stack on the 4x4 baseplate in the image. "
-            "Every stack rests solidly on the baseplate (layer colors from bottom to top: z=1 blue, z=2 green, z=3 amber, z=4 red; "
+            "Examine the isometric 3D voxel stack on the 5x5 baseplate in the image. "
+            "Every stack rests solidly on the baseplate (layer colors from bottom to top: z=1 blue, z=2 green, z=3 amber, z=4 red, z=5 purple; "
             "all columns are non-increasing toward the front so no column is hidden).\n"
             "Compute BOTH:\n"
             "- `cubes`: total number of unit cubes in the 3D solid.\n"
@@ -1007,30 +1059,33 @@ def _dijkstra(n, edges, src, dst):
 
 
 def _make_graph_crossing_case(r, b, cal=False):
-    # 7-node non-collinear layout with clean open-space crossing diagonals (S=0 -> A..E -> T=6; min edge-node clearance > 56px)
+    # 9-node non-collinear layout with clean crossing diagonals (S=0 -> A..G -> T=8)
     nodes = [
-        ("S", 70, 240, "start"),
-        ("A", 215, 82, "mid"),
-        ("B", 215, 398, "mid"),
-        ("C", 380, 162, "mid"),
-        ("D", 545, 82, "mid"),
-        ("E", 545, 398, "mid"),
-        ("T", 660, 240, "goal"),
+        ("S", 58, 240, "start"),
+        ("A", 185, 76, "mid"),
+        ("B", 185, 404, "mid"),
+        ("C", 325, 148, "mid"),
+        ("D", 325, 332, "mid"),
+        ("E", 465, 76, "mid"),
+        ("F", 465, 404, "mid"),
+        ("G", 575, 240, "mid"),
+        ("T", 672, 240, "goal"),
     ]
     rng = random.Random((9200 if cal else 4200) + b * 29)
-    # Directed graph with crossing edges (A->E, B->D, A->C, B->C, C->D, C->E, etc.)
     edge_pairs = [
         (0, 1), (0, 2), (0, 3),
         (1, 3), (1, 4), (1, 5),
-        (2, 3), (2, 4), (2, 5),
-        (3, 4), (3, 5),
-        (4, 6), (5, 6),
+        (2, 3), (2, 4), (2, 6),
+        (3, 5), (3, 6), (3, 7),
+        (4, 5), (4, 6), (4, 7),
+        (5, 7), (5, 8),
+        (6, 7), (6, 8),
+        (7, 8),
     ]
-    # Make sure shortest path uses >= 3 hops and has a unique optimum!
+    # Make sure shortest path uses >= 4 hops (5 nodes) and has a unique optimum!
     while True:
-        edges = [(u, v, rng.randint(2, 16)) for u, v in edge_pairs]
-        best = _dijkstra(len(nodes), edges, 0, 6)
-        # Count paths achieving `best`
+        edges = [(u, v, rng.randint(2, 19)) for u, v in edge_pairs]
+        best = _dijkstra(len(nodes), edges, 0, 8)
         adj = [[] for _ in range(len(nodes))]
         for u, v, w in edges:
             adj[u].append((v, w))
@@ -1038,7 +1093,7 @@ def _make_graph_crossing_case(r, b, cal=False):
         def dfs(u, cost, path):
             if cost > best:
                 return
-            if u == 6:
+            if u == 8:
                 if cost == best:
                     opt_paths.append(list(path))
                 return
@@ -1046,7 +1101,7 @@ def _make_graph_crossing_case(r, b, cal=False):
                 if v not in path:
                     dfs(v, cost + w, path + [v])
         dfs(0, 0, [0])
-        if len(opt_paths) == 1 and len(opt_paths[0]) >= 4:
+        if len(opt_paths) == 1 and len(opt_paths[0]) >= 5:
             best_path = [nodes[i][0] for i in opt_paths[0]]
             break
 

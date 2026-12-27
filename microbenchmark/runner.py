@@ -173,7 +173,8 @@ def http_client(base_url, model, temperature, timeout, extra=None, retries=2, ba
         if tools:
             body["tools"] = tools
         payload = dump(body).encode()
-        for attempt in range(retries + 1):
+        attempt = 0
+        while True:
             req = urllib.request.Request(endpoint, data=payload, headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as response:
@@ -196,6 +197,7 @@ def http_client(base_url, model, temperature, timeout, extra=None, retries=2, ba
                     continue
                 if error.code in TRANSIENT_HTTP_STATUS and attempt < retries:
                     time.sleep(backoff * (2 ** attempt))
+                    attempt += 1
                     continue
                 raise RuntimeError(f"HTTP {error.code}: {detail}") from error
         choice = obj["choices"][0]

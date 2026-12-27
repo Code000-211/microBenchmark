@@ -277,19 +277,30 @@ def arc_rule_compose(r, b, d):
 
 
 def _sample_arc_cal_b0(r):
-    """Guarantee smallest component has bbox >= 2x2 so output is always non-trivial."""
+    """Sample varied smallest + larger polyominoes exercising both even/odd total nonzeros and varied bboxes."""
     size = 8
     g = [[0] * size for _ in range(size)]
     colors = r.sample([1, 2, 3, 4, 5, 6], 3)
-    # Smallest component: 3-cell L-shape (2x2 bbox)
-    sc_col = colors[0]
-    sr, sc = r.randrange(0, 3), r.randrange(0, 3)
-    for dr, dc in ((0, 0), (1, 0), (1, 1)):
+    small_shapes = (
+        ((0, 0), (1, 0), (1, 1)),
+        ((0, 0), (0, 1), (1, 1), (2, 1)),
+        ((0, 1), (1, 0), (1, 1), (1, 2)),
+        ((0, 0), (0, 1), (1, 0), (1, 1)),
+    )
+    big_shapes = (
+        ((0, 0), (0, 1), (0, 2), (1, 0), (2, 0)),
+        ((0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (2, 0)),
+        ((0, 0), (0, 1), (0, 2), (1, 1), (2, 0), (2, 1), (2, 2)),
+        ((0, 0), (0, 1), (1, 0), (1, 1), (1, 2), (2, 2)),
+    )
+    s_shape = r.choice(small_shapes)
+    b_shape = r.choice(big_shapes)
+    sc_col, bc_col = colors[0], colors[1]
+    sr, sc = r.randrange(0, 2), r.randrange(0, 2)
+    for dr, dc in s_shape:
         g[sr + dr][sc + dc] = sc_col
-    # Larger component: 5..7-cell shape in opposite corner
-    bc_col = colors[1]
     br, bc = r.randrange(4, 6), r.randrange(4, 6)
-    for dr, dc in ((0, 0), (0, 1), (0, 2), (1, 0), (2, 0)):
+    for dr, dc in b_shape:
         if br + dr < size and bc + dc < size:
             g[br + dr][bc + dc] = bc_col
     return g
@@ -334,7 +345,6 @@ def _vis_quad_xor_transform(g, flip_q2=True, rot_q4=True, cal_mode=False):
             q_br = [list(reversed(row)) for row in reversed(q_br)]
     multi3_col = 5 if cal_mode else 6
     out = [[0] * 4 for _ in range(4)]
-    c4 = 0
     for r in range(4):
         for c in range(4):
             hits = [q[r][c] for q in (q_tl, q_tr, q_bl, q_br) if q[r][c] != 0]
@@ -342,9 +352,9 @@ def _vis_quad_xor_transform(g, flip_q2=True, rot_q4=True, cal_mode=False):
                 out[r][c] = (hits[0] % 5) + 1
             elif len(hits) == 2:
                 out[r][c] = 4
-                c4 += 1
             elif len(hits) >= 3:
                 out[r][c] = multi3_col
+    c4 = sum(1 for row in out for v in row if v == 4)
     if cal_mode:
         if c4 % 2 == 1:
             out = list(reversed(out))
@@ -1315,8 +1325,12 @@ def cal_oi_tree_hld(r, b, d):
                           "expected": _ref_lct_affine(n, edges, funcs, ops, mod)})
         prompt = (
             "Write a Python function `solve_dyn_forest_affine(n, edges, funcs, ops, mod)` (pure stdlib only).\n"
-            "Maintain a dynamic forest on `0..n-1` with per-node affine functions modulo `mod` supporting "
-            "`['link', u, v]`, `['cut', u, v]`, `['set', v, a, b]`, and `['eval', u, v, x]` (`-1` if disconnected).\n"
+            "Maintain a dynamic forest on `0..n-1` where `funcs[v] = [a, b]` defines `f_v(x) = (a * x + b) % mod`:\n"
+            "- `['link', u, v]`: add undirected edge `(u, v)` (no-op if `u` and `v` are already connected).\n"
+            "- `['cut', u, v]`: remove undirected edge `(u, v)` (no-op if not present).\n"
+            "- `['set', v, a, b]`: set `funcs[v] = [a, b]`.\n"
+            "- `['eval', u, v, x]`: compose node functions along the unique path `p_0=u, p_1, ..., p_k=v` in order `u -> v` "
+            "(i.e., `f_{p_k}(...f_{p_1}(f_{p_0}(x))...) % mod`), appending `-1` if `u` and `v` are disconnected.\n"
             "Must handle `n=1500, len(ops)=2500` well under 3s. Return ONLY the Python code."
         )
         return dict(kind="code_exec", prompt=prompt, gold=None,

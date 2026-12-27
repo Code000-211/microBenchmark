@@ -60,36 +60,45 @@ class LoopGuard:
         # 1. Very long periodic short-pattern run (period 1..16 repeated >= char_run_limit chars).
         if n >= self.char_run_limit:
             probe = tail[-self.char_run_limit:]
-            for period in (1, 2, 3, 4, 6, 8, 12, 16):
+            for period in range(1, 17):
                 unit = probe[-period:]
                 if unit * (len(probe) // period) == probe[-(len(probe) // period) * period:]:
                     return f"periodic_char_loop_p{period}"
 
-        # 2. Exact consecutive tail block repetitions: find smallest period P in [24..400]
-        #    whose tail repeats >= min_block_repeats times consecutively.
+        # 2. Exact consecutive tail block repetitions: find smallest period P in [17..400]
+        #    whose tail repeats >= min_block_repeats times consecutively (at least 192 chars).
         max_p = min(400, n // self.min_block_repeats)
-        if max_p >= 24:
-            # Anchor on last 24 chars and look backward for occurrences.
-            anchor = tail[-24:]
-            search_end = n - 24
+        if max_p >= 17:
+            # Anchor on last 16 chars and look backward for occurrences.
+            anchor = tail[-16:]
+            search_end = n - 16
             pos = tail.rfind(anchor, 0, search_end)
             checked = 0
-            while pos != -1 and checked < 12:
+            while pos != -1 and checked < 16:
                 period = search_end - pos
-                if 24 <= period <= max_p:
-                    need = period * self.min_block_repeats
+                if 17 <= period <= max_p:
+                    reps = max(self.min_block_repeats, (192 + period - 1) // period)
+                    need = period * reps
                     if need <= n:
                         block = tail[-period:]
-                        if block.strip() and tail[-need:] == block * self.min_block_repeats:
-                            return f"consecutive_block_loop_p{period}x{self.min_block_repeats}"
+                        if (
+                            block.strip()
+                            and sum(ch.isalnum() for ch in block) >= 8
+                            and len({ch for ch in block if not ch.isspace()}) >= 6
+                            and tail[-need:] == block * reps
+                        ):
+                            return f"consecutive_block_loop_p{period}x{reps}"
                 pos = tail.rfind(anchor, 0, pos)
                 checked += 1
 
         # 3. High-frequency identical non-trivial line/sentence repetition in trailing window.
-        #    Require >= 40 chars and >= 20 alnum chars so comment dividers (`// ----`) and short JSON lines never false-positive.
+        #    Require >= 40 chars, >= 20 alnum chars, and >= 6 distinct non-space chars so comment dividers,
+        #    short JSON lines, and uniform zero matrices never false-positive.
         lines = [
             ln.strip() for ln in tail.splitlines()
-            if len(ln.strip()) >= 40 and sum(ch.isalnum() for ch in ln) >= 20
+            if len(ln.strip()) >= 40
+            and sum(ch.isalnum() for ch in ln) >= 20
+            and len({ch for ch in ln if not ch.isspace()}) >= 6
         ]
         if len(lines) >= self.min_line_repeats:
             counts = {}
@@ -103,7 +112,7 @@ class LoopGuard:
             shingles = {}
             for off in range(0, n - 64, 32):
                 sh = tail[off:off + 64]
-                if not sh.strip() or sum(ch.isalnum() for ch in sh) < 20:
+                if not sh.strip() or sum(ch.isalnum() for ch in sh) < 20 or len({ch for ch in sh if not ch.isspace()}) < 6:
                     continue
                 c = shingles.get(sh, 0) + 1
                 shingles[sh] = c

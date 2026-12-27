@@ -839,6 +839,7 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     max_tokens = None if cfg.get("no_cap") else cfg.get("max_tokens")
     entry = {
         "schema_version": 1,
+        "suite_version": CURRENT_SUITE_VERSION,
         "model": resolved_model or "",
         "quantization": resolved_quant or "",
         "suite": suite or "",
@@ -890,7 +891,7 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     return entry
 
 
-CURRENT_SUITE_VERSION = "v3"
+CURRENT_SUITE_VERSION = "v3.2"
 LEGACY_V2_VERSION = "v2-legacy"
 LEGACY_SUITE_VERSION = "v1-legacy"
 
@@ -970,6 +971,7 @@ def _compute_opencast_metas(ranked):
             continue
         key = (
             str(e.get("suite") or "").lower(),
+            str(e.get("suite_version") or CURRENT_SUITE_VERSION).lower(),
             str(e.get("model") or "").strip().lower(),
             re.sub(r"[\s_-]+", "", m["base_quant"].lower()),
         )
@@ -984,6 +986,7 @@ def _compute_opencast_metas(ranked):
             continue
         key = (
             str(e.get("suite") or "").lower(),
+            str(e.get("suite_version") or CURRENT_SUITE_VERSION).lower(),
             str(e.get("model") or "").strip().lower(),
             re.sub(r"[\s_-]+", "", m["base_quant"].lower()),
         )
@@ -2189,7 +2192,7 @@ def render_leaderboard_html(
     tab = active_tab or ("legacy" if is_legacy else "v3")
     is_any_legacy = tab in ("legacy", "v2", "v1") or is_legacy
 
-    cur_lbl = f"Leaderboard v3 ({current_count})" if (current_count is not None and (legacy_v2_href or legacy_v1_href)) else (
+    cur_lbl = f"Leaderboard {CURRENT_SUITE_VERSION} ({current_count})" if (current_count is not None and (legacy_v2_href or legacy_v1_href)) else (
         f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
     )
     leg_links = []
@@ -2221,7 +2224,7 @@ def render_leaderboard_html(
         hero_title = 'Legacy v2 Results (64-task archive)'
         hero_sub = (
             'Archived submissions from the 64-task <code>v2-legacy</code> suite (7 areas, pre-polyglot / pre-ML-kernels). '
-            '<strong>Not directly comparable</strong> to the current 100-task <code>v3</code> leaderboard or the 52-task <code>v1</code> archive.'
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or the 52-task <code>v1</code> archive.'
         )
         page_title = "microBenchmark Legacy v2 Leaderboard"
         default_ver_lbl = LEGACY_V2_VERSION
@@ -2229,7 +2232,7 @@ def render_leaderboard_html(
         hero_title = 'Legacy v1 Results (52-task archive)'
         hero_sub = (
             'Archived submissions from the original 52-task <code>v1-legacy</code> suite. '
-            '<strong>Not directly comparable</strong> to the current 100-task <code>v3</code> leaderboard or the 64-task <code>v2</code> archive.'
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or the 64-task <code>v2</code> archive.'
         )
         page_title = "microBenchmark Legacy v1 Leaderboard"
         default_ver_lbl = LEGACY_SUITE_VERSION
@@ -2237,14 +2240,14 @@ def render_leaderboard_html(
         hero_title = 'Legacy Results (v2 & v1 archives)'
         hero_sub = (
             'Archived submissions from earlier suite versions (64-task <code>v2-legacy</code> &amp; 52-task <code>v1-legacy</code>). '
-            '<strong>Not directly comparable</strong> to the current 100-task <code>v3</code> polyglot &amp; ML/kernel leaderboard.'
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> polyglot &amp; ML/kernel leaderboard.'
         )
         page_title = "microBenchmark Legacy Leaderboard"
         default_ver_lbl = LEGACY_SUITE_VERSION
     else:
-        hero_title = 'Best Benchmark Results (v3)'
+        hero_title = 'Best Benchmark Results (v3.2)'
         hero_sub = (
-            'Community leaderboard for the 100-task <code>v3</code> suite (8 areas · 6 programming languages · DeepRSI-style ML &amp; Kernels · 90 w/ <code>--text-only</code>), '
+            'Community leaderboard for the 64-task <code>v3.2</code> suite (8 areas · 6 programming languages · DeepRSI-style ML &amp; Kernels · 58 w/ <code>--text-only</code>), '
             'tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.'
         )
         page_title = "microBenchmark Leaderboard"
