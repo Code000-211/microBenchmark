@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "suite_version": "v3-legacy",
+  "suite_version": "v3.1-legacy",
   "model": "Qwen3.8-Flash-Next",
   "quantization": "IQR-V4 OpenCAST v6.5",
   "suite": "extreme",
@@ -26,7 +26,7 @@
   "submitter": "wuzle",
   "notes": "100-task v3.1 extreme suite (archived to legacy-v3; seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, LoopGuard ON, --allow-exec, all 6 local compilers: g++ 16.2.1, rustc 1.101.0, go 1.27.5, node v26.15.1, python 3.14.10, sqlite3 3.55.0). Radiance 2.13.0, StillDeadcode/qwen3.8-next-flash-iqr-v4, OpenCAST v6.5 (control-vector.shim.gguf), reasoning-effort=xhigh, tp-wire=exact, kv-cache-dtype=i8, expert_tiered (host-pool 20480 MiB), 200k ctx, 210W/GPU. Paired with PR #22 (IQ6R long-MTP, 39.0% / 30,369.5 mean tok): QFN matches 39.0% (+20/-20) with 62.7% fewer tokens (11,341.2 mean, token efficiency 3.23 vs 1.27). Lossy due to i8 KV cache and OpenCAST control-vector steering.",
   "lossless": false,
-  "config_path": "results/legacy-v3/configs/wuzle__qwen3.8-flash-next__iqr-v4-opencast-v6.5__extreme__opencast-v65-xhigh-128k__2026-12-27.yaml",
+  "config_path": "results/legacy-v3.1/configs/wuzle__qwen3.8-flash-next__iqr-v4-opencast-v6.5__extreme__opencast-v65-xhigh-128k__2026-12-27.yaml",
   "config_sha256": "43d327a92b569cb1c29f6d9d1b990d71aaa1c77a7a75b461d23b8a3c541c693b",
   "languages": {
     "cpp": {
