@@ -1,40 +1,40 @@
 {
   "schema_version": 1,
-  "suite_version": "v3.2",
-  "model": "Gemini Neon (Low) (Antigravity)",
+  "suite_version": "v3.2-legacy",
+  "model": "Gemini Helium (High) (Antigravity)",
   "quantization": "API",
   "suite": "extreme",
   "max_tokens": 131072,
-  "label": "antigravity-neon-low",
+  "label": "antigravity-helium-high",
   "backend": "antigravity",
   "hardware": "Google Cloud (Antigravity)",
   "date": "2026-12-27",
   "overall": {
     "n": 64,
-    "accuracy": 0.859375,
-    "overall_score": 85.94,
-    "token_efficiency_score": 5.68,
-    "mean_completion_tokens": 14467.45,
+    "accuracy": 0.90625,
+    "overall_score": 90.62,
+    "token_efficiency_score": 2.31,
+    "mean_completion_tokens": 39223.11,
     "cutoffs": 0,
-    "completed_accuracy": 0.859375,
-    "content_accuracy": 0.859375,
-    "format_accuracy": 0.78125,
-    "pair_accuracy": 0.75,
-    "test_pass_rate": 0.96558,
-    "mean_wall_s": 91.348,
-    "mean_kernel_speedup": 13.873
+    "completed_accuracy": 0.90625,
+    "content_accuracy": 0.90625,
+    "format_accuracy": 0.765625,
+    "pair_accuracy": 0.84375,
+    "test_pass_rate": 0.949275,
+    "mean_wall_s": 140.796,
+    "mean_kernel_speedup": 11.034
   },
   "submitter": "code000",
   "notes": "Evaluated via the Antigravity run_workflow bridge harness (NOT the native OpenAI-compatible SSE/LoopGuard microbenchmark CLI runner). All 64 v3.2 extreme tasks (seed=42, pairs=1) used the official microbenchmark graders: 10 agent_repo tasks routed through AgentWorkspace.dispatch(), 2 tool_chain DAG tasks through grade_dag_tool_turn(), 6 multimodal PNGs read via read_file, and 46 single-turn tasks via evaluate_code()/diagnose(). Labeled (Antigravity) for harness transparency.",
   "languages": {
     "cpp": {
       "n": 6,
-      "accuracy": 1.0,
+      "accuracy": 0.833333,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 0.666667,
-      "test_pass_rate": 1.0,
-      "mean_kernel_speedup": 13.873
+      "content_accuracy": 0.833333,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.916667,
+      "mean_kernel_speedup": 11.034
     },
     "go": {
       "n": 2,
@@ -46,11 +46,11 @@
     },
     "python": {
       "n": 6,
-      "accuracy": 0.666667,
+      "accuracy": 0.833333,
       "cutoffs": 0,
-      "content_accuracy": 0.666667,
+      "content_accuracy": 0.833333,
       "format_accuracy": 0.166667,
-      "test_pass_rate": 0.868056
+      "test_pass_rate": 0.888889
     },
     "rust": {
       "n": 4,
@@ -87,41 +87,41 @@
     },
     "coding_exec": {
       "n": 16,
-      "accuracy": 0.9375,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.9375,
+      "content_accuracy": 1.0,
       "format_accuracy": 0.375,
-      "test_pass_rate": 0.992188
+      "test_pass_rate": 1.0
     },
     "creative": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "grounding": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "math_science": {
       "n": 8,
-      "accuracy": 0.875,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.875,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "ml_kernels": {
       "n": 8,
-      "accuracy": 0.875,
+      "accuracy": 0.75,
       "cutoffs": 0,
-      "content_accuracy": 0.875,
-      "format_accuracy": 0.5,
-      "test_pass_rate": 0.904762,
-      "mean_kernel_speedup": 13.873
+      "content_accuracy": 0.75,
+      "format_accuracy": 0.375,
+      "test_pass_rate": 0.833333,
+      "mean_kernel_speedup": 11.034
     },
     "multilingual": {
       "n": 2,
@@ -132,9 +132,9 @@
     },
     "multimodal": {
       "n": 6,
-      "accuracy": 0.666667,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 0.666667,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "reasoning": {
@@ -146,9 +146,9 @@
     },
     "safety": {
       "n": 6,
-      "accuracy": 0.833333,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.833333,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     }
   },
@@ -162,9 +162,9 @@
     },
     "biased_3way_race": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "burnside_necklace": {
@@ -192,9 +192,9 @@
     },
     "creative_constrained": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "de_en_thousands_subj": {
@@ -206,9 +206,9 @@
     },
     "frob_5coin_dio": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "fsm_blackbox_induct": {
@@ -265,12 +265,12 @@
     },
     "ml_kernel_opt_cpp": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0,
-      "test_pass_rate": 1.0,
-      "mean_kernel_speedup": 13.873
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.75,
+      "mean_kernel_speedup": 11.034
     },
     "ml_systems_roofline": {
       "n": 2,
@@ -289,9 +289,9 @@
     },
     "multi_hop_release_notes": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "poset_count_8": {
@@ -303,11 +303,11 @@
     },
     "py_cdcl_datalog": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 1.0,
       "format_accuracy": 0.0,
-      "test_pass_rate": 0.9375
+      "test_pass_rate": 1.0
     },
     "rust_lifetimes_arena": {
       "n": 2,
@@ -385,9 +385,9 @@
     },
     "vision_voxel_3d": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     }
   }

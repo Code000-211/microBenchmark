@@ -1,40 +1,40 @@
 {
   "schema_version": 1,
-  "suite_version": "v3.2",
-  "model": "Gemini Neon (Medium) (Antigravity)",
+  "suite_version": "v3.2-legacy",
+  "model": "Gemini Helium (Medium) (Antigravity)",
   "quantization": "API",
   "suite": "extreme",
   "max_tokens": 131072,
-  "label": "antigravity-neon-medium",
+  "label": "antigravity-helium-medium",
   "backend": "antigravity",
   "hardware": "Google Cloud (Antigravity)",
   "date": "2026-12-27",
   "overall": {
     "n": 64,
-    "accuracy": 0.921875,
-    "overall_score": 92.19,
-    "token_efficiency_score": 3.46,
-    "mean_completion_tokens": 26297.41,
+    "accuracy": 0.859375,
+    "overall_score": 85.94,
+    "token_efficiency_score": 4.7,
+    "mean_completion_tokens": 17698.25,
     "cutoffs": 0,
-    "completed_accuracy": 0.921875,
-    "content_accuracy": 0.921875,
+    "completed_accuracy": 0.859375,
+    "content_accuracy": 0.859375,
     "format_accuracy": 0.78125,
-    "pair_accuracy": 0.90625,
-    "test_pass_rate": 0.971014,
-    "mean_wall_s": 158.479,
-    "mean_kernel_speedup": 15.236
+    "pair_accuracy": 0.75,
+    "test_pass_rate": 0.927536,
+    "mean_wall_s": 64.717,
+    "mean_kernel_speedup": 12.037
   },
   "submitter": "code000",
   "notes": "Evaluated via the Antigravity run_workflow bridge harness (NOT the native OpenAI-compatible SSE/LoopGuard microbenchmark CLI runner). All 64 v3.2 extreme tasks (seed=42, pairs=1) used the official microbenchmark graders: 10 agent_repo tasks routed through AgentWorkspace.dispatch(), 2 tool_chain DAG tasks through grade_dag_tool_turn(), 6 multimodal PNGs read via read_file, and 46 single-turn tasks via evaluate_code()/diagnose(). Labeled (Antigravity) for harness transparency.",
   "languages": {
     "cpp": {
       "n": 6,
-      "accuracy": 1.0,
+      "accuracy": 0.833333,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.833333,
       "format_accuracy": 0.666667,
-      "test_pass_rate": 1.0,
-      "mean_kernel_speedup": 15.236
+      "test_pass_rate": 0.833333,
+      "mean_kernel_speedup": 12.037
     },
     "go": {
       "n": 2,
@@ -80,18 +80,18 @@
   "categories": {
     "agentic_tools": {
       "n": 6,
-      "accuracy": 1.0,
+      "accuracy": 0.833333,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.833333,
       "format_accuracy": 1.0
     },
     "coding_exec": {
       "n": 16,
-      "accuracy": 1.0,
+      "accuracy": 0.9375,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.9375,
       "format_accuracy": 0.375,
-      "test_pass_rate": 1.0
+      "test_pass_rate": 0.9375
     },
     "creative": {
       "n": 2,
@@ -102,16 +102,16 @@
     },
     "grounding": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "math_science": {
       "n": 8,
-      "accuracy": 1.0,
+      "accuracy": 0.875,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.875,
       "format_accuracy": 1.0
     },
     "ml_kernels": {
@@ -121,7 +121,7 @@
       "content_accuracy": 0.875,
       "format_accuracy": 0.5,
       "test_pass_rate": 0.904762,
-      "mean_kernel_speedup": 15.236
+      "mean_kernel_speedup": 12.037
     },
     "multilingual": {
       "n": 2,
@@ -132,39 +132,39 @@
     },
     "multimodal": {
       "n": 6,
-      "accuracy": 0.666667,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 0.666667,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "reasoning": {
       "n": 8,
-      "accuracy": 0.75,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.75,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "safety": {
       "n": 6,
-      "accuracy": 1.0,
+      "accuracy": 0.833333,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.833333,
       "format_accuracy": 1.0
     }
   },
   "domains": {
     "arc_rule_compose": {
       "n": 2,
-      "accuracy": 0.0,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.0,
+      "content_accuracy": 1.0,
       "format_accuracy": 1.0
     },
     "biased_3way_race": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "burnside_necklace": {
@@ -184,11 +184,11 @@
     },
     "cpp_sbo_hashmap": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 0.0,
-      "test_pass_rate": 1.0
+      "test_pass_rate": 0.5
     },
     "creative_constrained": {
       "n": 2,
@@ -242,9 +242,9 @@
     },
     "minimax_imperfect": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "ml_autograd_exact": {
@@ -270,7 +270,7 @@
       "content_accuracy": 1.0,
       "format_accuracy": 1.0,
       "test_pass_rate": 1.0,
-      "mean_kernel_speedup": 15.236
+      "mean_kernel_speedup": 12.037
     },
     "ml_systems_roofline": {
       "n": 2,
@@ -289,9 +289,9 @@
     },
     "multi_hop_release_notes": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "poset_count_8": {
@@ -342,9 +342,9 @@
     },
     "state_patch_strict": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "tool_saga_orchestrator": {
@@ -385,9 +385,9 @@
     },
     "vision_voxel_3d": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     }
   }

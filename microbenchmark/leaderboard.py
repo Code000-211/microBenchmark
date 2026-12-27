@@ -891,7 +891,8 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     return entry
 
 
-CURRENT_SUITE_VERSION = "v3.2"
+CURRENT_SUITE_VERSION = "v4.0"
+LEGACY_V32_VERSION = "v3.2-legacy"
 LEGACY_V31_VERSION = "v3.1-legacy"
 LEGACY_V3_VERSION = "v3-legacy"
 LEGACY_V2_VERSION = "v2-legacy"
@@ -922,6 +923,15 @@ def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir
             entry["_config_yaml"] = cfg_text
         entries.append(entry)
     return entries
+
+
+def load_legacy_v32_results(results_dir):
+    """Load and validate archived 64-task v3.2 submissions from results/legacy-v3.2/."""
+    root = Path(results_dir)
+    v32_dir = root / "legacy-v3.2"
+    if not v32_dir.exists():
+        return []
+    return load_results(v32_dir, default_version=LEGACY_V32_VERSION, base_dir=root.resolve().parent)
 
 
 def load_legacy_v31_results(results_dir):
@@ -961,9 +971,10 @@ def load_legacy_v1_results(results_dir):
 
 
 def load_legacy_results(results_dir):
-    """Load and validate archived submissions from results/legacy-v3.1/, results/legacy-v3/, results/legacy-v2/, and results/legacy/."""
+    """Load and validate archived submissions from results/legacy-v3.2/, results/legacy-v3.1/, results/legacy-v3/, results/legacy-v2/, and results/legacy/."""
     return (
-        load_legacy_v31_results(results_dir)
+        load_legacy_v32_results(results_dir)
+        + load_legacy_v31_results(results_dir)
         + load_legacy_v3_results(results_dir)
         + load_legacy_v2_results(results_dir)
         + load_legacy_v1_results(results_dir)
@@ -2216,6 +2227,7 @@ def render_leaderboard_html(
     repo_url="https://github.com/Code000-211/microBenchmark",
     is_legacy=False,
     legacy_href=None,
+    legacy_v32_href=None,
     legacy_v31_href=None,
     legacy_v3_href=None,
     legacy_v2_href=None,
@@ -2223,13 +2235,14 @@ def render_leaderboard_html(
     current_href="index.html",
     current_count=None,
     legacy_count=None,
+    legacy_v32_count=None,
     legacy_v31_count=None,
     legacy_v3_count=None,
     legacy_v2_count=None,
     legacy_v1_count=None,
     active_tab=None,
 ):
-    """Render Public PR-driven Leaderboard (Current v3.2, Legacy v3.1, Legacy v3.0, Legacy v2, or Legacy v1 archive)."""
+    """Render Public PR-driven Leaderboard (Current v4.0, Legacy v3.2, Legacy v3.1, Legacy v3.0, Legacy v2, or Legacy v1 archive)."""
     ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
     flags = compute_pareto_flags(ranked)
     oc_metas = _compute_opencast_metas(ranked)
@@ -2247,9 +2260,9 @@ def render_leaderboard_html(
         return "".join(f'<option value="{escape(v)}">{escape(v)}</option>' for v in vals)
 
     tab = active_tab or ("legacy" if is_legacy else "v3")
-    is_any_legacy = tab in ("legacy", "v31_legacy", "v3_legacy", "v2", "v1") or is_legacy
+    is_any_legacy = tab in ("legacy", "v32_legacy", "v31_legacy", "v3_legacy", "v2", "v1") or is_legacy
 
-    has_split_legacy = bool(legacy_v31_href or legacy_v3_href or legacy_v2_href or legacy_v1_href)
+    has_split_legacy = bool(legacy_v32_href or legacy_v31_href or legacy_v3_href or legacy_v2_href or legacy_v1_href)
     cur_lbl = f"Leaderboard {CURRENT_SUITE_VERSION} ({current_count})" if (current_count is not None and has_split_legacy) else (
         f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
     )
@@ -2260,6 +2273,7 @@ def render_leaderboard_html(
         total_leg = 0
         has_counts = False
         for key, href, base_lbl, cnt, sub_txt in (
+            ("v32_legacy", legacy_v32_href, "Legacy v3.2", legacy_v32_count, "64 tasks"),
             ("v31_legacy", legacy_v31_href, "Legacy v3.1", legacy_v31_count, "100 tasks"),
             ("v3_legacy", legacy_v3_href, "Legacy v3.0", legacy_v3_count, "100 tasks"),
             ("v2", legacy_v2_href, "Legacy v2", legacy_v2_count, "64 tasks"),
@@ -2302,11 +2316,19 @@ def render_leaderboard_html(
         '</div></nav>'
     )
 
-    if tab == "v31_legacy":
+    if tab == "v32_legacy":
+        hero_title = 'Legacy v3.2 Results (64-task archive)'
+        hero_sub = (
+            'Archived submissions from the 64-task <code>v3.2</code> polyglot &amp; ML/kernel suite (pre-v4.0 frontier overhaul). '
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> frontier leaderboard or earlier archives.'
+        )
+        page_title = "microBenchmark Legacy v3.2 Leaderboard"
+        default_ver_lbl = LEGACY_V32_VERSION
+    elif tab == "v31_legacy":
         hero_title = 'Legacy v3.1 Results (100-task archive)'
         hero_sub = (
-            'Archived submissions from the 100-task <code>v3.1</code> polyglot &amp; ML/kernel suite (pre-v3.2 frontier pruning &amp; hardening). '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or earlier <code>v3.0</code>/<code>v2</code>/<code>v1</code> archives.'
+            'Archived submissions from the 100-task <code>v3.1</code> polyglot &amp; ML/kernel suite. '
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or earlier archives.'
         )
         page_title = "microBenchmark Legacy v3.1 Leaderboard"
         default_ver_lbl = LEGACY_V31_VERSION
@@ -2314,7 +2336,7 @@ def render_leaderboard_html(
         hero_title = 'Legacy v3.0 Results (100-task archive)'
         hero_sub = (
             'Archived submissions from the initial 100-task <code>v3.0</code> polyglot &amp; ML/kernel suite. '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or <code>v3.1</code>/<code>v2</code>/<code>v1</code> archives.'
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or earlier archives.'
         )
         page_title = "microBenchmark Legacy v3.0 Leaderboard"
         default_ver_lbl = LEGACY_V3_VERSION
@@ -2322,7 +2344,7 @@ def render_leaderboard_html(
         hero_title = 'Legacy v2 Results (64-task archive)'
         hero_sub = (
             'Archived submissions from the 64-task <code>v2-legacy</code> suite (7 areas, pre-polyglot / pre-ML-kernels). '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or the 52-task <code>v1</code> archive.'
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or the 52-task <code>v1</code> archive.'
         )
         page_title = "microBenchmark Legacy v2 Leaderboard"
         default_ver_lbl = LEGACY_V2_VERSION
@@ -2330,22 +2352,23 @@ def render_leaderboard_html(
         hero_title = 'Legacy v1 Results (52-task archive)'
         hero_sub = (
             'Archived submissions from the original 52-task <code>v1-legacy</code> suite. '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> leaderboard or the 64-task <code>v2</code> archive.'
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or the 64-task <code>v2</code> archive.'
         )
         page_title = "microBenchmark Legacy v1 Leaderboard"
         default_ver_lbl = LEGACY_SUITE_VERSION
     elif is_any_legacy:
-        hero_title = 'Legacy Results (v2 & v1 archives)'
+        hero_title = 'Legacy Results (archives)'
         hero_sub = (
-            'Archived submissions from earlier suite versions (64-task <code>v2-legacy</code> &amp; 52-task <code>v1-legacy</code>). '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v3.2</code> polyglot &amp; ML/kernel leaderboard.'
+            'Archived submissions from earlier suite versions. '
+            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> frontier leaderboard.'
         )
         page_title = "microBenchmark Legacy Leaderboard"
         default_ver_lbl = LEGACY_SUITE_VERSION
     else:
-        hero_title = 'Best Benchmark Results (v3.2)'
+        hero_title = 'Best Benchmark Results (v4.0 Frontier)'
         hero_sub = (
-            'Community leaderboard for the 64-task <code>v3.2</code> suite (8 areas · 6 programming languages · DeepRSI-style ML &amp; Kernels · 58 w/ <code>--text-only</code>), '
+            'Community leaderboard for the 64-task <code>v4.0</code> Frontier suite (4 Artificial-Analysis-inspired pillars: '
+            'FrontierMath/CritPt · FrontierCode/Terminal-Bench/DeepRSI · AA-Omniscience/Briefcase · ARC-AGI-2/Hard Vision · 54 w/ <code>--text-only</code>), '
             'tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.'
         )
         page_title = "microBenchmark Leaderboard"

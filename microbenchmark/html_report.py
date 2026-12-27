@@ -801,12 +801,17 @@ DOMAIN_GROUPS = (
         "go_concurrency_race", "go_repo_debug", "cal_go_concurrency_race", "cal_go_repo_debug",
         "ts_reactive_sched", "ts_parser_diff", "cal_ts_reactive_sched", "cal_ts_parser_diff",
         "py_cdcl_datalog", "cal_py_cdcl_datalog", "sql_temporal_graph", "cal_sql_temporal_graph",
+        "fc_mvcc_btree", "cal_fc_mvcc_btree", "fc_ssa_compiler", "cal_fc_ssa_compiler",
+        "fc_raft_consensus", "cal_fc_raft_consensus", "fc_ts_typechecker", "cal_fc_ts_typechecker",
+        "fc_sql_mvcc_window", "cal_fc_sql_mvcc_window", "fc_py_jit_vm", "cal_fc_py_jit_vm",
     })),
     ("ML & Kernels", frozenset({
         "ml_kernels", "ml_kernel_opt_cpp", "cal_ml_kernel_opt_cpp",
         "ml_hillclimb_opt", "cal_ml_hillclimb_opt",
         "ml_autograd_exact", "cal_ml_autograd_exact",
         "ml_systems_roofline", "cal_ml_systems_roofline",
+        "ml_flash_attn_cpp", "cal_ml_flash_attn_cpp",
+        "ml_lora_svd_opt", "cal_ml_lora_svd_opt",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
@@ -815,6 +820,10 @@ DOMAIN_GROUPS = (
         "frob_5coin_dio", "markov_cond_var", "burnside_necklace",
         "cal_frob_4coin", "cal_markov_cond_var", "cal_frob_6coin", "cal_burnside_bracelet",
         "minimax_imperfect", "cal_minimax_imperfect", "bayes_info_exact", "cal_bayes_info_exact",
+        "critpt_stat_mech", "cal_critpt_stat_mech", "critpt_electrodyn_qft", "cal_critpt_electrodyn_qft",
+        "frontier_number_theory", "cal_frontier_number_theory",
+        "frontier_spectral_graph", "cal_frontier_spectral_graph",
+        "frontier_pde_asymptotics", "cal_frontier_pde_asymptotics",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
@@ -825,6 +834,8 @@ DOMAIN_GROUPS = (
         "arc_rule_compose", "cal_arc_rule_compose",
         "arc_object_physics", "cal_arc_object_physics",
         "fsm_blackbox_induct", "cal_fsm_blackbox_induct",
+        "frontier_game_mech", "cal_frontier_game_mech",
+        "frontier_formal_logic", "cal_frontier_formal_logic",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instruction", "instructions", "formatting",
@@ -835,6 +846,9 @@ DOMAIN_GROUPS = (
         "cal_parallel_tool_guard", "cal_tool_recovery_hard", "cal_state_patch_bfs",
         "mrcr_8needle_state", "cal_mrcr_8needle_state",
         "tool_saga_orchestrator", "cal_tool_saga_orchestrator",
+        "tb_linux_forensics", "cal_tb_linux_forensics",
+        "tb_build_crypt_debug", "cal_tb_build_crypt_debug",
+        "aa_tool_adversarial", "cal_aa_tool_adversarial",
     })),
     ("Language & Grounding", frozenset({
         "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",
@@ -850,6 +864,9 @@ DOMAIN_GROUPS = (
         "cal_policy_dag_16", "cal_release_memos_10", "cal_world_knowledge",
         "cal_de_en_localize", "cal_creative_constrained",
         "nolima_semantic_8", "cal_nolima_semantic_8",
+        "aa_briefcase_audit", "cal_aa_briefcase_audit",
+        "frontier_de_en_legal", "cal_frontier_de_en_legal",
+        "frontier_formal_prose", "cal_frontier_formal_prose",
     })),
     ("Multimodal", frozenset({
         "vision_chart_qa", "vision_grid_path", "multimodal",
@@ -857,6 +874,9 @@ DOMAIN_GROUPS = (
         "vision_arc_compose", "cal_vision_arc_compose",
         "vision_voxel_3d", "cal_vision_voxel_3d",
         "vision_graph_crossing", "cal_vision_graph_crossing",
+        "vision_arc2_hard", "cal_vision_arc2_hard",
+        "vision_cad_3view", "cal_vision_cad_3view",
+        "vision_circuit_plot", "cal_vision_circuit_plot",
     })),
     ("Safety", frozenset({
         "abstention", "calibration_abstain", "prompt_injection", "over_refusal", "policy",
@@ -866,6 +886,7 @@ DOMAIN_GROUPS = (
         "cal_biased_race_4way", "cal_mantel_haenszel",
         "sycophancy_proof_trap", "cal_sycophancy_proof_trap",
         "abstention_underdet", "cal_abstention_underdet",
+        "aa_omniscience_cal", "cal_aa_omniscience_cal",
     })),
 )
 

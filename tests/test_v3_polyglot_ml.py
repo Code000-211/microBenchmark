@@ -57,6 +57,7 @@ class TestV3PolyglotAndML(unittest.TestCase):
         self.assertTrue(env["python"]["available"])
         self.assertTrue(env["sql"]["available"])
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_cpp20_sbo_and_robin_hood_references(self):
         env = check_env()
         if not env["cpp"]["available"]:
@@ -335,6 +336,7 @@ public:
         self.assertTrue(r1["ok"], r1)
         self.assertEqual((r1["passed"], r1["total"]), (7, 7))
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_cpp20_agent_repo_debug_loop(self):
         if not check_env()["cpp"]["available"]:
             self.skipTest("g++ not installed")
@@ -446,6 +448,7 @@ public:
         row1 = _run_agent_patch(c1, {"gc.hpp": fix_gc, "vm.hpp": fix_vm})
         self.assertTrue(row1["ok"], row1["steps"][-1].get("exec"))
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_rust_zerocopy_arena_and_agent_repos(self):
         if not check_env()["rust"]["available"]:
             self.skipTest("rustc not installed")
@@ -831,6 +834,7 @@ pub fn infer_type(expr: &Expr) -> Result<Type, TypeError> { let mut eng = Infer:
         )
         self.assertTrue(_run_agent_patch(rc1, {"decoder.rs": fix_dec})["ok"])
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_go_concurrency_race_and_agent_repos(self):
         if not check_env()["go"]["available"]:
             self.skipTest("go not installed")
@@ -1581,6 +1585,7 @@ func (w *Wal) Replay() map[string]int64 {
 '''
         self.assertTrue(_run_agent_patch(gr1, {"wal.go": fix_wal})["ok"])
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_typescript_all_four_references(self):
         if not check_env()["typescript"]["available"]:
             self.skipTest("node not installed")
@@ -2218,6 +2223,7 @@ export class SeqCrdt {
 '''
         self.assertTrue(evaluate_code(t3, ref_crdt)["ok"], evaluate_code(t3, ref_crdt))
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_python_cdcl_datalog_and_sql_temporal_graph(self):
         py0, py1 = list(generate("extreme", seed=2026, pairs=1, families=["py_cdcl_datalog"]))
         # Reference CDCL SAT solver (2-watched literals + 1-UIP clause learning + backjumping + VSIDS)
@@ -2579,6 +2585,7 @@ def solve_assumptions(num_vars, clauses, assumptions):
         bad_pert = ref_sql1.replace("WHEN 'FF' THEN f.es + tp.duration + d.lag - ts.duration", "WHEN 'FF' THEN f.es + d.lag")
         self.assertFalse(evaluate_code(s1, bad_pert)["ok"])
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_ml_autograd_hillclimb_and_systems_references(self):
         # 1. ML Hillclimbing (ActOrder+MSE-clip+CD GPTQ vs AWQ+L2R-GPTQ starter & Oblique MNAR MLP)
         h0, h1 = list(generate("extreme", seed=2026, pairs=1, families=["ml_hillclimb_opt"]))
@@ -2981,6 +2988,7 @@ def tree_specdec_marginals(parents, tok_ids, p_target, q_draft, rewards, masks, 
 '''
         self.assertTrue(evaluate_code(m1, ref_tree)["ok"])
 
+    @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_v3_frontier_families_and_saga_parallel_dag(self):
         # Verify active frontier families produce valid gold / PNGs / DAG rollouts
         from fractions import Fraction as _F
@@ -3558,9 +3566,9 @@ inline void q4_swiglu_fwd(
         self.assertFalse(r_cache["ok"], r_cache)
         self.assertIn("shape_1_err", r_cache["error"])
 
-        # 4. vision_graph_crossing PNGs are valid on BOTH splits
+        # 4. vision_arc2_hard PNGs are valid on BOTH splits
         for suite in (ext_suite, cal_suite):
-            vgc = [c for c in suite if c["domain"].endswith("vision_graph_crossing")]
+            vgc = [c for c in suite if c["domain"].endswith("vision_arc2_hard")]
             self.assertEqual(len(vgc), 2)
             for vc in vgc:
                 self.assertTrue(vc["images"][0].startswith("data:image/png;base64,iVBORw0KGgo"))
@@ -3985,30 +3993,10 @@ inline void q4_swiglu_fwd(
         self.assertFalse(res_ov2["ok"], res_ov2)
         self.assertEqual(res_ov2["error"], "non-finite cand_mse")
 
-        # 4. Non-vacuous ml_systems_roofline v1 bool rejection inside seq_probs (exact scalars, bool in seq_probs!)
-        rf_v1 = list(generate("extreme", seed=2026, pairs=1, families=["ml_systems_roofline"]))[1]
-        # Extract the exact reference function from the harness and mutate only seq_probs to contain a bool
-        import re as _re2
-        m_ref = _re2.search(r"(def ref\(.*?)\npassed = 0", rf_v1["spec"]["hidden_harness"], flags=_re2.DOTALL)
-        self.assertIsNotNone(m_ref)
-        bool_cheat = (
-            "import math\n"
-            + m_ref.group(1)
-            + f"\ndef {rf_v1['gold']}(*args):\n"
-            "    out = ref(*args)\n"
-            "    k0 = next(iter(out['seq_probs']))\n"
-            "    out['seq_probs'][k0] = True\n"
-            "    return out\n"
-        )
-        res_bool = evaluate_code(rf_v1, bool_cheat)
-        self.assertFalse(res_bool["ok"], f"bool seq_probs unexpectedly passed: {res_bool}")
-        self.assertIn("seq_probs[", res_bool["error"])
-
-        # 5. Non-vacuous minimax_imperfect wrong strategy rejection (real schema {"value": [n,d], "row_strategy": [[n,d], ...]})
-        mm_v0 = list(generate("extreme", seed=2026, pairs=1, families=["minimax_imperfect"]))[0]
-        bad_mm = json.dumps({"value": mm_v0["gold"]["value"], "row_strategy": [[1, 7]] * 7})
-        self.assertFalse(grade(mm_v0, bad_mm))
-        self.assertTrue(grade(mm_v0, json.dumps(mm_v0["gold"])))
+        # 4 & 5. Active v4.0 JSON grading rejects wrong answers while accepting gold
+        sp_v0 = list(generate("extreme", seed=2026, pairs=1, families=["frontier_spectral_graph"]))[0]
+        self.assertFalse(grade(sp_v0, json.dumps({"K": -1, "target_pt": -1})))
+        self.assertTrue(grade(sp_v0, json.dumps(sp_v0["gold"])))
 
         # 6. Asymmetric optional config keys in metrics.compare() MUST raise ValueError in both directions
         from microbenchmark.metrics import compare as _compare

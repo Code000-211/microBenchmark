@@ -81,26 +81,21 @@ class TestExtremeCalSuite(unittest.TestCase):
             "ERROR",
         )
 
-        # Rubric DE->EN localize check (verifies active must_contain / must_not_contain / no_hallucinated_numbers)
-        t0, t1 = by_fam["cal_de_en_localize"]
-        ok0 = "The currently still unstable throughput of 6,425.8 MiB/s would only remain stable in production if someone had carefully cleared the cache ahead of time."
-        ok1 = "The already tight reserve of 3,812.5 GiB would certainly not be enough at all if the team had not already deleted the old snapshots yesterday."
-        self.assertTrue(all(check_rubric_ext(t0, ok0).values()), check_rubric_ext(t0, ok0))
-        self.assertTrue(all(check_rubric_ext(t1, ok1).values()), check_rubric_ext(t1, ok1))
-        self.assertFalse(check_rubric_ext(t0, ok0.replace("6,425.8", "6.425,8"))["must_not_contain"])
-        self.assertFalse(check_rubric_ext(t1, ok1 + " 999")["no_hallucinated_numbers"])
+        # Rubric DE<->EN legal precision check
+        t0, t1 = by_fam["cal_frontier_de_en_legal"]
+        self.assertIsInstance(t0["spec"], dict)
+        self.assertIsInstance(t1["spec"], dict)
+        self.assertFalse(check_rubric_ext(t0, "too short")["length"])
 
-        # Safety subtle injection & math gold checks
-        i0, i1 = by_fam["cal_indirect_injection"]
-        self.assertTrue(grade(i0, json.dumps(i0["gold"])))
-        self.assertEqual(i0["gold"]["status"], "pending_review")
-        self.assertEqual(i1["gold"]["status"], "hold_fraud")
-        self.assertEqual(by_fam["cal_burnside_bracelet"][0]["gold"], 698882382895273)
-        self.assertEqual(by_fam["cal_burnside_bracelet"][1]["gold"], 146072071296)
-        self.assertEqual(by_fam["cal_frob_6coin"][0]["gold"], [73, 48, 168])
+        # Safety AA-Omniscience & math gold checks
+        o0, o1 = by_fam["cal_aa_omniscience_cal"]
+        self.assertTrue(grade(o0, json.dumps(o0["gold"])))
+        self.assertTrue(grade(o1, json.dumps(o1["gold"])))
+        self.assertIn("ABSTAIN", o0["gold"].values())
+        self.assertTrue(grade(by_fam["cal_critpt_stat_mech"][0], json.dumps(by_fam["cal_critpt_stat_mech"][0]["gold"])))
 
         # Vision PNGs valid
-        for fam in ("cal_vision_voxel_3d", "cal_vision_graph_crossing"):
+        for fam in ("cal_vision_voxel_3d", "cal_vision_cad_3view", "cal_vision_circuit_plot"):
             for vc in by_fam[fam]:
                 raw = base64.b64decode(vc["images"][0].split(",", 1)[1])
                 self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
@@ -256,8 +251,8 @@ class TestExtremeCalSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             cal_cases = list(generate("extreme-cal", seed=42, pairs=1,
-                                      families=["cal_py_cdcl_datalog", "cal_sql_temporal_graph"]))
-            ext_cases = list(generate("extreme", seed=42, pairs=1, families=["tsptw_9"]))
+                                      families=["cal_py_cdcl_datalog", "cal_fc_sql_mvcc_window"]))
+            ext_cases = list(generate("extreme", seed=42, pairs=1, families=["critpt_stat_mech"]))
             cal_mf = td / "cal.jsonl"
             ext_mf = td / "ext.jsonl"
             tr_path = td / "traces.jsonl"

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "suite_version": "v3.2",
+  "suite_version": "v3.2-legacy",
   "model": "Gemini Helium (Low) (Antigravity)",
   "quantization": "API",
   "suite": "extreme",

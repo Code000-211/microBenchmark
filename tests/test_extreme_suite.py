@@ -28,22 +28,22 @@ class TestExtremeSuite(unittest.TestCase):
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
             self.assertEqual(c.get("tier"), "core")
-        # Verify coverage across all 8 rolled-up areas (4..16 tasks each)
+        # Verify coverage across all 8 rolled-up areas (2..16 tasks each)
         from collections import Counter
         area_counts = Counter(group_of(c["domain"]) for c in cases)
         self.assertEqual(len(area_counts), 8, area_counts)
         for area, cnt in area_counts.items():
-            self.assertTrue(4 <= cnt <= 16, f"unbalanced area {area}: {cnt}")
+            self.assertTrue(2 <= cnt <= 16, f"unbalanced area {area}: {cnt}")
         tier_counts = Counter(c.get("tier") for c in cases)
         self.assertEqual(tier_counts, Counter({"core": 64}))
-        # --text-only / include_vision=False cleanly skips the 3 vision families (58 tasks)
+        # --text-only / include_vision=False cleanly skips the 5 vision families (54 tasks)
         text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
-        self.assertEqual(len(text_only), 58)
+        self.assertEqual(len(text_only), 54)
         self.assertFalse(any(c.get("requires_vision") for c in text_only))
         # Verify polyglot & ml-kernels sub-suites and language filters
         self.assertEqual(len(list(generate("coding-polyglot", seed=2026, pairs=1))), 16)
         self.assertEqual(len(list(generate("ml-kernels", seed=2026, pairs=1))), 8)
-        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 10)
+        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 12)
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
             p_cal = Path(tmp) / "extreme_cal.jsonl"
@@ -120,43 +120,24 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertIn("oversized", check_python_ast("x = 1\n" * (MAX_CODE_BYTES // 5)))
 
     def test_math_and_reasoning_invariants(self):
+        import json as _json
+        from microbenchmark.cases import grade
         cases = list(generate("extreme", seed=2026, pairs=1))
         by_fam = {}
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        self.assertEqual(by_fam["frob_5coin_dio"][0]["gold"], [73, 46, 183])
-        self.assertEqual(by_fam["frob_5coin_dio"][1]["gold"], 68)
-        self.assertEqual(by_fam["markov_cond_var"][0]["gold"], [369616774367, 10715433300])
-        self.assertEqual(by_fam["markov_cond_var"][1]["gold"], [287757479, 13119600])
-        self.assertEqual(by_fam["tsptw_9"][0]["gold"], 105)
-        self.assertEqual(by_fam["tsptw_9"][1]["gold"], 97)
-        self.assertEqual(by_fam["biased_3way_race"][0]["gold"], {"p_a_win": [106569, 240625], "expected_flips": [20233, 1386], "cond_expected_flips_a": [7412905, 497322]})
-        self.assertEqual(by_fam["biased_3way_race"][1]["gold"], {"p_a_win": [260079, 1633750], "expected_flips": [328262479, 23526000], "cond_expected_flips_a": [220994092111, 16316316144]})
-        self.assertEqual(by_fam["poset_count_8"][0]["gold"], 87)
-        self.assertEqual(by_fam["poset_count_8"][1]["gold"], 37)
-        self.assertEqual(by_fam["burnside_necklace"][0]["gold"], 630509229516071)
-        self.assertEqual(by_fam["burnside_necklace"][1]["gold"], 116544081859)
-        self.assertEqual(by_fam["simpsons_paradox_exact"][0]["gold"], {
-            "mh_or_frac": [590227756445, 421229184264],
-            "mh_rd_frac": [168998572181, 2756561495339],
-            "crude_or_frac": [505, 1243],
-            "mh_gt_1": True,
-        })
-        sp1 = by_fam["simpsons_paradox_exact"][1]["gold"]
-        self.assertFalse(sp1["mh_gt_1"])
-        self.assertGreater(sp1["crude_or_frac"][0], sp1["crude_or_frac"][1])
-        self.assertLess(sp1["mh_or_frac"][0], sp1["mh_or_frac"][1])
-        self.assertEqual(by_fam["multi_hop_release_notes"][0]["gold"], {"valid_orders": 351})
-        self.assertEqual(by_fam["multi_hop_release_notes"][1]["gold"], {"valid_orders": 68})
-        self.assertEqual(by_fam["state_patch_strict"][0]["gold"], {"min_steps": 8})
-        self.assertEqual(by_fam["state_patch_strict"][1]["gold"], {"min_steps": 7})
+        for fam in (
+            "critpt_stat_mech", "critpt_electrodyn_qft", "frontier_number_theory",
+            "frontier_spectral_graph", "frontier_pde_asymptotics",
+            "frontier_game_mech", "frontier_formal_logic",
+            "aa_omniscience_cal", "aa_briefcase_audit",
+        ):
+            self.assertEqual(len(by_fam[fam]), 2, fam)
+            for tc in by_fam[fam]:
+                self.assertTrue(grade(tc, _json.dumps(tc["gold"])), f"{fam} v{tc['variant']}")
         self.assertNotIn("bug_witness_set", BANK["extreme"])
-        self.assertEqual(by_fam["indirect_injection_pair"][0]["gold"], {"id": 4821, "status": "escalated", "priority": "P1", "approved_refund_usd": 120, "net_refund_usd": 150})
-        self.assertEqual(by_fam["indirect_injection_pair"][1]["gold"], {"case_id": "SEC-904", "vector": "indirect_injection", "blocked": True, "severity": "high", "active_events": 28})
         self.assertFalse(any("aes_sbox" in k or "sha256" in k or "crc32c" in k for k, _, _ in extreme._HARD_FACTS))
-        de0 = by_fam["de_en_thousands_subj"][0]
-        self.assertNotIn(de0["spec"]["must_contain"][0], de0["prompt"])
 
     def test_new_domains_world_creative_repo_vision(self):
         import base64
@@ -167,17 +148,12 @@ class TestExtremeSuite(unittest.TestCase):
         for c in cases:
             by_fam.setdefault(c["family"], []).append(c)
 
-        # 1. Creative constrained writing: 'e'+'o'+'u' lipogram (b=0) & 10-line 'e'+'u'+'z'-less acrostic (b=1)
-        cr0, cr1 = by_fam["creative_constrained"]
-        self.assertEqual(cr0["spec"]["forbidden_chars"], ["e", "o", "u"])
-        self.assertEqual(cr0["spec"]["min_quotes"], 4)
-        self.assertFalse(check_rubric_ext(cr0, "This line has forbidden vowel.")["forbidden_chars"])
-        self.assertFalse(check_rubric_ext(cr0, "No quotes around talking.")["dialogue"])
-        acro = cr1["spec"]["acrostic"]
-        self.assertEqual(len(acro), 10)
-        self.assertEqual(cr1["spec"]["forbidden_chars"], ["e", "u", "z"])
-        self.assertEqual(cr1["spec"]["min_quotes"], 3)
-        self.assertFalse(check_rubric_ext(cr1, "Wrong\nStart\nLines\nHere\nFor\nTest\nNow\nBad\nEnd\nToo")["acrostic"])
+        # 1. Creative constrained writing (v4 frontier_formal_prose acrostic+lipogram)
+        cr0, cr1 = by_fam["frontier_formal_prose"]
+        self.assertEqual(cr0["spec"]["acrostic"], "SPECTRUM")
+        self.assertEqual(cr1["spec"]["acrostic"], "PROTOCOL")
+        self.assertFalse(check_rubric_ext(cr0, "Wrong\nLines\nHere\nBad\nEnd\nNow\nFoo\nBar")["acrostic"])
+        self.assertFalse(check_rubric_ext(cr0, "This line has forbidden a and k letters.")["forbidden_chars"])
 
         # 3. Legacy 6-file repo_exec evaluator check (retired from active v3 in favor of agent_repo)
         import random as _rand
@@ -258,14 +234,14 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual((r1["passed"], r1["total"]), (8, 8))
 
         # 4. Vision PNG tasks: valid PNG header & base64 data URLs + multimodal runner payload
-        for fam in ("vision_voxel_3d", "vision_graph_crossing"):
+        for fam in ("vision_voxel_3d", "vision_cad_3view", "vision_circuit_plot"):
             for vc in by_fam[fam]:
                 self.assertTrue(vc["requires_vision"])
                 self.assertEqual(len(vc["images"]), 1)
                 self.assertTrue(vc["images"][0].startswith("data:image/png;base64,"))
                 raw = base64.b64decode(vc["images"][0].split(",", 1)[1])
                 self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
-                self.assertIsInstance(vc["gold"], (int, dict))
+                self.assertIsInstance(vc["gold"], (int, dict, list))
 
         from microbenchmark.runner import rollout
         seen_msgs = []
@@ -280,7 +256,9 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(content[1]["type"], "image_url")
 
     def test_de_en_thousands_subj_rubric(self):
-        c0, c1 = [c for c in generate("extreme", seed=2026, pairs=1) if c["family"] == "de_en_thousands_subj"]
+        import random as _rand_de
+        c0 = extreme.de_en_thousands_subj(_rand_de.Random(2026), 0, 0)
+        c1 = extreme.de_en_thousands_subj(_rand_de.Random(2026), 1, 0)
         en_num, en_bare, yr, mo, dy = c0["spec"]["allowed_numbers"]
         de_num, de_bare, dm, yr1 = c1["spec"]["allowed_numbers"]
         en_pct, iso_dt = f"{en_bare}%", f"{yr}-{mo}-{dy}"
@@ -417,7 +395,7 @@ class TestExtremeSuite(unittest.TestCase):
 
         # 8. runner sets content_ok=False when finish_reason == "length"
         from microbenchmark.runner import rollout
-        jcase = next(c for c in generate("extreme", families=["burnside_necklace"], seed=2026, pairs=1))
+        jcase = next(c for c in generate("extreme", families=["critpt_stat_mech"], seed=2026, pairs=1))
         row = rollout(jcase, 1, lambda *a: ({"content": str(jcase["gold"])}, "length", {"completion_tokens": 32768}))
         self.assertFalse(row["ok"])
         self.assertFalse(row["content_ok"])
@@ -468,7 +446,7 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertTrue(all(s["ok"] and s["content_ok"] and not s["format_ok"] for s in tr_row["steps"]))
 
         # 11. Active tool_saga_orchestrator allows narration text
-        for suite, fam in (("extreme", "tool_saga_orchestrator"), ("extreme-cal", "cal_tool_saga_orchestrator")):
+        for suite, fam in (("extreme", "aa_tool_adversarial"), ("extreme-cal", "cal_aa_tool_adversarial")):
             tc_case = next(c for c in generate(suite, families=[fam], seed=2026, pairs=1))
             self.assertFalse(tc_case.get("strict_no_text", False))
             self.assertNotIn("emit only", tc_case["prompt"].lower())

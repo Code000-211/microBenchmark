@@ -107,20 +107,23 @@ class TestLeaderboard(unittest.TestCase):
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
-        from microbenchmark.leaderboard import load_legacy_v31_results, load_legacy_v3_results
+        from microbenchmark.leaderboard import load_legacy_v32_results, load_legacy_v31_results, load_legacy_v3_results
+        v32 = load_legacy_v32_results(results_dir)
         v31 = load_legacy_v31_results(results_dir)
         v3 = load_legacy_v3_results(results_dir)
         v2 = load_legacy_v2_results(results_dir)
         v1 = load_legacy_v1_results(results_dir)
+        self.assertGreaterEqual(len(v32), 7)
         self.assertGreaterEqual(len(v31), 2)
         self.assertGreaterEqual(len(v2), 14)
         self.assertGreaterEqual(len(v1), 7)
+        self.assertTrue(all(e.get("suite_version") == "v3.2-legacy" for e in v32))
         self.assertTrue(all(e.get("suite_version") == "v3.1-legacy" for e in v31))
         self.assertTrue(all(e.get("suite_version") == "v3-legacy" for e in v3))
         self.assertTrue(all(e.get("suite_version") == "v2-legacy" for e in v2))
         self.assertTrue(all(e.get("suite_version") == "v1-legacy" for e in v1))
         legacy = load_legacy_results(results_dir)
-        self.assertEqual(len(legacy), len(v31) + len(v3) + len(v2) + len(v1))
+        self.assertEqual(len(legacy), len(v32) + len(v31) + len(v3) + len(v2) + len(v1))
         html_v2 = render_leaderboard_html(
             v2,
             is_legacy=True,
