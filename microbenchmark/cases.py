@@ -68,13 +68,61 @@ def _is_refusal(text):
     return any(m in low for m in markers)
 
 
-def _extract_json_relaxed(text):
-    """Extract JSON from a fenced code block or surrounding chatter (diagnostic only)."""
+def _extract_json_relaxed(text, gold=None):
+    """Extract the last JSON value from a fenced code block or surrounding chatter (diagnostic only)."""
     stripped = text.strip()
-    m = re.search(r"```(?:json)?\s*\n(.*?)\n```", stripped, re.DOTALL | re.IGNORECASE)
-    if m:
-        return strict_json(m.group(1).strip())
-    return strict_json(stripped)
+    # 1. Prefer the last valid fenced code block (```json ... ``` or ``` ... ```)
+    fences = re.findall(r"```(?:json)?\s*\n?(.*?)\n?```", stripped, re.DOTALL | re.IGNORECASE)
+    for block in reversed(fences):
+        try:
+            return strict_json(block.strip())
+        except (ValueError, RecursionError):
+            pass
+    # 2. Direct strict JSON
+    try:
+        return strict_json(stripped)
+    except (ValueError, RecursionError):
+        pass
+    # 3. Extract the last valid JSON object/array from surrounding prose via raw_decode
+    dec = json.JSONDecoder()
+    last_struct = None
+    want_struct = isinstance(gold, (dict, list))
+    i = 0
+    n = len(stripped)
+    while i < n:
+        ch = stripped[i]
+        if ch in "{[":
+            try:
+                val, end = dec.raw_decode(stripped, i)
+                # Ensure no NaN/Inf via strict_json roundtrip check
+                val = strict_json(stripped[i:end])
+                last_struct = val
+                i = end
+                continue
+            except (ValueError, RecursionError):
+                pass
+        i += 1
+    if last_struct is not None and (want_struct or not isinstance(gold, (int, float, bool, str))):
+        return last_struct
+    # 4. Scalar fallback for chatter like "The minimum is **20**." or "Answer: `true`"
+    if not want_struct:
+        # Remove lightweight markdown emphasis around tokens
+        cleaned = re.sub(r"[*_`]+", "", stripped)
+        if isinstance(gold, bool):
+            ms = re.findall(r"\b(true|false)\b", cleaned, re.IGNORECASE)
+            if ms:
+                return ms[-1].lower() == "true"
+        elif isinstance(gold, (int, float)):
+            ms = re.findall(r"(?<![A-Za-z0-9_])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![A-Za-z0-9_])", cleaned)
+            if ms:
+                return strict_json(ms[-1])
+        else:
+            ms = re.findall(r'"(?:\\.|[^"\\])*"', stripped)
+            if ms:
+                return strict_json(ms[-1])
+    if last_struct is not None:
+        return last_struct
+    raise ValueError("no JSON value found")
 
 
 def _unwrap_json_values(got, gold):
@@ -146,7 +194,7 @@ def diagnose(case, text, calls=None):
         except (ValueError, RecursionError):
             pass
         try:
-            relaxed = _extract_json_relaxed(stripped)
+            relaxed = _extract_json_relaxed(stripped, gold=case.get("gold"))
             return {"ok": False, "format_ok": False,
                     "content_ok": _unwrap_json_values(relaxed, case["gold"])}
         except (ValueError, RecursionError):
