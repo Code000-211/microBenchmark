@@ -107,14 +107,18 @@ class TestLeaderboard(unittest.TestCase):
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
+        from microbenchmark.leaderboard import load_legacy_v3_results
+        v3 = load_legacy_v3_results(results_dir)
         v2 = load_legacy_v2_results(results_dir)
         v1 = load_legacy_v1_results(results_dir)
+        self.assertGreaterEqual(len(v3), 2)
         self.assertGreaterEqual(len(v2), 10)
         self.assertGreaterEqual(len(v1), 7)
+        self.assertTrue(all(e.get("suite_version") == "v3-legacy" for e in v3))
         self.assertTrue(all(e.get("suite_version") == "v2-legacy" for e in v2))
         self.assertTrue(all(e.get("suite_version") == "v1-legacy" for e in v1))
         legacy = load_legacy_results(results_dir)
-        self.assertEqual(len(legacy), len(v2) + len(v1))
+        self.assertEqual(len(legacy), len(v3) + len(v2) + len(v1))
         html_v2 = render_leaderboard_html(
             v2,
             is_legacy=True,
@@ -711,6 +715,28 @@ class TestLeaderboard(unittest.TestCase):
         metas_same = _compute_opencast_metas([oc_v32, stock_v32])
         self.assertEqual(metas_same[0]["score_delta"], 8.0)
         self.assertEqual(metas_same[0]["tok_pct"], -20.0)
+
+    def test_legacy_v3_archive_loads_and_renders(self):
+        from microbenchmark.leaderboard import load_legacy_v3_results, render_leaderboard_html
+
+        root = Path(__file__).resolve().parent.parent / "results"
+        v3 = load_legacy_v3_results(root)
+        self.assertGreaterEqual(len(v3), 2)
+        html = render_leaderboard_html(
+            v3,
+            is_legacy=True,
+            active_tab="v3_legacy",
+            legacy_v3_href="legacy-v3.html",
+            legacy_v2_href="legacy-v2.html",
+            legacy_v1_href="legacy-v1.html",
+            current_count=0,
+            legacy_v3_count=len(v3),
+            legacy_v2_count=12,
+            legacy_v1_count=7,
+        )
+        self.assertIn("Legacy v3.0 Results (100-task archive)", html)
+        self.assertIn(f"Legacy v3.0 ({len(v3)})", html)
+        self.assertIn("NemoChonk-Nano-95B", html)
 
 
 if __name__ == "__main__":

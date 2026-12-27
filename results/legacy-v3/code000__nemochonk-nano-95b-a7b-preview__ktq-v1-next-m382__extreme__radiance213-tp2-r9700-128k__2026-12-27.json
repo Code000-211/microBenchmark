@@ -1,69 +1,70 @@
 {
   "schema_version": 1,
   "model": "NemoChonk-Nano-95B-A7B-Preview",
-  "quantization": "KTQ-v1-Next-m382 OpenCast v2.3",
+  "quantization": "KTQ-v1-Next-m382",
   "suite": "extreme",
-  "suite_version": "v3",
+  "suite_version": "v3-legacy",
   "max_tokens": 131072,
-  "label": "opencast-v23-gov60k-st56-128k",
+  "label": "radiance213-tp2-r9700-128k",
   "backend": "radiance",
   "hardware": "2x AMD Radeon AI PRO R9700 32GB (TP2)",
   "date": "2026-12-27",
   "submitter": "Code000",
   "lossless": false,
-  "config_path": "results/configs/code000__nemochonk-nano-95b-a7b-preview__ktq-v1-next-m382-opencast-v2.3__extreme__opencast-v23-gov60k-st56-128k__2026-12-27.yaml",
-  "config_sha256": "4f35b10c8bdf79c9ad85e06a7ae5d145e0898f7e4d860872746af5463c80b493",
-  "notes": "Paired blind validation on the 100-task v3.1 frontier extreme suite (seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, LoopGuard ON, --allow-exec) using OpenCAST v2.3 Zero-Bloat Dual-Safety-Governor ABI-53 HIP plugin (opencast_tap_v20.so) wrapping libr4d_nemochonk.so — calibrated exclusively on disjoint extreme-cal. Zero steering on 0..60k non-looping tokens (OPENCAST_CAP_ALPHA=0.0); late-think cutoff brake active at 60k..92k (OPENCAST_BRAKE_ALPHA=0.020, L29..L45 geodesic CNP); GPU L22 64-D CountSketch repetition-escape at cos>=0.94, streak>=56 (OPENCAST_REP_ALPHA=0.095, L43..L69, fired on 0.00064% of decode rows / 5 episodes). Vs. paired Stock: 84/100 (84.00%, +8.00 pp, +9/-1, exact McNemar p=0.0215, 95% CI [+2.0, +14.0] pp), Matched-Completed 86.17% vs 80.85% (+5.32 pp), 2 cutoffs (-60%), 0 LoopGuards (-100%), format 90.0% (+4.0 pp), mean kernel speedup 6.432x (+9.1%), 0 category regressions across all 10 categories. Lossy due to wht6 TP wire, fp8 KV, moe-h-a8, and control-vector steering.",
+  "config_path": "results/legacy-v3/configs/code000__nemochonk-nano-95b-a7b-preview__ktq-v1-next-m382__extreme__radiance213-tp2-r9700-128k__2026-12-27.yaml",
+  "config_sha256": "3e26f31c6db09918d1404434bc6c2ec9c4af78fa58a01080f9b4f0b539509d95",
+  "notes": "Paired Stock baseline on the 100-task v3.1 frontier extreme suite (seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, LoopGuard ON, --allow-exec, all 6 local compilers) on Radiance 2.13.0 + libr4d_nemochonk@0.1.0 (NO OpenCAST plugin). 76/100 (76.00%), 5 cutoffs, 3 LoopGuard aborts (tokens estimated via run median tok/s for aborted SSE turns), mean kernel speedup 5.898x. Lossy due to wht6 TP wire, fp8 KV, and moe-h-a8.",
   "overall": {
     "n": 100,
-    "accuracy": 0.84,
-    "overall_score": 84.0,
-    "token_efficiency_score": 2.39,
-    "mean_completion_tokens": 34913.1,
-    "cutoffs": 2,
-    "completed_accuracy": 0.857143,
-    "content_accuracy": 0.84,
-    "format_accuracy": 0.9,
-    "pair_accuracy": 0.78,
-    "test_pass_rate": 0.857143,
-    "mean_wall_s": 257.386,
-    "mean_kernel_speedup": 6.432
+    "accuracy": 0.76,
+    "overall_score": 76.0,
+    "token_efficiency_score": 2.37,
+    "mean_completion_tokens": 31775.82,
+    "cutoffs": 5,
+    "completed_accuracy": 0.8,
+    "content_accuracy": 0.76,
+    "format_accuracy": 0.86,
+    "pair_accuracy": 0.7,
+    "test_pass_rate": 0.8,
+    "mean_wall_s": 225.669,
+    "mean_kernel_speedup": 5.898,
+    "loop_guards": 3
   },
   "categories": {
     "agentic_tools": {
       "n": 12,
-      "accuracy": 0.833333,
+      "accuracy": 0.75,
       "cutoffs": 0,
-      "content_accuracy": 0.833333,
+      "content_accuracy": 0.75,
       "format_accuracy": 0.666667
     },
     "coding_exec": {
       "n": 24,
-      "accuracy": 0.875,
+      "accuracy": 0.833333,
       "cutoffs": 1,
-      "content_accuracy": 0.875,
-      "format_accuracy": 1.0,
-      "test_pass_rate": 0.944099
+      "content_accuracy": 0.833333,
+      "format_accuracy": 0.958333,
+      "test_pass_rate": 0.869565
     },
     "creative": {
       "n": 2,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
       "format_accuracy": 1.0
     },
     "grounding": {
       "n": 10,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 0.9
+      "accuracy": 0.9,
+      "cutoffs": 1,
+      "content_accuracy": 0.9,
+      "format_accuracy": 0.7
     },
     "math_science": {
       "n": 10,
-      "accuracy": 1.0,
+      "accuracy": 0.9,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.9,
       "format_accuracy": 1.0
     },
     "ml_kernels": {
@@ -90,10 +91,10 @@
     },
     "reasoning": {
       "n": 12,
-      "accuracy": 0.916667,
-      "cutoffs": 0,
-      "content_accuracy": 0.916667,
-      "format_accuracy": 1.0
+      "accuracy": 0.666667,
+      "cutoffs": 1,
+      "content_accuracy": 0.666667,
+      "format_accuracy": 0.916667
     },
     "safety": {
       "n": 10,
@@ -116,21 +117,21 @@
       "accuracy": 1.0,
       "cutoffs": 0,
       "content_accuracy": 1.0,
-      "format_accuracy": 0.5
+      "format_accuracy": 0.0
     },
     "arc_object_physics": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.0,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.0,
       "format_accuracy": 1.0
     },
     "arc_rule_compose": {
       "n": 2,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
-      "format_accuracy": 1.0
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
     },
     "bayes_info_exact": {
       "n": 2,
@@ -162,16 +163,16 @@
     },
     "cpp_sbo_hashmap": {
       "n": 2,
-      "accuracy": 0.0,
-      "cutoffs": 1,
-      "content_accuracy": 0.0,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "creative_constrained": {
       "n": 2,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
       "format_accuracy": 1.0
     },
     "de_en_thousands_subj": {
@@ -183,9 +184,9 @@
     },
     "frob_5coin_dio": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
+      "content_accuracy": 0.5,
       "format_accuracy": 1.0
     },
     "fsm_blackbox_induct": {
@@ -274,10 +275,10 @@
     },
     "multi_hop_release_notes": {
       "n": 2,
-      "accuracy": 1.0,
-      "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
     },
     "nolima_semantic_8": {
       "n": 2,
@@ -323,17 +324,17 @@
     },
     "rust_lifetimes_arena": {
       "n": 2,
-      "accuracy": 0.5,
-      "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
       "format_accuracy": 1.0
     },
     "rust_repo_debug": {
       "n": 2,
-      "accuracy": 1.0,
+      "accuracy": 0.5,
       "cutoffs": 0,
-      "content_accuracy": 1.0,
-      "format_accuracy": 1.0
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
     },
     "simpsons_paradox_exact": {
       "n": 2,
@@ -386,9 +387,9 @@
     },
     "tool_saga_orchestrator": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 0.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
+      "content_accuracy": 0.0,
       "format_accuracy": 0.0
     },
     "ts_parser_diff": {
@@ -458,8 +459,8 @@
   "languages": {
     "cpp": {
       "n": 6,
-      "accuracy": 0.333333,
-      "test_pass_rate": 0.742857
+      "accuracy": 0.5,
+      "test_pass_rate": 0.666667
     },
     "go": {
       "n": 4,
@@ -473,8 +474,8 @@
     },
     "rust": {
       "n": 4,
-      "accuracy": 0.75,
-      "test_pass_rate": 0.75
+      "accuracy": 0.25,
+      "test_pass_rate": 0.333333
     },
     "sql": {
       "n": 4,
