@@ -35,6 +35,8 @@ def main():
     p.add_argument("--turns", type=positive, default=16)
     p.add_argument("--records", type=positive, default=0, help="number of unique IDs, three revisions each")
     p.add_argument("--families", nargs="+", default=[])
+    p.add_argument("--categories", nargs="+", default=[],
+                   help="filter to specific category(ies): agentic_tools coding_exec creative grounding math_science ml_kernels multilingual multimodal reasoning safety")
     p.add_argument("--languages", nargs="+", default=[],
                    help="filter to coding/kernel families for specific language(s): cpp rust go typescript python sql")
     p.add_argument("--coding-only", action="store_true",

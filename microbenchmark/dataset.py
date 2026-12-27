@@ -146,7 +146,7 @@ DEFAULT_SUITE = "extreme"
 
 
 def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, records=0, families=(),
-             include_vision=True, languages=(), coding_only=False):
+             include_vision=True, languages=(), coding_only=False, categories=()):
     split, default = SUITES[suite]
     bank = catalog(suite)
     names = list(families or bank)
@@ -160,6 +160,19 @@ def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, r
             raise ValueError(f"unknown language(s) {unknown}; choose from {sorted(CODING_LANGUAGE_FAMILIES)}")
         allowed_lang = {f for lg in norm_langs for f in CODING_LANGUAGE_FAMILIES[lg]}
         names = [n for n in names if n in allowed_lang]
+    if categories:
+        norm_cats = [str(x).strip().lower() for x in categories]
+        fam_cat = {}
+        for fn, (_dom, _rt, build) in bank.items():
+            sample = (build(random.Random(0), 0, difficulty, turns, records) if suite.endswith("long")
+                      else build(random.Random(0), 0, difficulty))
+            fam_cat[fn] = str(sample.get("category", "core")).lower()
+        known_cats = sorted(set(fam_cat.values()))
+        unknown = [x for x in norm_cats if x not in known_cats]
+        if unknown:
+            raise ValueError(f"unknown category(ies) {unknown}; choose from {known_cats}")
+        allowed_cats = set(norm_cats)
+        names = [n for n in names if fam_cat.get(n) in allowed_cats]
     if not include_vision:
         names = [n for n in names if "vision_" not in n]
     if len(set(names)) != len(names) or not set(names) <= set(bank):
