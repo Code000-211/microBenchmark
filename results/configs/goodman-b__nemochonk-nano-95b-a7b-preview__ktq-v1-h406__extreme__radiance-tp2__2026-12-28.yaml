@@ -1,0 +1,72 @@
+# NemoChonk-Nano-95B-A7B-Preview KTQ-v1-h406 -- single-model extract from the
+# 2x R9700 TP2 server fleet config (Radiance 2.13.0 stock, ABI 53, KTQ r0.7.10).
+# Other fleet models, fleet-current pool and groups removed.
+
+server:
+  host: 0.0.0.0
+  port: 8001
+  log: info
+
+scheduler:
+  warm-up: false
+  swap-hold: 30s
+  load-timeout: 120s
+  drain-timeout: 30s
+  max-in-flight: 8
+
+memory:
+  gpu-headroom-mib: 96
+  host-headroom-mib: 6144
+
+models:
+  nemochonk-nano-TP2:
+    aliases: [nemochonk-nano, nemochonk, mistral-5-nano]
+    model: /models/nemochonk-nano-95b-a7b-preview-ktq-v1-h406.rad
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 2
+    p2p: on
+    tp-wire: exact
+    plugin-options:
+      ktqi:
+        moe-h-a8: on
+      nemochonk_ktq:
+        mtp-kv-fp8: true
+    placement: all_vram
+    host-pool-mib: 0
+    vision-tower-placement: ram
+    embedding-placement: ram
+    draft-expert-placement: auto
+    kv-cache-dtype: fp8
+    state-cache-dtype: f32
+    max-model-len: 524288
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    prefill-span: 8
+    prefill-span-pass: step
+    prefill-span-first: on
+    prefill-tail-snapshot: off
+    prefix-cache-mib: 16384
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-slots: 32
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: bf16
+    num-speculative-tokens: 3
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-max: 4
+    draft-depth-min: 1
+    draft-depth-stop: 0.30
+    draft-depth-load: on
+    draft-suffix: on
+    draft-suffix-max: 5
+    draft-hybrid: off
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    reasoning-effort-map: "off=none,minimal=low,medium=high,xhigh=max"
+

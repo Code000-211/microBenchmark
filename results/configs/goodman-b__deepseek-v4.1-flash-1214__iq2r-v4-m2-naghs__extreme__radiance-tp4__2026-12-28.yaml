@@ -1,0 +1,78 @@
+# DeepSeek-V4.1-Flash-1214 naghs IQ2R-V4-M (m2, FP8 Engram) -- single-model extract from
+# the 4x R9700 TP4 server fleet config (Radiance 2.13.0, RadianceTP4-Lab PR #31, w18,
+# Clang 24). Other fleet models, fleet-current pool and groups removed.
+# Required container env (from source fleet header): RADIANCE_HOME, RADIANCE_KTQ_PREFILL=i8g128.
+# Live TP4 container env vars used during the run: RADIANCE_DS41_CHAIN=1,
+# RADIANCE_DS41_CHAIN_MAX_ROWS=96, RADIANCE_DS41_PREFILL_PIPE=1,
+# RADIANCE_DS41_ENGRAM_ASYNC=1, RADIANCE_DS41_ROUTER_FUSE=1,
+# RADIANCE_HC_QUANT_E4M3=1.
+
+server:
+  host: 0.0.0.0
+  port: 8000
+
+scheduler:
+  warm-up: false               # preload: true/false controls boot warm-up cleanly
+  swap-hold: 30s
+  load-timeout: 180s           # DS41 expert_tiered cold load takes ~60-90s
+
+memory:
+  gpu-headroom-mib: 128        # Proven VRAM floor on the 4x R9700 TP4 server across 4x 32 GiB cards
+  host-mib: 184320             # 180 GiB ceiling on 236 GiB RAM; DS41 pins ~98 GiB (~138 GiB left for Engram)
+
+models:
+  deepseek-v4.1-flash-naghs-TP4:
+    aliases: [deepseek41-naghs, ds41-naghs]
+    model: /srv/models/deepseek-v4.1-flash-1214-iq2r-v4-m/deepseek-v4.1-flash-1214-iq2r-v4-m2-vision-fp8eng.rad
+    override-chat-template: /srv/models/deepseek-v4.1-flash-1214/deepseek41-1214-minja.jinja
+    expert-profile: /srv/models/deepseek-v4.1-flash-1214/ds41-1214-live-expert-profile-43l.json
+    expert-pin-top: 0.0245
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never}
+    tp: 4
+    tp-wire: exact
+    placement: expert_tiered
+    place-shadow-slots: 4
+    place-turnover-floor: 8
+    expert-fast-adapt: true
+    expert-early-promote: true
+    draft-expert-placement: auto
+    embedding-placement: ram
+    vision-tower-placement: ram
+    image-max-pixels: 1600000
+    ngram-placement: disk
+    host-pool-mib: 77824       # tightened from 98304 (actual 71.7 GiB used) -> +20 GiB RAM for FP8 Engram
+    weights-disk-tier: false
+    max-model-len: 524288
+    max-num-seqs: 4
+    max-num-batched-tokens: 8192
+    busy-prefill-chunk: 8192
+    checkpoint-interval: 65536
+    checkpoint-slots: 64
+    checkpoint-policy: tip-only
+    checkpoint-protect-queued: true
+    checkpoint-draft-window: true
+    prefill-span: 4
+    prefill-staging: "off"
+    prefill-span-min: 0
+    prefill-span-first: on
+    prefill-span-pass: step
+    prefill-tail-snapshot: "on"
+    prefix-cache-mib: 16384
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    kv-cache-dtype: fp8
+    num-speculative-tokens: 5
+    draft-coupling: on
+    draft-verify: traversal
+    draft-hybrid: "off"
+    draft-suffix: "on"
+    draft-confidence: /srv/models/deepseek-v4.1-flash-1214/dspark-conf.bin
+    draft-max-lanes: 6
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+    reasoning-effort-map: "off=none,minimal=low,medium=high,max=xhigh"
+
