@@ -299,17 +299,19 @@ int main() {{
         db.abort(t2);
         if (ok) passed++;
     }}
-    // 8. Range-scan visibility + SSI phantom prevention
+    // 8. Range-scan visibility + SSI phantom write-skew prevention (true 2-cycle: t1 --rw--> t2 --rw--> t1)
     {{
         MvccStore db;
         auto t0 = db.begin(); db.put(t0, "k1", 1); db.put(t0, "k3", 3); db.commit(t0);
         auto t1 = db.begin(); auto t2 = db.begin();
         auto s1 = db.scan(t1, "k1", "k4");
-        db.put(t2, "k2", 2); // phantom insert into [k1, k4]!
+        auto s2 = db.scan(t2, "p1", "p4");
+        db.put(t2, "k2", 2); // phantom insert into t1's scanned range [k1, k4] -> t1 --rw--> t2
         bool c2 = db.commit(t2);
-        db.put(t1, "summary", 4);
-        bool c1 = db.commit(t1); // MUST abort due to phantom insert in scanned range [k1, k4]!
-        bool ok = (s1.size() == 2 && s1[0].first == "k1" && s1[1].first == "k3") && c2 && !c1;
+        db.put(t1, "p2", 4); // phantom insert into t2's scanned range [p1, p4] -> t2 --rw--> t1
+        bool c1 = db.commit(t1); // MUST abort due to phantom write-skew cycle!
+        bool ok = (s1.size() == 2 && s1[0].first == "k1" && s1[1].first == "k3")
+               && s2.empty() && c2 && !c1;
         if (ok) passed++;
     }}
     std::cout << "{{\"ok\":" << (passed == total ? "true" : "false")

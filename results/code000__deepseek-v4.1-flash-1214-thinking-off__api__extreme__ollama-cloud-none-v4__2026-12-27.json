@@ -25,7 +25,7 @@
     "mean_kernel_speedup": 10.995
   },
   "submitter": "Code000",
-  "notes": "v4.0 Frontier Suite run via official microbenchmark CLI against Ollama Cloud (https://ollama.com/v1, model=deepseek-v4.1-flash:1214, reasoning_effort=none, seed=42, workers=5, --allow-exec, LoopGuard ON). Score: 17/64 (26.56%). Re-graded fc_raft_consensus after Raft Fig. 2 Rule 5 test fix.",
+  "notes": "v4.0 Frontier Suite run via official microbenchmark CLI against Ollama Cloud (https://ollama.com/v1, model=deepseek-v4.1-flash:1214, reasoning_effort=none, seed=42, workers=5, --allow-exec, LoopGuard ON). Score: 17/64 (26.56%). Re-graded fc_raft_consensus after Raft Fig. 2 Rule 5 test fix. Re-graded fc_mvcc_btree after SSI phantom-cycle test fix.",
   "languages": {
     "cpp": {
       "n": 8,

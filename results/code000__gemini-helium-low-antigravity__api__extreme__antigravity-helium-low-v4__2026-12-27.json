@@ -11,29 +11,29 @@
   "date": "2026-12-27",
   "overall": {
     "n": 64,
-    "accuracy": 0.546875,
-    "overall_score": 54.69,
-    "token_efficiency_score": 8.61,
+    "accuracy": 0.5625,
+    "overall_score": 56.25,
+    "token_efficiency_score": 8.85,
     "mean_completion_tokens": 5482.94,
     "cutoffs": 0,
-    "completed_accuracy": 0.546875,
-    "content_accuracy": 0.546875,
-    "format_accuracy": 0.765625,
-    "pair_accuracy": 0.4375,
-    "test_pass_rate": 0.900298,
+    "completed_accuracy": 0.5625,
+    "content_accuracy": 0.5625,
+    "format_accuracy": 0.78125,
+    "pair_accuracy": 0.46875,
+    "test_pass_rate": 0.904762,
     "mean_wall_s": 32.263,
     "mean_kernel_speedup": 19.692
   },
   "submitter": "Code000",
-  "notes": "v4.0 Frontier Suite run via Antigravity subagent harness (not mini-swe-agent; read-only examinee, seed=42, pairs=1, n=64, 0 cutoffs). Score: 35/64 (54.69%). Re-graded fc_raft_consensus after Raft Fig. 2 Rule 5 test fix.",
+  "notes": "v4.0 Frontier Suite run via Antigravity subagent harness (not mini-swe-agent; read-only examinee, seed=42, pairs=1, n=64, 0 cutoffs). Score: 36/64 (56.25%). Re-graded fc_raft_consensus after Raft Fig. 2 Rule 5 test fix. Re-graded fc_mvcc_btree after SSI phantom-cycle test fix.",
   "languages": {
     "cpp": {
       "n": 8,
-      "accuracy": 0.75,
+      "accuracy": 0.875,
       "cutoffs": 0,
-      "content_accuracy": 0.75,
-      "format_accuracy": 0.75,
-      "test_pass_rate": 0.921875,
+      "content_accuracy": 0.875,
+      "format_accuracy": 0.875,
+      "test_pass_rate": 0.9375,
       "mean_kernel_speedup": 19.692
     },
     "go": {
@@ -88,11 +88,11 @@
     },
     "coding_exec": {
       "n": 16,
-      "accuracy": 0.875,
+      "accuracy": 0.9375,
       "cutoffs": 0,
-      "content_accuracy": 0.875,
-      "format_accuracy": 0.3125,
-      "test_pass_rate": 0.960938
+      "content_accuracy": 0.9375,
+      "format_accuracy": 0.375,
+      "test_pass_rate": 0.96875
     },
     "creative": {
       "n": 2,
@@ -198,11 +198,11 @@
     },
     "fc_mvcc_btree": {
       "n": 2,
-      "accuracy": 0.5,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.5,
-      "format_accuracy": 0.5,
-      "test_pass_rate": 0.9375
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
     },
     "fc_py_jit_vm": {
       "n": 2,
