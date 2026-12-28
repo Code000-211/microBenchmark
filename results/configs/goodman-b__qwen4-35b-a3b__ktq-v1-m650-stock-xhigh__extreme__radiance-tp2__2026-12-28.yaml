@@ -1,0 +1,61 @@
+# Qwen4-35B-A3B KTQ-v1-m650, stock (no control vector), reasoning_effort=xhigh --
+# single-model extract from the 2x R9700 TP2 server fleet config (Radiance 2.13.0
+# stock, ABI 53, KTQ r0.7.10). The fleet block had control-vector: on; this run used
+# per-request overrides control_vector=false, reasoning_effort=xhigh (report.json
+# config.extra), encoded below. Other fleet models removed.
+
+server:
+  host: 0.0.0.0
+  port: 8001
+  log: info
+
+scheduler:
+  warm-up: false
+  swap-hold: 30s
+  load-timeout: 120s
+  drain-timeout: 30s
+  max-in-flight: 8
+
+memory:
+  gpu-headroom-mib: 96
+  host-headroom-mib: 6144
+
+models:
+  qwen4-35b-a3b-TP2:
+    aliases: [qwen4-35b-a3b]
+    model: /models/qwen4-35b-a3b-ktq-v1-m650-bf16lite-i8ple-mtp.rad
+    # Per-request override for this run: control_vector=false
+    control-vector: disabled
+    tp: 2
+    p2p: on
+    tp-wire: exact
+    prefill-span: 2
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    placement: all_vram
+    embedding-placement: vram
+    vision-tower-placement: ram
+    ngram-placement: ram
+    kv-cache-dtype: bf16
+    max-model-len: 1048576
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    prefix-cache-mib: 12288
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-slots: 32
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: bf16
+    num-speculative-tokens: 6
+    draft-window: fixed
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-load: on
+    draft-suffix: on
+    draft-suffix-max: 7
+    reasoning-effort: xhigh
+    reasoning-effort-map: "medium=high,max=xhigh,off=none"
+

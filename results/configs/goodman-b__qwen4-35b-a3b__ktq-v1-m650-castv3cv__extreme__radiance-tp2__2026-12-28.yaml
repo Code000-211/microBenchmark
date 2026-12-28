@@ -1,0 +1,58 @@
+# Qwen4-35B-A3B KTQ-v1-m650 with Code000 CAST v3 control vector (qwen4-code000-cv,
+# scale=1.0) -- single-model extract from the 2x R9700 TP2 server fleet config
+# (Radiance 2.13.0 stock, ABI 53, KTQ r0.7.10). Other fleet models removed.
+
+server:
+  host: 0.0.0.0
+  port: 8001
+  log: info
+
+scheduler:
+  warm-up: false
+  swap-hold: 30s
+  load-timeout: 120s
+  drain-timeout: 30s
+  max-in-flight: 8
+
+memory:
+  gpu-headroom-mib: 96
+  host-headroom-mib: 6144
+
+models:
+  qwen4-35b-a3b-TP2:
+    aliases: [qwen4-35b-a3b]
+    model: /models/qwen4-35b-a3b-ktq-v1-m650-bf16lite-i8ple-mtp.rad
+    control-vector: on
+    control-vector-file: /models/vectors/qwen4-code000-cv/control-vector.gguf
+    tp: 2
+    p2p: on
+    tp-wire: exact
+    prefill-span: 2
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    placement: all_vram
+    embedding-placement: vram
+    vision-tower-placement: ram
+    ngram-placement: ram
+    kv-cache-dtype: bf16
+    max-model-len: 1048576
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    prefix-cache-mib: 12288
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-slots: 32
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: bf16
+    num-speculative-tokens: 6
+    draft-window: fixed
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-load: on
+    draft-suffix: on
+    draft-suffix-max: 7
+    reasoning-effort-map: "medium=high,max=xhigh,off=none"
+
