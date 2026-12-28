@@ -1,0 +1,32 @@
+# Hy4.1 Flash KTQ on 2x R9700 (32 GB each), Radiance 2.13.0. serve.sh mounts this folder at /model. Measurements: README.md
+server:
+  host: 0.0.0.0        # inside the container; serve.sh publishes it on 127.0.0.1 only
+  port: 8014
+memory:
+  gpu-headroom-mib: 512        # serve.sh's argument overrides this
+models:
+  Qwen3.8-Flash-Next:
+    model: /model/hy41-flash-ktq-m350.rad
+    aliases: ["hy4.1-flash", "hy4.1", "default"]
+    tp: 2
+    p2p: auto
+    tp-wire: exact
+    max-model-len: 262144        # the model allows 1M; context memory holds experts until it is used
+    max-num-seqs: 8
+    max-num-batched-tokens: 2048
+    checkpoint-interval: 1984
+    prefix-cache-mib: 8192
+    kv-cache-dtype: i8
+    # Drafter (DFly2.1): up to 7 tokens, depth follows acceptance and measured step cost
+    num-speculative-tokens: auto
+    draft-window: adaptive
+    draft-coupling: on
+    draft-verify: traversal
+    # 60.9 GiB of experts do not all fit: the ones decode uses most stay in VRAM, the rest stream from pinned RAM
+    placement: expert_tiered
+    expert-profile: /model/expert-profile.json
+    expert-pin-top: 0.80
+    host-pool-mib: 24576
+    embedding-placement: ram
+    vision-tower-placement: ram
+    # The n-gram tables are read from the .rad through the page cache (their own plugin does it; ngram-placement does not apply)
