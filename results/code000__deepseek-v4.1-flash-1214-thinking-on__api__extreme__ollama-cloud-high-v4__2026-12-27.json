@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite_version": "v4.0",
-  "model": "DeepSeek-V4.1-Flash-1214 (Thinking ON)",
+  "model": "DeepSeek-V4.1-Flash-1214 (High)",
   "quantization": "API",
   "suite": "extreme",
   "max_tokens": null,
