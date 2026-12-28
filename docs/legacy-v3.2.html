@@ -917,18 +917,18 @@ td.hm-na { color: var(--muted); font-weight: 400; }
       }
     }
 
-    const w = 1220, h = 410, padL = 58, padR = 34, padT = 22, padB = 46;
+    const w = 1220, h = 420, padL = 58, padR = 40, padT = 24, padB = 46;
     const plotW = w - padL - padR, plotH = h - padT - padB;
     const tokOf = e => Math.max(200, Number(e.overall.mean_completion_tokens) || 200);
     const lxs = plotItems.map(e => Math.log10(tokOf(e)));
     const ys = plotItems.map(e => metricVal(e, paretoMetric));
-    const minLX = Math.min(...lxs) - 0.14, maxLX = Math.max(...lxs) + 0.16;
-    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.16, 12, 6);
+    const minLX = Math.min(...lxs) - 0.10, maxLX = Math.max(...lxs) + 0.14;
+    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.14, 12, 6);
     const sx = tok => padL + ((Math.log10(Math.max(200, tok)) - minLX) / Math.max(1e-6, maxLX - minLX)) * plotW;
     const sy = val => (h - padB) - ((val - minY) / Math.max(1e-6, maxY - minY)) * plotH;
     const fmtY = v => Math.abs(v - Math.round(v)) < 1e-6 ? v.toFixed(0) : v.toFixed(1);
 
-    // Compute Pareto frontier for active metric (strictly per suite, or combined if single suite)
+    // Compute Pareto frontier for active metric (strictly per suite)
     const frontPts = [];
     const frontSet = new Set();
     plotItems.forEach(e => {
@@ -945,12 +945,9 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     });
     frontPts.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
 
-    // Quadrant split (median score & median log-tokens) — Artificial Analysis style!
-    const sortedY = ys.slice().sort((a, b) => a - b);
-    const sortedLX = lxs.slice().sort((a, b) => a - b);
-    const midY = sortedY[Math.floor(sortedY.length / 2)];
-    const midX = padL + ((sortedLX[Math.floor(sortedLX.length / 2)] - minLX) / Math.max(1e-6, maxLX - minLX)) * plotW;
-    const midYpx = sy(midY);
+    // Balanced Artificial-Analysis quadrants (50% visual midpoint on X & Y, never crushed to one side!)
+    const midX = padL + plotW * 0.52;
+    const midYpx = padT + plotH * 0.48;
 
     let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="pareto-svg" style="width:100%;height:auto;display:block" role="img" aria-label="Leaderboard Pareto Frontier">';
     // Top-left green "Most attractive quadrant" + bottom-right dimmed quadrant
@@ -964,7 +961,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
       svg += '<text x="' + (padL - 10) + '" y="' + (yy + 4).toFixed(1) + '" font-size="11" font-family="ui-monospace,monospace" text-anchor="end" fill="var(--muted)">' + fmtY(yv) + '</text>';
     });
     // Log-scale X ticks
-    const candTicks = [[250,'250'],[500,'500'],[1000,'1k'],[2000,'2k'],[3000,'3k'],[5000,'5k'],[10000,'10k'],[20000,'20k'],[30000,'30k'],[50000,'50k'],[80000,'80k'],[100000,'100k'],[150000,'150k']];
+    const candTicks = [[250,'250'],[500,'500'],[1000,'1k'],[2000,'2k'],[3000,'3k'],[5000,'5k'],[10000,'10k'],[20000,'20k'],[30000,'30k'],[40000,'40k'],[50000,'50k'],[60000,'60k'],[80000,'80k'],[100000,'100k'],[150000,'150k']];
     let lastTickX = -999;
     candTicks.forEach(([tv, tlbl]) => {
       const lx = Math.log10(tv);
@@ -984,48 +981,78 @@ td.hm-na { color: var(--muted); font-weight: 400; }
       svg += '<path d="' + dStr + '" fill="none" stroke="var(--fg)" stroke-width="2" stroke-dasharray="2.5 5" stroke-linecap="round" opacity="0.72"/>';
     }
 
-    // Prepare labels with collision avoidance
+    // Compact, readable labels + 2D multi-candidate collision avoidance (uses free space on BOTH sides!)
     const shortLbl = e => {
-      let s = String(e.model || '').replace(/\s*\(Antigravity\)/i, '').replace(/-A\d+B-Preview$/i, '').replace(/-Uncensored$/i, '');
+      let s = String(e.model || '')
+        .replace(/\s*\(Antigravity\)/i, '')
+        .replace(/-A\d+B-Preview$/i, '')
+        .replace(/-Uncensored$/i, '')
+        .replace(/^DeepSeek-V4\.1-Flash-1214/i, 'DeepSeek-V4.1')
+        .replace(/^Muse-Glimmer-1\.5-30B/i, 'Muse-30B')
+        .replace(/^NemoChonk-Nano-95B(-A7B)?(-v1-next)?/i, 'NemoChonk-95B')
+        .replace(/^Agent-Venus-125BA6B/i, 'Agent-Venus')
+        .replace(/^Qwen4-35B-A3B/i, 'Qwen4-35B');
       const isLoc = String(e.quantization || '').toUpperCase() !== 'API';
       if (isLoc && e.quantization) {
-        const q = String(e.quantization).replace(/^KTQ-v1-/i, 'KTQ-').slice(0, 11);
+        let q = String(e.quantization)
+          .replace(/^KTQ-v1[- ]/i, '')
+          .replace(/^IQ2R-V4-M.*/i, 'IQ2R-V4-M')
+          .replace(/^IQ6R[- ]long-mtp-stock/i, 'IQ6R stock')
+          .replace(/^IQ6R[- ]opencast.*/i, 'IQ6R CAST')
+          .replace(/^progressive-rad/i, 'stock')
+          .replace(/\s*\(CAST v3 CV\)/i, ' CAST')
+          .replace(/\s*\(stock xhigh\)/i, ' stock');
+        if (q.length > 14) q = q.slice(0, 13) + '…';
         s += ' (' + q + ')';
       }
-      return s.length > 28 ? s.slice(0, 27) + '…' : s;
+      return s;
     };
-    const placed = plotItems.map(e => {
+
+    const placed = [];
+    const boxes = [];
+    // Place Pareto & higher-scoring points first so they claim the best spots!
+    const ordered = plotItems.slice().sort((a, b) => (frontSet.has(b) - frontSet.has(a)) || (metricVal(b, paretoMetric) - metricVal(a, paretoMetric)));
+    const clusterMedX = sx(Math.pow(10, lxs.slice().sort((a, b) => a - b)[Math.floor(lxs.length / 2)]));
+    ordered.forEach(e => {
       const x = sx(tokOf(e)), y = sy(metricVal(e, paretoMetric));
       const lbl = shortLbl(e);
-      const estW = lbl.length * 6.3 + 12;
-      const flipLeft = (x + 12 + estW) > (w - padR);
-      return {
-        e, x, y, lbl, estW,
-        isP: frontSet.has(e),
+      const estW = lbl.length * 6.4 + 10;
+      const isP = frontSet.has(e);
+      // Candidate positions: prefer right if right of cluster median (and fits), else left, with vertical offsets
+      const prefLeft = (x + 12 + estW > w - padR) || (x < clusterMedX - 6 && x - 12 - estW >= padL);
+      const sides = prefLeft ? ['end', 'start'] : ['start', 'end'];
+      const dyList = [0, -15, 15, -30, 30, -45, 45, -60, 60];
+      let best = null;
+      for (const dy of dyList) {
+        for (const anc of sides) {
+          const lx = anc === 'start' ? (x + 11) : (x - 11);
+          const ly = y + 4 + dy;
+          const bL = anc === 'start' ? lx : lx - estW;
+          const bR = anc === 'start' ? lx + estW : lx;
+          const bT = ly - 11, bB = ly + 3;
+          if (bL < padL + 2 || bR > w - padR - 2 || bT < padT + 2 || bB > h - padB - 2) continue;
+          const hits = boxes.some(o => !(bR < o.l - 4 || bL > o.r + 4 || bB < o.t - 2 || bT > o.b + 2));
+          if (!hits) {
+            best = { lx, ly, anchor: anc, box: { l: bL, r: bR, t: bT, b: bB } };
+            break;
+          }
+        }
+        if (best) break;
+      }
+      if (!best) {
+        const anc = (x + 11 + estW <= w - padR) ? 'start' : 'end';
+        const lx = anc === 'start' ? (x + 11) : (x - 11);
+        const ly = Math.min(h - padB - 6, Math.max(padT + 12, y + 4));
+        best = { lx, ly, anchor: anc, box: { l: anc === 'start' ? lx : lx - estW, r: anc === 'start' ? lx + estW : lx, t: ly - 11, b: ly + 3 } };
+      }
+      boxes.push(best.box);
+      placed.push({
+        e, x, y, lbl, estW, isP,
         prov: getProvider(e),
         isLoc: String(e.quantization || '').toUpperCase() !== 'API',
-        anchor: flipLeft ? 'end' : 'start',
-        lx: flipLeft ? (x - 11) : (x + 11),
-        ly: y + 4,
-      };
+        anchor: best.anchor, lx: best.lx, ly: best.ly,
+      });
     });
-    // Sort by y then x and gently separate overlapping labels
-    placed.sort((a, b) => a.ly - b.ly || a.x - b.x);
-    for (let i = 0; i < placed.length; i++) {
-      const a = placed[i];
-      for (let j = 0; j < i; j++) {
-        const b = placed[j];
-        const aL = a.anchor === 'start' ? a.lx : a.lx - a.estW;
-        const aR = a.anchor === 'start' ? a.lx + a.estW : a.lx;
-        const bL = b.anchor === 'start' ? b.lx : b.lx - b.estW;
-        const bR = b.anchor === 'start' ? b.lx + b.estW : b.lx;
-        const xOverlap = !(aR < bL - 4 || aL > bR + 4);
-        if (xOverlap && Math.abs(a.ly - b.ly) < 15) {
-          a.ly = b.ly + 15;
-        }
-      }
-      a.ly = Math.min(h - padB - 6, Math.max(padT + 12, a.ly));
-    }
 
     // Draw points + labels
     const seenProviders = new Map();
