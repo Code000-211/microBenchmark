@@ -1490,6 +1490,10 @@ tr.is-oc td:first-child { box-shadow: inset 3px 0 0 var(--oc); }
 .lb-score-col { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .lb-score-col strong { font-size: 12.5px; color: var(--fg); }
 .lb-txt-val { font-weight: 700; color: var(--accent); font-size: 12px; }
+.lb-noref-hi { font-weight: 760; color: var(--sky); font-size: 12.5px; }
+.lb-noref-same { color: var(--muted); font-size: 11.5px; }
+.lb-noref-sub { font-size: 9.5px; color: var(--warn); font-weight: 600; }
+.lb-score-bar.noref > span { background: var(--sky); }
 .lb-score-bar { width: 58px; height: 3px; border-radius: 1px; background: var(--track); overflow: hidden; display: block; }
 .lb-score-bar > span { display: block; height: 100%; background: var(--fg); }
 .lb-score-bar.txt > span { background: var(--accent); }
@@ -1624,7 +1628,8 @@ _LB_JS = r"""
   const VALID_VIEWS = ['table', 'cards', 'bars', 'matrix'];
   let currentView = 'table';
   let currentScope = 'all';
-  let paretoMetric = 'overall';
+  const hasVisionSuite = allData.some(e => e._vision_score != null);
+  let paretoMetric = hasVisionSuite ? 'text' : 'overall';
   try {
     const qp = new URLSearchParams(window.location.search).get('view');
     const saved = localStorage.getItem('oc_lb_view');
@@ -1718,6 +1723,7 @@ _LB_JS = r"""
 
   function metricVal(e, m) {
     if (m === 'text') return e._text_score != null ? e._text_score : e.overall.overall_score;
+    if (m === 'noref') return e._noref_score != null ? e._noref_score : (e._text_score != null ? e._text_score : e.overall.overall_score);
     if (m === 'vision') return e._vision_score != null ? e._vision_score : null;
     return e.overall.overall_score;
   }
@@ -1874,7 +1880,9 @@ _LB_JS = r"""
     });
 
     // Axes & labels
-    const yLbl = paretoMetric === 'text' ? 'Text / Code Score (% · No Vision)' : (paretoMetric === 'vision' ? 'Vision Score (% · Multimodal)' : 'Overall Benchmark Score (%)');
+    const yLbl = paretoMetric === 'text' ? 'Overall Score — No Vision (%)'
+      : (paretoMetric === 'noref' ? 'No-Refusals Score — Unblocked (%)'
+      : (paretoMetric === 'vision' ? 'Vision Score — Multimodal (%)' : 'All-Tasks Score incl. Vision (%)'));
     svg += '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
     svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
     svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 8) + '" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean Output Tokens per Task (Log Scale · ← More Efficient)</text>';
@@ -2046,7 +2054,9 @@ _LB_JS = r"""
     const [sortKey, dirStr] = (fSort ? fSort.value : 'score:-1').split(':');
     const dir = parseInt(dirStr, 10) || -1;
     const getVal = e => ({
-      score: e.overall.overall_score,
+      score: hasVisionSuite ? (e._text_score != null ? e._text_score : e.overall.overall_score) : e.overall.overall_score,
+      noref: e._noref_score != null ? e._noref_score : (e._text_score != null ? e._text_score : e.overall.overall_score),
+      allscore: e.overall.overall_score,
       text: e._text_score != null ? e._text_score : e.overall.overall_score,
       vision: e._vision_score != null ? e._vision_score : -1,
       kernel: e.overall.mean_kernel_speedup != null ? e.overall.mean_kernel_speedup : -1,
@@ -2076,6 +2086,8 @@ _LB_JS = r"""
       const trs = Array.from(tbody.querySelectorAll('tr[data-idx]'));
       const rowVal = tr => ({
         score: parseFloat(tr.dataset.score),
+        noref: parseFloat(tr.dataset.noref),
+        allscore: parseFloat(tr.dataset.allscore),
         text: parseFloat(tr.dataset.text),
         vision: parseFloat(tr.dataset.vision),
         kernel: parseFloat(tr.dataset.kernel),
@@ -2358,24 +2370,43 @@ def render_leaderboard_html(
         ov = entry["overall"]
         n = int(ov.get("n") or 0)
         passed = round(float(ov.get("accuracy") or 0.0) * n)
+        ref = int(ov.get("refusals") or 0)
         mm = (entry.get("categories") or {}).get("multimodal")
         if isinstance(mm, dict) and int(mm.get("n") or 0) > 0 and n > int(mm.get("n") or 0):
             mm_n = int(mm["n"])
             mm_p = round(float(mm.get("accuracy") or 0.0) * mm_n)
-            txt_sc = round(((passed - mm_p) / (n - mm_n)) * 100.0, 2)
+            mm_ref = int(mm.get("refusals") or 0)
+            txt_n = n - mm_n
+            txt_p = passed - mm_p
+            txt_ref = max(0, ref - mm_ref)
+            txt_sc = round((txt_p / txt_n) * 100.0, 2)
+            unb_sc = round((txt_p / max(1, txt_n - txt_ref)) * 100.0, 2)
             vis_sc = round(float(mm.get("accuracy") or 0.0) * 100.0, 2)
-            return txt_sc, vis_sc
-        return round(float(ov.get("overall_score") or 0.0), 2), None
+            return txt_sc, unb_sc, vis_sc, txt_ref
+        base_sc = round(float(ov.get("overall_score") or 0.0), 2)
+        unb_sc = round((passed / max(1, n - ref)) * 100.0, 2) if (n > 0 and ref > 0) else base_sc
+        return base_sc, unb_sc, None, ref
 
-    tv_pairs = [_split_text_vision(e) for e in ranked]
-    has_vision = any(v is not None for _, v in tv_pairs)
+    # Pre-check if this suite has multimodal tasks; if so, Overall = No-Vision score!
+    has_vision = any(_split_text_vision(e)[2] is not None for e in entries)
+    if has_vision:
+        ranked = sorted(entries, key=lambda e: (-_split_text_vision(e)[0], -_split_text_vision(e)[1], e["overall"]["mean_completion_tokens"]))
+        flags = compute_pareto_flags(ranked)
+        oc_metas = _compute_opencast_metas(ranked)
+        has_any_oc = any(m["is_oc"] for m in oc_metas)
+        best_score = ranked[0] if ranked else None
+        best_oc = oc_metas[0] if oc_metas else {"is_oc": False, "tag": "", "base_quant": ""}
+        pareto_cnt = sum(flags)
+
+    tv_tuples = [_split_text_vision(e) for e in ranked]
+    has_refusals = any(t[3] > 0 for t in tv_tuples)
     has_kernel = any(isinstance(e["overall"].get("mean_kernel_speedup"), (int, float)) for e in ranked)
     max_kernel = max((float(e["overall"].get("mean_kernel_speedup") or 0.0) for e in ranked), default=1.0) or 1.0
     has_langs = any(bool(e.get("languages")) for e in ranked)
-    local_entries = [(e, tv) for e, tv in zip(ranked, tv_pairs) if str(e.get("quantization") or "").upper() != "API"]
-    api_entries = [(e, tv) for e, tv in zip(ranked, tv_pairs) if str(e.get("quantization") or "").upper() == "API"]
-    best_txt_pair = max(zip(ranked, tv_pairs), key=lambda p: (p[1][0], p[0]["overall"]["overall_score"])) if ranked else None
-    best_loc_pair = max(local_entries, key=lambda p: p[0]["overall"]["overall_score"]) if local_entries else None
+    local_entries = [(e, tv) for e, tv in zip(ranked, tv_tuples) if str(e.get("quantization") or "").upper() != "API"]
+    api_entries = [(e, tv) for e, tv in zip(ranked, tv_tuples) if str(e.get("quantization") or "").upper() == "API"]
+    best_noref_pair = max(zip(ranked, tv_tuples), key=lambda p: (p[1][1], p[1][0])) if ranked else None
+    best_loc_pair = max(local_entries, key=lambda p: (p[1][0], p[0]["overall"]["overall_score"])) if local_entries else None
     kernel_entries = [e for e in ranked if isinstance(e["overall"].get("mean_kernel_speedup"), (int, float))]
     best_kernel = max(kernel_entries, key=lambda e: float(e["overall"]["mean_kernel_speedup"])) if kernel_entries else None
 
@@ -2516,13 +2547,17 @@ def render_leaderboard_html(
     champ_html = ""
     if best_score is not None:
         b_ov = best_score["overall"]
+        b_tv = tv_tuples[0]
+        b_primary = b_tv[0] if has_vision else b_ov["overall_score"]
         b_ci = best_score.get("_config_info") or {"has_config": False, "status": "missing"}
         champ_cls = "lb-champion is-oc" if best_oc["is_oc"] else "lb-champion"
+        champ_tag = "#1 OVERALL (NO VISION)" if has_vision else "#1 OVERALL LEADER"
+        champ_sub_extra = (f' · Vision {b_tv[2]:.0f}%' if (has_vision and b_tv[2] is not None) else '')
         champ_html = (
             f'<div class="{champ_cls}" id="lb-champion" data-idx="0" role="button" tabindex="0">'
             '<div class="lb-champ-left">'
             '<div class="lb-champ-tags">'
-            '<span class="pill gold">#1 OVERALL LEADER</span>'
+            f'<span class="pill gold">{champ_tag}</span>'
             f'{_oc_pill_html(best_oc, lg=True)}'
             f'{_delta_pill_html(best_oc)}'
             f'{render_config_badge(b_ci)}'
@@ -2534,8 +2569,8 @@ def render_leaderboard_html(
             '</div>'
             '<div class="lb-champ-right">'
             '<div class="lb-champ-score-box">'
-            f'<div class="lb-champ-score">{_num(b_ov["overall_score"])}</div>'
-            f'<div class="lb-champ-sub">{_pct(b_ov["accuracy"])} acc · {b_ov["cutoffs"]}/{b_ov["n"]} cut · {_fmt_tok_short(b_ov["mean_completion_tokens"])} tok · Eff {_num(b_ov["token_efficiency_score"])}</div>'
+            f'<div class="lb-champ-score">{_num(b_primary)}%</div>'
+            f'<div class="lb-champ-sub">{b_ov["cutoffs"]}/{b_ov["n"]} cut · {_fmt_tok_short(b_ov["mean_completion_tokens"])} tok · Eff {_num(b_ov["token_efficiency_score"])}{champ_sub_extra}</div>'
             '</div>'
             '<span class="lb-champ-btn">Inspect &rarr;</span>'
             '</div></div>'
@@ -2543,12 +2578,18 @@ def render_leaderboard_html(
 
     top_card_oc = f' {_oc_pill_html(best_oc)}' if best_score and best_oc["is_oc"] else ""
     oc_filter_html = '<label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label>' if has_any_oc else ""
+    show_noref_col = has_refusals or has_vision
 
-    if has_vision and best_txt_pair:
+    c1_lbl = "Top Overall (No Vision)" if has_vision else "Top Overall Score"
+    c1_val = (_num(tv_tuples[0][0]) + "%" if has_vision else _num(best_score["overall"]["overall_score"]) + "%") if best_score else "—"
+
+    if show_noref_col and best_noref_pair:
+        nr_e, (nr_txt, nr_unb, nr_vis, nr_ref) = best_noref_pair
+        nr_meta = f'{escape(nr_e["model"])}' + (f' · {nr_ref} refused' if nr_ref > 0 else ' · 0 refusals')
         c2_html = (
-            '<div class="card sky-card"><div class="label">Text / Code #1 (No Vision)</div>'
-            f'<div class="value">{best_txt_pair[1][0]:.2f}%</div>'
-            f'<div class="meta">{escape(best_txt_pair[0]["model"])} · {escape(best_txt_pair[0]["quantization"])}</div></div>'
+            '<div class="card sky-card"><div class="label">Top No-Refusals Score</div>'
+            f'<div class="value">{nr_unb:.2f}%</div>'
+            f'<div class="meta">{nr_meta}</div></div>'
         )
     else:
         c2_html = (
@@ -2558,13 +2599,14 @@ def render_leaderboard_html(
         )
 
     if best_loc_pair:
-        le, (l_txt, l_vis) = best_loc_pair
+        le, (l_txt, l_unb, l_vis, l_ref) = best_loc_pair
+        l_val = l_txt if has_vision else le["overall"]["overall_score"]
         l_sub = f'{escape(le["model"])} ({escape(le["quantization"])})'
         if l_vis is not None:
-            l_sub += f' · Txt {l_txt:.1f}%'
+            l_sub += f' · Vis {l_vis:.0f}%'
         c3_html = (
-            '<div class="card gold-card"><div class="label">Top Local Quant #1</div>'
-            f'<div class="value">{le["overall"]["overall_score"]:.2f}%</div>'
+            f'<div class="card gold-card"><div class="label">{"Top Local Quant (No Vision)" if has_vision else "Top Local Quant #1"}</div>'
+            f'<div class="value">{l_val:.2f}%</div>'
             f'<div class="meta">{l_sub}</div></div>'
         )
     else:
@@ -2589,9 +2631,10 @@ def render_leaderboard_html(
 
     pareto_tabs_html = (
         '<div class="lb-metric-tabs" role="group" aria-label="Pareto Y-axis">'
-        '<button type="button" class="lb-mtab active" data-metric="overall">Overall</button>'
-        '<button type="button" class="lb-mtab" data-metric="text">Text / Code</button>'
+        '<button type="button" class="lb-mtab active" data-metric="text">Overall (No Vision)</button>'
+        '<button type="button" class="lb-mtab" data-metric="noref">No Refusals</button>'
         '<button type="button" class="lb-mtab" data-metric="vision">Vision</button>'
+        '<button type="button" class="lb-mtab" data-metric="overall">All (incl. Vision)</button>'
         '</div>'
     ) if has_vision else ""
 
@@ -2606,14 +2649,18 @@ def render_leaderboard_html(
     lang_cols = ("cpp", "python", "rust", "go", "typescript", "sql")
     lang_hdrs = {"cpp": "C++", "python": "Py", "rust": "Rs", "go": "Go", "typescript": "TS", "sql": "SQL"}
     extra_sort_opts = ""
+    if show_noref_col:
+        extra_sort_opts += '<option value="noref:-1">Sort: No Refusals ↓</option>'
     if has_vision:
-        extra_sort_opts += '<option value="text:-1">Sort: Text / Code ↓</option><option value="vision:-1">Sort: Vision ↓</option>'
+        extra_sort_opts += '<option value="vision:-1">Sort: Vision ↓</option><option value="allscore:-1">Sort: All incl. Vision ↓</option>'
     if has_kernel:
         extra_sort_opts += '<option value="kernel:-1">Sort: Kernel Speedup ↓</option>'
 
-    th_cols = ['<th>#</th>', '<th class="left">Model &amp; Config</th>', '<th class="sortable" data-sort="score">Overall</th>']
+    ov_th_lbl = "Overall (No Vis)" if has_vision else "Overall"
+    th_cols = ['<th>#</th>', '<th class="left">Model &amp; Config</th>', f'<th class="sortable" data-sort="score">{ov_th_lbl}</th>']
+    if show_noref_col:
+        th_cols.append('<th class="sortable" data-sort="noref">No Refusals</th>')
     if has_vision:
-        th_cols.append('<th class="sortable" data-sort="text">Text/Code</th>')
         th_cols.append('<th class="sortable" data-sort="vision">Vision</th>')
     if has_kernel:
         th_cols.append('<th class="sortable" data-sort="kernel">Kernel ×</th>')
@@ -2637,8 +2684,8 @@ def render_leaderboard_html(
         '</div></header>',
         champ_html,
         '<div class="grid">',
-        '<div class="card highlight"><div class="label">Top Overall Score</div>'
-        f'<div class="value">{_num(best_score["overall"]["overall_score"]) + "%" if best_score else "—"}</div>'
+        f'<div class="card highlight"><div class="label">{c1_lbl}</div>'
+        f'<div class="value">{c1_val}</div>'
         f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_oc["base_quant"]) if best_score else "no results"}{top_card_oc}</div></div>',
         c2_html,
         c3_html,
@@ -2672,7 +2719,7 @@ def render_leaderboard_html(
         '<option value="missing">No config</option>'
         '</select>'
         '<select id="lb-sort">'
-        '<option value="score:-1">Sort: Overall Score ↓</option>'
+        f'<option value="score:-1">Sort: {"Overall (No Vision)" if has_vision else "Overall Score"} ↓</option>'
         f'{extra_sort_opts}'
         '<option value="eff:-1">Sort: Token-Efficiency ↓</option>'
         '<option value="fmt:-1">Sort: Format Accuracy ↓</option>'
@@ -2696,7 +2743,7 @@ def render_leaderboard_html(
 
     cfg_blocks = []
     safe_json_entries = []
-    for i, (e, is_p, ocm, (txt_sc, vis_sc)) in enumerate(zip(ranked, flags, oc_metas, tv_pairs), 1):
+    for i, (e, is_p, ocm, (txt_sc, unb_sc, vis_sc, txt_ref)) in enumerate(zip(ranked, flags, oc_metas, tv_tuples), 1):
         ov = e["overall"]
         ci = e.get("_config_info") or {"has_config": False, "status": "missing", "flags": [], "notes": [], "sha256": None, "path": None}
         c_status = ci["status"]
@@ -2716,16 +2763,22 @@ def render_leaderboard_html(
         fmt_num = float(fmt_val) if isinstance(fmt_val, (int, float)) and not isinstance(fmt_val, bool) else None
         ks_val = ov.get("mean_kernel_speedup")
         ks_num = float(ks_val) if isinstance(ks_val, (int, float)) and not isinstance(ks_val, bool) else None
-        sc_pct = max(0.0, min(100.0, float(ov["overall_score"])))
+        primary_sc = txt_sc if has_vision else float(ov["overall_score"])
+        sc_pct = max(0.0, min(100.0, primary_sc))
         ref_n = int(ov.get("refusals") or 0)
         ref_badge = f' <span class="pill warn" title="Tasks refused or blocked by provider content safety filter">{ref_n} refused</span>' if ref_n > 0 else ""
 
         extra_tds = []
+        if show_noref_col:
+            if txt_ref > 0:
+                extra_tds.append(
+                    f'<td><div class="lb-score-col"><span class="lb-noref-hi">{unb_sc:.2f}%</span>'
+                    f'<span class="lb-score-bar noref"><span style="width:{max(0.0, min(100.0, unb_sc)):.1f}%"></span></span>'
+                    f'<span class="lb-noref-sub">+{unb_sc - primary_sc:.1f}% ({txt_ref} ref)</span></div></td>'
+                )
+            else:
+                extra_tds.append(f'<td><span class="lb-noref-same">{unb_sc:.2f}%</span></td>')
         if has_vision:
-            extra_tds.append(
-                f'<td><div class="lb-score-col"><span class="lb-txt-val">{txt_sc:.1f}%</span>'
-                f'<span class="lb-score-bar txt"><span style="width:{max(0.0, min(100.0, txt_sc)):.1f}%"></span></span></div></td>'
-            )
             if vis_sc is not None:
                 vcls = "v-hi" if vis_sc >= 50 else ("v-mid" if vis_sc > 0 else "v-zero")
                 extra_tds.append(f'<td><span class="vpill {vcls}">{vis_sc:.0f}%</span></td>')
@@ -2752,7 +2805,7 @@ def render_leaderboard_html(
             f'data-cfg="{escape(c_status)}" data-hascfg="{"1" if ci.get("has_config") else "0"}" '
             f'data-local="{"1" if is_local else "0"}" '
             f'data-pareto="{"1" if is_p else "0"}" data-oc="{"1" if ocm["is_oc"] else "0"}" data-model="{escape(e["model"].lower())}" '
-            f'data-score="{ov["overall_score"]}" data-text="{txt_sc}" '
+            f'data-score="{primary_sc}" data-noref="{unb_sc}" data-allscore="{ov["overall_score"]}" data-text="{txt_sc}" '
             f'data-vision="{vis_sc if vis_sc is not None else -1}" '
             f'data-kernel="{ks_num if ks_num is not None else -1}" '
             f'data-eff="{ov["token_efficiency_score"]}" '
@@ -2766,7 +2819,7 @@ def render_leaderboard_html(
             f'<span>{escape(e["backend"])} · {escape(e["hardware"])}</span>'
             f'<span>· {escape(e["suite"])} [{escape(ver_txt)}] ({escape(cap_txt)})</span></div>'
             f'</div></td>'
-            f'<td><div class="lb-score-col"><strong>{_num(ov["overall_score"])}%</strong>'
+            f'<td><div class="lb-score-col"><strong>{_num(primary_sc)}%</strong>'
             f'<span class="lb-score-bar{oc_cls}"><span style="width:{sc_pct:.1f}%"></span></span></div></td>'
             f'{"".join(extra_tds)}'
             f'<td>{_pct(fmt_num) if fmt_num is not None else "—"}</td>'
@@ -2782,7 +2835,9 @@ def render_leaderboard_html(
         item["_pareto"] = bool(is_p)
         item["_oc"] = dict(ocm)
         item["_text_score"] = txt_sc
+        item["_noref_score"] = unb_sc
         item["_vision_score"] = vis_sc
+        item["_txt_refusals"] = txt_ref
         if e.get("_config_yaml"):
             item["_config_text"] = e["_config_yaml"]
         safe_json_entries.append(item)
