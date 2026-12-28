@@ -1,0 +1,28 @@
+server:
+  host: 0.0.0.0
+  port: 8000
+memory:
+  gpu-headroom-mib: 512
+scheduler:
+  load-timeout: 900s
+models:
+  Qwen3.8-Flash-Next:
+    model: /model/agent-venus-125ba6b-progressive-rad.rad
+    control-vector: disabled
+    tp: 2
+    tp-wire: exact
+    p2p: auto
+    max-model-len: 200000
+    max-num-seqs: 4
+    kv-cache-dtype: bf16
+    placement: expert_tiered
+    host-pool-mib: 38912
+    prefix-cache-mib: 4096
+    prefix-resume: nearest
+    reasoning-effort: xhigh
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+    ngram-placement: disk
+    weights-disk-tier: true
+    num-speculative-tokens: 5
