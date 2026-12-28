@@ -1467,6 +1467,11 @@ body { background: var(--bg); color: var(--fg); }
   white-space: nowrap;
 }
 #lb-table thead th.hc { text-align: center; width: 38px; padding: 10px 4px; }
+#lb-table thead th.sortable { cursor: pointer; user-select: none; transition: color .12s, background .12s; }
+#lb-table thead th.sortable:hover { color: var(--fg); background: var(--accent-bg); }
+#lb-table thead th.sort-desc, #lb-table thead th.sort-asc { color: var(--fg); }
+#lb-table thead th.sort-desc::after { content: " ▼"; font-size: 9px; opacity: 0.85; }
+#lb-table thead th.sort-asc::after { content: " ▲"; font-size: 9px; opacity: 0.85; }
 #lb-table tbody td {
   padding: 10px 9px; border-bottom: 1px solid var(--border); border-right: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums;
@@ -1623,6 +1628,8 @@ _LB_JS = r"""
   let currentScope = 'all';
   const hasVisionSuite = allData.some(e => e._vision_score != null);
   let paretoMetric = hasVisionSuite ? 'text' : 'overall';
+  let activeSortKey = 'score';
+  let activeSortDir = -1;
   try {
     const qp = new URLSearchParams(window.location.search).get('view');
     const saved = localStorage.getItem('oc_lb_view');
@@ -2123,19 +2130,36 @@ _LB_JS = r"""
     const term = (q && q.value || '').trim().toLowerCase();
     const s = fSuite ? fSuite.value : '', qt = fQuant ? fQuant.value : '', bk = fBack ? fBack.value : '';
     const cf = fCfg ? fCfg.value : '', po = !!(fPareto && fPareto.checked), ocOnly = !!(fOc && fOc.checked);
-    const [sortKey, dirStr] = (fSort ? fSort.value : 'score:-1').split(':');
-    const dir = parseInt(dirStr, 10) || -1;
-    const getVal = e => ({
-      score: hasVisionSuite ? (e._text_score != null ? e._text_score : e.overall.overall_score) : e.overall.overall_score,
-      noref: e._noref_score != null ? e._noref_score : (e._text_score != null ? e._text_score : e.overall.overall_score),
-      allscore: e.overall.overall_score,
-      text: e._text_score != null ? e._text_score : e.overall.overall_score,
-      vision: e._vision_score != null ? e._vision_score : -1,
-      kernel: e.overall.mean_kernel_speedup != null ? e.overall.mean_kernel_speedup : -1,
-      eff: e.overall.token_efficiency_score,
-      fmt: e.overall.format_accuracy != null ? e.overall.format_accuracy : -1,
-      tok: e.overall.mean_completion_tokens, cut: e.overall.cutoffs, date: e.date
-    }[sortKey]);
+    const sortKey = activeSortKey;
+    const dir = activeSortDir;
+    const getVal = e => {
+      if (sortKey.startsWith('lang_')) {
+        const lk = sortKey.slice(5);
+        const ld = e.languages && e.languages[lk];
+        return (ld && typeof ld.accuracy === 'number') ? ld.accuracy : null;
+      }
+      const v = ({
+        score: hasVisionSuite ? (e._text_score != null ? e._text_score : e.overall.overall_score) : e.overall.overall_score,
+        noref: e._noref_score != null ? e._noref_score : (e._text_score != null ? e._text_score : e.overall.overall_score),
+        allscore: e.overall.overall_score,
+        text: e._text_score != null ? e._text_score : e.overall.overall_score,
+        vision: e._vision_score != null ? e._vision_score : null,
+        kernel: e.overall.mean_kernel_speedup != null ? e.overall.mean_kernel_speedup : null,
+        eff: e.overall.token_efficiency_score,
+        fmt: e.overall.format_accuracy != null ? e.overall.format_accuracy : null,
+        tok: e.overall.mean_completion_tokens, cut: e.overall.cutoffs, date: e.date
+      })[sortKey];
+      return v === undefined ? null : v;
+    };
+    const cmpVal = (va, vb) => {
+      const aMiss = va === null || (typeof va === 'number' && isNaN(va));
+      const bMiss = vb === null || (typeof vb === 'number' && isNaN(vb));
+      if (aMiss && bMiss) return 0;
+      if (aMiss) return 1;
+      if (bMiss) return -1;
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+      return String(va).localeCompare(String(vb)) * dir;
+    };
     const cfgMatch = (status, hasCfg) => (!cf || (cf === 'with' && hasCfg) || (cf === status));
     const scopeMatch = (isLocal) => (currentScope === 'all' || (currentScope === 'local' && isLocal) || (currentScope === 'api' && !isLocal));
     const baseFiltered = allData.filter(e => {
@@ -2161,34 +2185,35 @@ _LB_JS = r"""
       });
       if (!dom) subParetoIdx.add(e._idx);
     });
-    const filtered = (po ? baseFiltered.filter(e => subParetoIdx.has(e._idx)) : baseFiltered).sort((a, b) => {
-      const va = getVal(a), vb = getVal(b);
-      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
-      return String(va).localeCompare(String(vb)) * dir;
-    });
+    const filtered = (po ? baseFiltered.filter(e => subParetoIdx.has(e._idx)) : baseFiltered).sort((a, b) => cmpVal(getVal(a), getVal(b)));
     const isFiltered = filtered.length !== allData.length;
     updateSummary(filtered, isFiltered);
     renderPareto(filtered);
 
+    if (tbl) {
+      tbl.querySelectorAll('thead th.sortable[data-sort]').forEach(th => {
+        const isAct = th.dataset.sort === sortKey;
+        th.classList.toggle('sort-desc', isAct && dir === -1);
+        th.classList.toggle('sort-asc', isAct && dir === 1);
+      });
+    }
+
     const visibleIdx = new Set(filtered.map(e => String(e._idx)));
     if (tbody) {
       const trs = Array.from(tbody.querySelectorAll('tr[data-idx]'));
-      const rowVal = tr => ({
-        score: parseFloat(tr.dataset.score),
-        noref: parseFloat(tr.dataset.noref),
-        allscore: parseFloat(tr.dataset.allscore),
-        text: parseFloat(tr.dataset.text),
-        vision: parseFloat(tr.dataset.vision),
-        kernel: parseFloat(tr.dataset.kernel),
-        eff: parseFloat(tr.dataset.eff),
-        fmt: parseFloat(tr.dataset.fmt),
-        tok: parseFloat(tr.dataset.tok), cut: parseFloat(tr.dataset.cut), date: tr.dataset.date
-      }[sortKey]);
-      trs.sort((a, b) => {
-        const va = rowVal(a), vb = rowVal(b);
-        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
-        return String(va).localeCompare(String(vb)) * dir;
-      });
+      const rowVal = tr => {
+        if (sortKey.startsWith('lang_')) {
+          const v = parseFloat(tr.getAttribute('data-lang-' + sortKey.slice(5)));
+          return (isNaN(v) || v < 0) ? null : v;
+        }
+        if (sortKey === 'date') return tr.dataset.date || null;
+        const raw = tr.dataset[sortKey];
+        const v = parseFloat(raw);
+        if (isNaN(v)) return null;
+        if ((sortKey === 'vision' || sortKey === 'kernel' || sortKey === 'fmt') && v < 0) return null;
+        return v;
+      };
+      trs.sort((a, b) => cmpVal(rowVal(a), rowVal(b)));
       let rank = 1;
       trs.forEach(tr => {
         tbody.appendChild(tr);
@@ -2219,22 +2244,30 @@ _LB_JS = r"""
     }
     if (chartBox) chartBox.style.display = 'none';
   }
-  [q, fSuite, fQuant, fBack, fCfg, fPareto, fOc, fZoom, fSort].forEach(el => {
+  [q, fSuite, fQuant, fBack, fCfg, fPareto, fOc, fZoom].forEach(el => {
     if (el) el.addEventListener(el.type === 'search' ? 'input' : 'change', apply);
   });
+  if (fSort) {
+    fSort.addEventListener('change', () => {
+      const [k, d] = fSort.value.split(':');
+      activeSortKey = k || 'score';
+      activeSortDir = parseInt(d, 10) || -1;
+      apply();
+    });
+  }
   if (tbl) {
     tbl.querySelectorAll('thead th.sortable[data-sort]').forEach(th => {
       th.addEventListener('click', () => {
-        if (!fSort) return;
         const k = th.dataset.sort;
-        const cur = fSort.value.split(':');
-        const nextDir = (cur[0] === k && cur[1] === '-1') ? '1' : '-1';
-        const opt = k + ':' + nextDir;
-        if (Array.from(fSort.options).some(o => o.value === opt)) {
-          fSort.value = opt;
+        if (activeSortKey === k) {
+          activeSortDir = -activeSortDir;
         } else {
-          const fallback = Array.from(fSort.options).find(o => o.value.startsWith(k + ':'));
-          if (fallback) fSort.value = fallback.value;
+          activeSortKey = k;
+          activeSortDir = (k === 'tok' || k === 'cut') ? 1 : -1;
+        }
+        if (fSort) {
+          const opt = activeSortKey + ':' + activeSortDir;
+          if (Array.from(fSort.options).some(o => o.value === opt)) fSort.value = opt;
         }
         apply();
       });
@@ -2749,7 +2782,7 @@ def render_leaderboard_html(
         th_cols.append('<th class="sortable" data-sort="kernel">Kernel ×</th>')
     if has_langs:
         for lk in lang_cols:
-            th_cols.append(f'<th class="hc">{lang_hdrs[lk]}</th>')
+            th_cols.append(f'<th class="hc sortable" data-sort="lang_{lk}" title="Click to sort by {lang_hdrs[lk]}">{lang_hdrs[lk]}</th>')
     th_cols.extend([
         '<th class="sortable" data-sort="fmt">Format</th>',
         '<th class="sortable" data-sort="eff">Eff.</th>',
@@ -2876,11 +2909,14 @@ def render_leaderboard_html(
                 )
             else:
                 extra_tds.append('<td class="hm-na">—</td>')
+        lang_data_attrs = ""
         if has_langs:
             lmap = e.get("languages") or {}
             for lk in lang_cols:
                 ld = lmap.get(lk)
-                extra_tds.append(_hm_td(ld.get("accuracy") if isinstance(ld, dict) else None))
+                lacc = ld.get("accuracy") if isinstance(ld, dict) else None
+                lang_data_attrs += f' data-lang-{lk}="{lacc if lacc is not None else -1}"'
+                extra_tds.append(_hm_td(lacc))
 
         body.append(
             f'<tr class="lb-row-click{oc_cls}" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
@@ -2894,7 +2930,7 @@ def render_leaderboard_html(
             f'data-eff="{ov["token_efficiency_score"]}" '
             f'data-fmt="{fmt_num if fmt_num is not None else -1}" '
             f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
-            f'data-date="{escape(str(e["date"]))}">'
+            f'data-date="{escape(str(e["date"]))}"{lang_data_attrs}>'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
             f'<td class="left"><div class="lb-model-cell">'
             f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{loc_badge}{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
