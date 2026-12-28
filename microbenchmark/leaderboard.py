@@ -1258,277 +1258,332 @@ def _multi_pareto_svg(entries, flags):
 
 
 _LB_EXTRA_CSS = """
+/* === Quant Terminal Pro Theme (Anti-AI-Slop) === */
+:root {
+  --bg: #ffffff; --bg-2: #f8fafc; --card: #ffffff; --card-2: #f1f5f9;
+  --fg: #0f172a; --muted: #64748b; --border: #e2e8f0; --track: #e2e8f0;
+  --accent: #0f766e; --accent-2: #d97706; --accent-bg: rgba(15,118,110,0.10); --accent-2-bg: rgba(217,119,6,0.12);
+  --pos: #15803d; --pos-bg: rgba(21,128,61,0.10); --neg: #be123c; --neg-bg: rgba(190,18,60,0.10);
+  --warn: #b45309; --warn-bg: rgba(180,83,9,0.11); --gold: #d97706; --bronze: #b45309; --neu: #94a3b8;
+  --stripe: #0f766e; --shadow: 0 1px 2px rgba(15,23,42,0.05); --shadow-lg: 0 4px 12px rgba(15,23,42,0.08);
+  --oc: #0f766e; --oc-2: #d97706; --oc-bg: rgba(15,118,110,0.10); --oc-border: rgba(15,118,110,0.35);
+  --oc-grad: #0f766e;
+  --sky: #0284c7; --amber: #d97706; --rose: #e11d48;
+  --aa-good-bg: rgba(34,197,94,0.12); --aa-bad-bg: rgba(148,163,184,0.08);
+  --hm-4-bg: rgba(15,118,110,0.18); --hm-4-fg: #0f766e;
+  --hm-3-bg: rgba(13,148,136,0.11); --hm-3-fg: #115e59;
+  --hm-2-bg: rgba(217,119,6,0.14); --hm-2-fg: #b45309;
+  --hm-1-bg: rgba(190,18,60,0.12); --hm-1-fg: #be123c;
+  --hm-0-bg: rgba(190,18,60,0.07); --hm-0-fg: #9f1239;
+  --hm-hi-bg: var(--hm-4-bg); --hm-hi-fg: var(--hm-4-fg);
+  --hm-mid-bg: var(--hm-3-bg); --hm-mid-fg: var(--hm-3-fg);
+  --hm-low-bg: var(--hm-2-bg); --hm-low-fg: var(--hm-2-fg);
+  --hm-bad-bg: var(--hm-1-bg); --hm-bad-fg: var(--hm-1-fg);
+}
+[data-theme="dark"] {
+  --bg: #0d1015; --bg-2: #10141b; --card: #131820; --card-2: #161c26;
+  --fg: #e2e8f0; --muted: #7c8b9f; --border: #1e2530; --track: #1e2530;
+  --accent: #2dd4bf; --accent-2: #f59e0b; --accent-bg: rgba(45,212,191,0.12); --accent-2-bg: rgba(245,158,11,0.14);
+  --pos: #5eead4; --pos-bg: rgba(45,212,191,0.14); --neg: #fda4af; --neg-bg: rgba(251,113,133,0.14);
+  --warn: #fcd34d; --warn-bg: rgba(245,158,11,0.15); --gold: #f59e0b; --bronze: #d97706; --neu: #64748b;
+  --stripe: #2dd4bf; --shadow: none; --shadow-lg: 0 8px 24px rgba(0,0,0,0.45);
+  --oc: #2dd4bf; --oc-2: #f59e0b; --oc-bg: rgba(45,212,191,0.14); --oc-border: rgba(45,212,191,0.40);
+  --oc-grad: #0d9488;
+  --sky: #38bdf8; --amber: #f59e0b; --rose: #fb7185;
+  --aa-good-bg: rgba(34,197,94,0.10); --aa-bad-bg: rgba(15,23,42,0.45);
+  --hm-4-bg: #113633; --hm-4-fg: #5eead4;
+  --hm-3-bg: #152a2c; --hm-3-fg: #99f6e4;
+  --hm-2-bg: #24241a; --hm-2-fg: #fde68a;
+  --hm-1-bg: #2a1b1d; --hm-1-fg: #fca5a5;
+  --hm-0-bg: #1a1518; --hm-0-fg: #8c5a62;
+  --hm-hi-bg: var(--hm-4-bg); --hm-hi-fg: var(--hm-4-fg);
+  --hm-mid-bg: var(--hm-3-bg); --hm-mid-fg: var(--hm-3-fg);
+  --hm-low-bg: var(--hm-2-bg); --hm-low-fg: var(--hm-2-fg);
+  --hm-bad-bg: var(--hm-1-bg); --hm-bad-fg: var(--hm-1-fg);
+}
+body { background: var(--bg); color: var(--fg); }
+.wrap { max-width: 1440px; padding: 18px 24px 48px; }
+.topnav { background: var(--card); border-bottom: 1px solid var(--border); box-shadow: none; }
+.topnav-inner { max-width: 1440px; padding: 10px 24px; }
+.brand { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 800; letter-spacing: -0.01em; }
+.brand-dot { width: 10px; height: 10px; border-radius: 2px; background: var(--accent); box-shadow: none; }
+.navlink, .theme-btn { border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .nav-dd { position: relative; display: inline-block; }
 .nav-dd > summary { list-style: none; cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 5px; }
 .nav-dd > summary::-webkit-details-marker { display: none; }
 .nav-dd > summary .dd-caret { font-size: 10px; opacity: 0.75; transition: transform 0.15s ease; }
 .nav-dd[open] > summary .dd-caret { transform: rotate(180deg); }
 .nav-dd-menu {
-  position: absolute; right: 0; top: calc(100% + 6px); min-width: 215px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-  box-shadow: 0 12px 28px rgba(0,0,0,0.28); padding: 6px; z-index: 60;
+  position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+  box-shadow: var(--shadow-lg); padding: 5px; z-index: 60;
   display: flex; flex-direction: column; gap: 2px;
 }
 .nav-dd-item {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 7px 10px; border-radius: 7px; text-decoration: none;
-  color: var(--fg); font-size: 13px; font-weight: 560; white-space: nowrap;
+  padding: 6px 10px; border-radius: 3px; text-decoration: none;
+  color: var(--fg); font-size: 12.5px; font-family: ui-monospace, monospace; font-weight: 560; white-space: nowrap;
 }
-.nav-dd-item:hover { background: rgba(127,127,127,0.14); }
-.nav-dd-item.active { background: rgba(88,166,255,0.16); color: var(--accent); font-weight: 700; }
-.nav-dd-sub { font-size: 11px; color: var(--muted); font-weight: 500; }
-:root {
-  --oc: #6d28d9;
-  --oc-2: #0d9488;
-  --oc-bg: rgba(109,40,217,0.10);
-  --oc-border: rgba(109,40,217,0.32);
-  --oc-grad: linear-gradient(135deg, #6d28d9 0%, #4f46e5 52%, #0d9488 100%);
-  --hm-hi-bg: rgba(15,118,110,0.16); --hm-hi-fg: #0f766e;
-  --hm-mid-bg: rgba(13,148,136,0.10); --hm-mid-fg: #0f766e;
-  --hm-low-bg: rgba(217,119,6,0.14); --hm-low-fg: #b45309;
-  --hm-bad-bg: rgba(190,18,60,0.12); --hm-bad-fg: #be123c;
-}
-[data-theme="dark"] {
-  --oc: #c4b5fd;
-  --oc-2: #2dd4bf;
-  --oc-bg: rgba(139,92,246,0.20);
-  --oc-border: rgba(167,139,250,0.42);
-  --oc-grad: linear-gradient(135deg, #7c3aed 0%, #6366f1 52%, #14b8a6 100%);
-  --hm-hi-bg: rgba(45,212,191,0.22); --hm-hi-fg: #5eead4;
-  --hm-mid-bg: rgba(45,212,191,0.11); --hm-mid-fg: #99f6e4;
-  --hm-low-bg: rgba(251,191,36,0.16); --hm-low-fg: #fcd34d;
-  --hm-bad-bg: rgba(251,113,133,0.16); --hm-bad-fg: #fda4af;
-}
-.oc-badge {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px;
-  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap;
-  background: var(--oc-grad); color: #ffffff;
-  box-shadow: 0 3px 12px -3px rgba(109,40,217,0.55);
-}
-.oc-badge.lg { padding: 4px 12px; font-size: 0.78rem; }
-.delta-pill {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
-  font-size: 0.71rem; font-weight: 760; white-space: nowrap;
-}
-.delta-pill.pos { background: var(--pos-bg); color: var(--pos); border: 1px solid color-mix(in srgb, var(--pos) 28%, transparent); }
-.delta-pill.neg { background: var(--neg-bg); color: var(--neg); border: 1px solid color-mix(in srgb, var(--neg) 28%, transparent); }
+.nav-dd-item:hover { background: var(--card-2); }
+.nav-dd-item.active { background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+.nav-dd-sub { font-size: 10.5px; color: var(--muted); font-weight: 500; }
 
-/* #1 Leader Spotlight */
+.hero { margin: 4px 0 14px; padding: 14px 18px; border-radius: 4px; background: var(--card); border: 1px solid var(--border); border-top: 2px solid var(--accent); box-shadow: none; }
+.hero::before, .hero::after { display: none !important; }
+.hero h1 { font-size: 1.38rem; font-weight: 760; letter-spacing: -0.025em; margin-bottom: 4px; background: none; -webkit-text-fill-color: currentColor; }
+.hero .sub { font-size: 0.83rem; color: var(--muted); line-height: 1.45; }
+.pareto-svg { max-width: none !important; width: 100% !important; height: auto; display: block; }
+
+/* Highlight KPI Cards with 2px Top Accent */
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+@media (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.card {
+  background: var(--card); border: 1px solid var(--border); border-top: 2px solid var(--border);
+  border-radius: 4px; padding: 12px 14px; box-shadow: var(--shadow);
+}
+.card.highlight { border-top-color: var(--accent); }
+.card.sky-card { border-top-color: var(--sky); }
+.card.gold-card { border-top-color: var(--amber); }
+.card.rose-card { border-top-color: var(--rose); }
+.card .label { font-family: ui-monospace, monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.card .value { font-family: ui-monospace, monospace; font-size: 1.55rem; font-weight: 760; letter-spacing: -0.02em; margin: 3px 0 2px; font-variant-numeric: tabular-nums; }
+.card .meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.oc-badge {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 2px;
+  font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap;
+  background: var(--oc-bg); color: var(--oc); border: 1px solid var(--oc-border);
+}
+.oc-badge.lg { padding: 2px 8px; font-size: 11px; }
+.delta-pill {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 2px;
+  font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; white-space: nowrap;
+}
+.delta-pill.pos { background: var(--pos-bg); color: var(--pos); border: 1px solid color-mix(in srgb, var(--pos) 30%, transparent); }
+.delta-pill.neg { background: var(--neg-bg); color: var(--neg); border: 1px solid color-mix(in srgb, var(--neg) 30%, transparent); }
+.loc-badge {
+  display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 2px;
+  font-family: ui-monospace, monospace; font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em;
+  background: var(--accent-2-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+}
+.pill { border-radius: 2px; font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 6px; }
+.quant-tag { border-radius: 2px; font-family: ui-monospace, monospace; font-size: 10.5px; }
+
+/* #1 Leader Spotlight (compact architectural strip) */
 .lb-champion {
   position: relative; overflow: hidden; cursor: pointer;
-  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
-  padding: 20px 24px; margin: 0 0 20px; box-shadow: var(--shadow-lg);
-  display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
-  transition: transform .15s, border-color .15s, box-shadow .15s;
+  background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 4px;
+  padding: 12px 16px; margin: 0 0 12px; box-shadow: var(--shadow);
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  transition: border-color .15s;
 }
-.lb-champion:hover { transform: translateY(-1px); border-color: var(--accent); }
-.lb-champion.is-oc {
-  border-color: var(--oc-border);
-  background: linear-gradient(125deg, color-mix(in srgb, #7c3aed 8%, var(--card)) 0%, var(--card) 58%, color-mix(in srgb, var(--accent) 6%, var(--card)) 100%);
-  box-shadow: 0 4px 14px -4px rgba(109,40,217,0.22), var(--shadow-lg);
-}
-.lb-champion.is-oc::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--oc-grad);
-}
-.lb-champ-left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.lb-champ-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.lb-champ-title { font-size: 1.28rem; font-weight: 840; letter-spacing: -0.025em; line-height: 1.2; }
-.lb-champ-meta { font-size: 0.83rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.lb-champ-right { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.lb-champion:hover { border-color: var(--accent); }
+.lb-champion.is-oc { border-left-color: var(--oc); }
+.lb-champ-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lb-champ-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lb-champ-title { font-size: 1.05rem; font-weight: 760; letter-spacing: -0.02em; line-height: 1.2; }
+.lb-champ-meta { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lb-champ-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .lb-champ-score-box { text-align: right; }
-.lb-champ-score { font-size: 2.15rem; font-weight: 860; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
-.lb-champ-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.lb-champ-score { font-family: ui-monospace, monospace; font-size: 1.65rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); }
+.lb-champ-sub { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
 .lb-champ-btn {
   border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
-  border-radius: 10px; padding: 8px 14px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+  border-radius: 3px; padding: 6px 11px; font-family: ui-monospace, monospace; font-size: 11.5px; font-weight: 700; cursor: pointer;
 }
 .lb-champion:hover .lb-champ-btn { border-color: var(--accent); color: var(--accent); }
 
-/* Segmented View Switcher */
-.lb-toolbar-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-  margin: 28px 0 12px;
+/* Artificial Analysis-style Full-Width Pareto Chart Panel */
+.lb-pareto-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 16px 0 8px;
 }
-.lb-toolbar-head h2 { margin: 0; }
+.lb-pareto-head h2 { margin: 0; font-size: 1rem; font-family: ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.05em; }
+.lb-pareto-ctrl { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.lb-pareto-ctrl label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--fg); }
+.lb-metric-tabs { display: inline-flex; gap: 2px; background: var(--card-2); border: 1px solid var(--border); border-radius: 3px; padding: 2px; }
+.lb-mtab {
+  border: none; background: transparent; color: var(--muted); padding: 4px 10px; border-radius: 2px;
+  font-family: ui-monospace, monospace; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.lb-mtab:hover { color: var(--fg); }
+.lb-mtab.active { background: var(--accent-bg); color: var(--accent); }
+.chart-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+  padding: 14px 16px; box-shadow: var(--shadow); margin-bottom: 18px;
+}
+.aa-legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  font-size: 11.5px; color: var(--fg);
+}
+.aa-leg-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.aa-leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.aa-leg-sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+.aa-leg-line { width: 18px; border-top: 2px dotted var(--fg); display: inline-block; }
+.lb-pdot { cursor: pointer; transition: opacity .12s; }
+.lb-pareto-plot.has-hover .lb-pdot { opacity: 0.25; }
+.lb-pareto-plot.has-hover .lb-pdot.is-hover { opacity: 1; }
+
+/* Segmented View Switcher & Compact Filters */
+.lb-toolbar-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 18px 0 10px;
+}
+.lb-toolbar-head h2 { margin: 0; font-size: 1rem; font-family: ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.05em; }
 .view-bar {
-  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+  display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 4px;
 }
 .view-btn {
   border: 1px solid transparent; background: transparent; color: var(--muted);
-  border-radius: 9px; padding: 6px 13px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
-  transition: background .15s, color .15s, border-color .15s;
+  border-radius: 3px; padding: 5px 11px; font-family: ui-monospace, monospace; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
-.view-btn:hover { color: var(--fg); background: var(--card-2); }
-.view-btn.active {
-  background: var(--accent-bg); color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-}
+.view-btn:hover { color: var(--fg); }
+.view-btn.active { background: var(--accent-bg); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 
-/* View 1: Upgraded Ranked Table */
+.filters {
+  background: var(--card); border: 1px solid var(--border); border-bottom: none; border-radius: 4px 4px 0 0;
+  padding: 9px 12px; margin: 0; gap: 7px; display: flex; flex-wrap: wrap; align-items: center;
+}
+.filters input[type="search"], .filters select {
+  background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 3px;
+  padding: 5px 8px; font-family: ui-monospace, monospace; font-size: 11.5px;
+}
+.filters label { font-family: ui-monospace, monospace; font-size: 11.5px; white-space: nowrap; }
+.scope-chips { display: inline-flex; gap: 3px; }
+.scope-chip {
+  border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+  padding: 4px 9px; border-radius: 3px; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+}
+.scope-chip:hover { color: var(--fg); }
+.scope-chip.active { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+
+/* Main Quant Terminal Table */
 .lb-tbl-panel { display: block; }
 .lb-tbl-panel.hidden, .lb-dyn-panel.hidden { display: none; }
-tr.is-oc { background: color-mix(in srgb, #7c3aed 5.5%, transparent); }
-tr.is-oc td:first-child { box-shadow: inset 3px 0 0 #7c3aed; }
-.lb-model-cell { display: flex; flex-direction: column; gap: 3px; white-space: normal; min-width: 240px; }
-.lb-model-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.lb-model-sub { font-size: 0.76rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.lb-score-inline { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.lb-score-bar { width: 68px; height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; display: inline-block; }
-.lb-score-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--stripe); }
-.lb-score-bar.is-oc > span { background: var(--oc-grad); }
-.eff-chip {
-  display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.75rem; font-weight: 740;
-  background: var(--accent-2-bg); color: var(--accent-2);
+.table-wrap { border: 1px solid var(--border); border-radius: 0 0 4px 4px; background: var(--bg-2); box-shadow: none; overflow-x: auto; }
+#lb-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+#lb-table thead th {
+  background: var(--card-2); font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+  padding: 9px 7px; border-bottom: 1px solid var(--border); border-right: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  white-space: nowrap;
 }
+#lb-table thead th.hc { text-align: center; width: 38px; padding: 9px 3px; }
+#lb-table tbody td {
+  padding: 7px 7px; border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums;
+  vertical-align: middle; white-space: nowrap;
+}
+#lb-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--card) 55%, transparent); }
+#lb-table tbody tr:hover { background: var(--accent-bg); }
+tr.is-oc td:first-child { box-shadow: inset 3px 0 0 var(--oc); }
+.rank-badge { border-radius: 2px; font-family: ui-monospace, monospace; font-size: 11px; min-width: 24px; height: 22px; }
+.lb-model-cell { display: flex; flex-direction: column; gap: 2px; white-space: normal; min-width: 230px; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.lb-model-top { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12.5px; }
+.lb-model-sub { font-family: ui-monospace, monospace; font-size: 10.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+
+/* Inline Score, Text/Code, Vision & Kernel Speedup Cells */
+.lb-score-col { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.lb-score-col strong { font-size: 12.5px; color: var(--fg); }
+.lb-txt-val { font-weight: 700; color: var(--accent); font-size: 12px; }
+.lb-score-bar { width: 58px; height: 3px; border-radius: 1px; background: var(--track); overflow: hidden; display: block; }
+.lb-score-bar > span { display: block; height: 100%; background: var(--fg); }
+.lb-score-bar.txt > span { background: var(--accent); }
+.lb-score-bar.kern > span { background: var(--amber); }
+.lb-kval { font-weight: 700; color: var(--amber); font-size: 12px; }
+.vpill {
+  display: inline-block; padding: 1px 6px; border-radius: 2px; font-size: 11px; font-weight: 700; min-width: 40px; text-align: center;
+}
+.v-hi { background: rgba(56,189,248,0.16); color: var(--sky); border: 1px solid color-mix(in srgb, var(--sky) 35%, transparent); }
+.v-mid { background: var(--accent-2-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); }
+.v-zero { background: var(--hm-0-bg); color: var(--hm-0-fg); border: 1px solid color-mix(in srgb, var(--hm-0-fg) 30%, transparent); }
+.eff-chip {
+  display: inline-block; padding: 1px 6px; border-radius: 2px; font-size: 11.5px; font-weight: 700;
+  background: var(--accent-2-bg); color: var(--amber);
+}
+/* Language Heatmap Cells */
+td.hm-td { text-align: center !important; padding: 6px 3px !important; font-weight: 700; font-size: 11px; }
+td.hm-4 { background: var(--hm-4-bg); color: var(--hm-4-fg); }
+td.hm-3 { background: var(--hm-3-bg); color: var(--hm-3-fg); }
+td.hm-2 { background: var(--hm-2-bg); color: var(--hm-2-fg); }
+td.hm-1 { background: var(--hm-1-bg); color: var(--hm-1-fg); }
+td.hm-0 { background: var(--hm-0-bg); color: var(--hm-0-fg); }
+td.hm-na { color: var(--muted); font-weight: 400; }
 
 /* View 2: Podium + Cards */
-.lb-podium {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-  gap: 15px; margin-bottom: 16px;
-}
+.lb-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .lb-pod-card {
   position: relative; overflow: hidden; cursor: pointer;
-  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
-  padding: 20px 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 11px;
-  transition: transform .15s, border-color .15s, box-shadow .15s;
+  background: var(--card); border: 1px solid var(--border); border-top: 2px solid var(--accent); border-radius: 4px;
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; transition: border-color .15s;
 }
-.lb-pod-card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-lg); }
-.lb-pod-card.p1 { border-color: color-mix(in srgb, var(--gold) 45%, var(--border)); }
-.lb-pod-card.p1::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, #f59e0b, #fbbf24); }
-.lb-pod-card.p1.is-oc { border-color: var(--oc-border); background: linear-gradient(160deg, color-mix(in srgb, #7c3aed 7%, var(--card)) 0%, var(--card) 55%); }
-.lb-pod-card.p1.is-oc::before { background: var(--oc-grad); height: 5px; }
-.lb-pod-card.p2::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--accent); }
-.lb-pod-card.p3::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--bronze); }
+.lb-pod-card:hover { border-color: var(--accent); }
+.lb-pod-card.p1 { border-top-color: var(--amber); }
 .lb-pod-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.lb-pod-score { font-size: 1.95rem; font-weight: 860; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
-.lb-pod-name { font-size: 1.02rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.25; }
-.lb-pod-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.lb-pod-sparks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; margin-top: 2px; }
+.lb-pod-score { font-family: ui-monospace, monospace; font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.lb-pod-name { font-size: 0.98rem; font-weight: 760; line-height: 1.25; }
+.lb-pod-badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.lb-pod-sparks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; }
 .lb-spark { display: flex; flex-direction: column; gap: 3px; }
-.lb-spark-h { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.lb-spark-t { height: 5px; border-radius: 999px; background: var(--track); overflow: hidden; }
-.lb-spark-f { height: 100%; border-radius: 999px; background: var(--accent); }
-.lb-pod-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 0.76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-
-.lb-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 13px; }
+.lb-spark-h { display: flex; justify-content: space-between; font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+.lb-spark-t { height: 4px; background: var(--track); overflow: hidden; }
+.lb-spark-f { height: 100%; background: var(--accent); }
+.lb-pod-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+.lb-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
 .lb-mcard {
-  cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 15px;
-  padding: 15px 17px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 9px;
-  transition: transform .12s, border-color .12s;
+  cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+  padding: 13px 15px; display: flex; flex-direction: column; gap: 8px; transition: border-color .12s;
 }
-.lb-mcard:hover { transform: translateY(-1px); border-color: var(--accent); }
-.lb-mcard.is-oc { border-color: var(--oc-border); background: linear-gradient(155deg, color-mix(in srgb, #7c3aed 5%, var(--card)) 0%, var(--card) 60%); }
+.lb-mcard:hover { border-color: var(--accent); }
 .lb-mcard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.lb-mcard-score { font-size: 1.32rem; font-weight: 840; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.lb-mcard-score { font-family: ui-monospace, monospace; font-size: 1.25rem; font-weight: 800; }
 
-/* View 3: Clean Dual-Scale Score Bars (zero truncated names, independent Eff scale!) */
-.lb-sbars { display: flex; flex-direction: column; gap: 10px; }
+/* View 3: Score Bars */
+.lb-sbars { display: flex; flex-direction: column; gap: 8px; }
 .lb-sbar-row {
-  cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 15px;
-  padding: 14px 18px; box-shadow: var(--shadow);
-  display: grid; grid-template-columns: 34px minmax(230px, 1.15fr) minmax(240px, 1.65fr) minmax(150px, 0.7fr);
-  gap: 14px; align-items: center; transition: transform .12s, border-color .12s;
+  cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+  padding: 12px 16px; display: grid; grid-template-columns: 32px minmax(220px, 1.15fr) minmax(240px, 1.65fr) minmax(150px, 0.7fr);
+  gap: 12px; align-items: center; transition: border-color .12s;
 }
-.lb-sbar-row:hover { transform: translateY(-1px); border-color: var(--accent); }
-.lb-sbar-row.is-oc {
-  border-color: var(--oc-border); border-left: 4px solid #7c3aed;
-  background: linear-gradient(120deg, color-mix(in srgb, #7c3aed 5.5%, var(--card)) 0%, var(--card) 55%);
-}
-.lb-sbar-row.is-pareto:not(.is-oc) { border-left: 4px solid var(--accent); }
-.lb-sbar-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.lb-sbar-name { font-weight: 790; font-size: 0.94rem; line-height: 1.25; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.lb-sbar-sub { font-size: 0.76rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.lb-sbar-tracks { display: flex; flex-direction: column; gap: 7px; }
-.lb-sbar-line { display: grid; grid-template-columns: 58px 1fr 56px; gap: 9px; align-items: center; }
-.lb-sbar-lbl { font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.055em; font-weight: 740; color: var(--muted); }
-.lb-sbar-bg { height: 11px; border-radius: 999px; background: var(--track); overflow: hidden; }
-.lb-sbar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0d9488, #2dd4bf); }
-.lb-sbar-fill.oc { background: var(--oc-grad); }
-.lb-sbar-fill.eff { background: linear-gradient(90deg, #d97706, #fbbf24); }
-.lb-sbar-val { font-size: 0.85rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
-.lb-sbar-meta { text-align: right; font-size: 0.77rem; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.lb-sbar-row:hover { border-color: var(--accent); }
+.lb-sbar-row.is-pareto { border-left: 3px solid var(--accent); }
+.lb-sbar-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lb-sbar-name { font-weight: 740; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.lb-sbar-sub { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.lb-sbar-tracks { display: flex; flex-direction: column; gap: 6px; }
+.lb-sbar-line { display: grid; grid-template-columns: 62px 1fr 56px; gap: 8px; align-items: center; }
+.lb-sbar-lbl { font-family: ui-monospace, monospace; font-size: 10px; text-transform: uppercase; font-weight: 700; color: var(--muted); }
+.lb-sbar-bg { height: 8px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.lb-sbar-fill { height: 100%; background: var(--accent); }
+.lb-sbar-fill.oc { background: var(--oc); }
+.lb-sbar-fill.eff { background: var(--amber); }
+.lb-sbar-val { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; text-align: right; }
+.lb-sbar-meta { text-align: right; font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
 @media (max-width: 860px) {
-  .lb-sbar-row { grid-template-columns: 34px 1fr; }
+  .lb-sbar-row { grid-template-columns: 32px 1fr; }
   .lb-sbar-tracks, .lb-sbar-meta { grid-column: 1 / -1; text-align: left; align-items: flex-start; }
 }
 
 /* View 4: Category Heatmap Matrix */
-.lb-matrix-wrap {
-  background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-  overflow-x: auto; box-shadow: var(--shadow);
-}
-.lb-matrix-tbl { width: 100%; border-collapse: collapse; font-size: 0.83rem; font-variant-numeric: tabular-nums; }
-.lb-matrix-tbl th, .lb-matrix-tbl td { padding: 10px 10px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+.lb-matrix-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 4px; overflow-x: auto; }
+.lb-matrix-tbl { width: 100%; border-collapse: collapse; font-family: ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lb-matrix-tbl th, .lb-matrix-tbl td { padding: 8px 8px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
 .lb-matrix-tbl th.m-sticky, .lb-matrix-tbl td.m-sticky {
   text-align: left; position: sticky; left: 0; z-index: 2; background: var(--card);
-  border-right: 1px solid var(--border); padding: 10px 14px; min-width: 250px; white-space: normal;
+  border-right: 1px solid var(--border); padding: 8px 12px; min-width: 240px; white-space: normal;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
 }
-.lb-matrix-tbl thead th.m-sticky { background: var(--card-2); z-index: 3; }
-.lb-matrix-tbl tr.is-oc td.m-sticky { background: color-mix(in srgb, #7c3aed 7%, var(--card)); box-shadow: inset 3px 0 0 #7c3aed; }
-.hm-cell { font-weight: 740; border-radius: 7px; padding: 4px 7px; display: inline-block; min-width: 48px; }
+.lb-matrix-tbl thead th.m-sticky { background: var(--card-2); z-index: 3; font-family: ui-monospace, monospace; }
+.hm-cell { font-weight: 700; border-radius: 2px; padding: 3px 6px; display: inline-block; min-width: 44px; }
 .hm-hi { background: var(--hm-hi-bg); color: var(--hm-hi-fg); }
 .hm-mid { background: var(--hm-mid-bg); color: var(--hm-mid-fg); }
 .hm-low { background: var(--hm-low-bg); color: var(--hm-low-fg); }
 .hm-bad { background: var(--hm-bad-bg); color: var(--hm-bad-fg); }
-.hm-na { color: var(--muted); font-weight: 500; }
-
-/* Pareto Header + Split Chart + Interactive Side Legend (Variant B) */
-.lb-pareto-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 30px 0 12px; }
-.lb-pareto-head h2 { margin: 0; }
-.lb-pareto-ctrl { display: inline-flex; align-items: center; gap: 12px; font-size: 0.82rem; color: var(--muted); }
-.lb-pareto-ctrl label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 650; color: var(--fg); }
-.lb-pareto-split {
-  display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(275px, 0.95fr);
-  gap: 18px; align-items: stretch;
-}
-.lb-pareto-plot { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.lb-pareto-side {
-  display: flex; flex-direction: column; gap: 5px;
-  border-left: 1px solid var(--border); padding-left: 16px;
-  max-height: 448px; overflow-y: auto;
-}
-.lb-ps-row {
-  display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 9px; align-items: center;
-  padding: 6px 9px; border-radius: 10px; font-size: 0.8rem; cursor: pointer;
-  border: 1px solid transparent; transition: background .12s, border-color .12s, transform .12s;
-}
-.lb-ps-row:hover, .lb-ps-row.is-hover {
-  background: color-mix(in srgb, var(--accent) 9%, var(--card));
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-}
-.lb-ps-row.is-oc {
-  background: color-mix(in srgb, #7c3aed 7.5%, var(--card));
-  border-color: var(--oc-border);
-}
-.lb-ps-row.is-oc:hover, .lb-ps-row.is-oc.is-hover {
-  background: color-mix(in srgb, #7c3aed 14%, var(--card));
-  border-color: #7c3aed;
-}
-.lb-ps-row.is-pareto:not(.is-oc) { background: color-mix(in srgb, var(--accent) 5.5%, var(--card)); }
-.lb-ps-num {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 999px; font-size: 0.71rem; font-weight: 820;
-  background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
-}
-.lb-ps-num.is-oc { background: var(--oc-grad); color: #ffffff; border: none; }
-.lb-ps-num.is-pareto:not(.is-oc) {
-  background: var(--accent-bg); color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
-}
-.lb-ps-name { font-weight: 740; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-ps-sub { font-size: 0.71rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-ps-val { text-align: right; font-variant-numeric: tabular-nums; }
-.lb-ps-val strong { display: block; font-size: 0.84rem; line-height: 1.15; }
-.lb-ps-val span { font-size: 0.70rem; color: var(--muted); }
-.lb-pdot { cursor: pointer; transition: opacity .14s; }
-.lb-pareto-plot.has-hover .lb-pdot { opacity: 0.34; }
-.lb-pareto-plot.has-hover .lb-pdot.is-hover { opacity: 1; }
-.lb-pdot.is-hover .lb-pdot-ring { opacity: 0.34 !important; }
-@media (max-width: 920px) {
-  .lb-pareto-split { grid-template-columns: 1fr; }
-  .lb-pareto-side { border-left: none; border-top: 1px solid var(--border); padding-left: 0; padding-top: 14px; max-height: 300px; }
-}
+.hm-na { color: var(--muted); font-weight: 400; }
 """
 
 
@@ -1551,12 +1606,25 @@ _LB_JS = r"""
   const champBox = document.getElementById('lb-champion');
   const rawEl = document.getElementById('opencast-leaderboard-data');
   const viewBtns = Array.from(document.querySelectorAll('.view-btn[data-view]'));
+  const scopeBtns = Array.from(document.querySelectorAll('.scope-chip[data-scope]'));
+  const metricBtns = Array.from(document.querySelectorAll('.lb-mtab[data-metric]'));
   if (!rawEl) return;
   const allData = JSON.parse(rawEl.textContent || '[]');
   const tbody = tbl ? tbl.querySelector('tbody') : null;
 
+  // Default to Quant Terminal Pro dark mode unless user explicitly saved light
+  try {
+    if (!localStorage.getItem('oc_theme')) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      const tb = document.getElementById('oc-theme-btn');
+      if (tb) tb.textContent = 'Light';
+    }
+  } catch (e) {}
+
   const VALID_VIEWS = ['table', 'cards', 'bars', 'matrix'];
   let currentView = 'table';
+  let currentScope = 'all';
+  let paretoMetric = 'overall';
   try {
     const qp = new URLSearchParams(window.location.search).get('view');
     const saved = localStorage.getItem('oc_lb_view');
@@ -1633,197 +1701,198 @@ _LB_JS = r"""
   };
   function catShort(k) { return Object.prototype.hasOwnProperty.call(CAT_LABELS, k) ? CAT_LABELS[k] : k; }
 
+  function getProvider(e) {
+    const m = String(e.model || '').toLowerCase();
+    if (m.includes('gemini') || m.includes('gemma')) return { name: 'Google', color: '#22c55e' };
+    if (m.includes('deepseek')) return { name: 'DeepSeek', color: '#3b82f6' };
+    if (m.includes('glm')) return { name: 'Z.ai (GLM)', color: '#06b6d4' };
+    if (m.includes('qwen')) return { name: 'Alibaba (Qwen)', color: '#f97316' };
+    if (m.includes('hy4') || m.includes('hunyuan')) return { name: 'Tencent', color: '#38bdf8' };
+    if (m.includes('muse')) return { name: 'Muse', color: '#ec4899' };
+    if (m.includes('nemo')) return { name: 'NemoChonk', color: '#eab308' };
+    if (m.includes('venus')) return { name: 'Agent-Venus', color: '#a78bfa' };
+    if (m.includes('claude') || m.includes('opus') || m.includes('sonnet')) return { name: 'Anthropic', color: '#fb923c' };
+    if (m.includes('gpt') || m.includes('o1') || m.includes('o3')) return { name: 'OpenAI', color: '#94a3b8' };
+    return { name: 'Other', color: '#94a3b8' };
+  }
+
+  function metricVal(e, m) {
+    if (m === 'text') return e._text_score != null ? e._text_score : e.overall.overall_score;
+    if (m === 'vision') return e._vision_score != null ? e._vision_score : null;
+    return e.overall.overall_score;
+  }
+
   function renderPareto(items) {
     if (!paretoBox) return;
-    if (!items.length) {
-      paretoBox.innerHTML = '<div class="empty">No matching results.</div>';
+    let plotItems = items.filter(e => metricVal(e, paretoMetric) !== null);
+    if (!plotItems.length) {
+      paretoBox.innerHTML = '<div class="empty">No matching results for this metric.</div>';
       return;
     }
-    let plotItems = items;
     let hiddenOutliers = 0;
-    if (fZoom && fZoom.checked && items.length >= 4) {
-      const ys0 = items.map(e => e.overall.overall_score).sort((a, b) => a - b);
+    if (fZoom && fZoom.checked && plotItems.length >= 4) {
+      const ys0 = plotItems.map(e => metricVal(e, paretoMetric)).sort((a, b) => a - b);
       const med = ys0[Math.floor(ys0.length / 2)];
       const cut = med - 28;
-      const kept = items.filter(e => e.overall.overall_score >= cut);
-      if (kept.length >= 3 && kept.length < items.length) {
-        hiddenOutliers = items.length - kept.length;
+      const kept = plotItems.filter(e => metricVal(e, paretoMetric) >= cut);
+      if (kept.length >= 3 && kept.length < plotItems.length) {
+        hiddenOutliers = plotItems.length - kept.length;
         plotItems = kept;
       }
     }
-    const w = 740, h = 420, padL = 56, padR = 26, padT = 26, padB = 46;
+
+    const w = 1220, h = 410, padL = 58, padR = 34, padT = 22, padB = 46;
     const plotW = w - padL - padR, plotH = h - padT - padB;
-    const xs = plotItems.map(e => e.overall.mean_completion_tokens);
-    const ys = plotItems.map(e => e.overall.overall_score);
-    const [minX, maxX, xTicks] = niceRange(Math.min(...xs), Math.max(...xs), 0, null, 0.14, 40, 5);
-    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.18, 8, 5);
-    const sx = t => padL + ((t - minX) / (maxX - minX)) * plotW;
-    const sy = s => (h - padB) - ((s - minY) / (maxY - minY)) * plotH;
+    const tokOf = e => Math.max(200, Number(e.overall.mean_completion_tokens) || 200);
+    const lxs = plotItems.map(e => Math.log10(tokOf(e)));
+    const ys = plotItems.map(e => metricVal(e, paretoMetric));
+    const minLX = Math.min(...lxs) - 0.14, maxLX = Math.max(...lxs) + 0.16;
+    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.16, 12, 6);
+    const sx = tok => padL + ((Math.log10(Math.max(200, tok)) - minLX) / Math.max(1e-6, maxLX - minLX)) * plotW;
+    const sy = val => (h - padB) - ((val - minY) / Math.max(1e-6, maxY - minY)) * plotH;
     const fmtY = v => Math.abs(v - Math.round(v)) < 1e-6 ? v.toFixed(0) : v.toFixed(1);
-    const fmtX = v => v >= 1000 ? ((v / 1000) % 1 === 0 ? (v / 1000).toFixed(0) + 'k' : (v / 1000).toFixed(1) + 'k') : v.toFixed(0);
-    const shortModel = m => String(m || '').replace(/-A\d+B-Preview$/i, '').replace(/-1214-V1-Legacy$/i, '');
-    const palette = ['var(--accent)', 'var(--accent-2)', '#f59e0b', '#10b981', '#ec4899'];
 
-    const bySuite = {};
-    plotItems.forEach(e => { (bySuite[e.suite] = bySuite[e.suite] || []).push(e); });
+    // Compute Pareto frontier for active metric (strictly per suite, or combined if single suite)
+    const frontPts = [];
     const frontSet = new Set();
-    const bySuiteFront = {};
-    Object.keys(bySuite).sort().forEach(s => {
-      const grp = bySuite[s];
-      grp.forEach(e => {
-        const dominated = grp.some(o => o !== e && o.overall.overall_score >= e.overall.overall_score - 1e-9 && o.overall.mean_completion_tokens <= e.overall.mean_completion_tokens + 1e-9 && (o.overall.overall_score > e.overall.overall_score + 1e-9 || o.overall.mean_completion_tokens < e.overall.mean_completion_tokens - 1e-9));
-        if (!dominated) {
-          frontSet.add(e);
-          (bySuiteFront[s] = bySuiteFront[s] || []).push([sx(e.overall.mean_completion_tokens), sy(e.overall.overall_score)]);
-        }
-      });
-    });
-    const suites = Object.keys(bySuiteFront).sort();
-    const colMap = {};
-    suites.forEach((s, i) => { colMap[s] = palette[i % palette.length]; });
-
-    // Rank order matching the active list (1..N)
-    const rankOf = new Map();
-    plotItems.forEach((e, i) => rankOf.set(e, i + 1));
-
-    // Match OpenCAST runs with their Stock baseline inside plotItems for steering arrows
-    const normQ = s => String(s || '').toLowerCase().replace(/[\s_-]+/g, '');
-    const stockArrows = [];
-    const stockSet = new Set();
     plotItems.forEach(e => {
-      const oc = e._oc || {};
-      if (!oc.is_oc) return;
-      const base = plotItems.find(o => o !== e && !(o._oc && o._oc.is_oc) && o.suite === e.suite
-        && o.model.trim().toLowerCase() === e.model.trim().toLowerCase()
-        && normQ((o._oc && o._oc.base_quant) || o.quantization) === normQ(oc.base_quant || e.quantization));
-      if (base) {
-        stockArrows.push({ oc: e, base });
-        stockSet.add(base);
+      const ye = metricVal(e, paretoMetric), xe = tokOf(e);
+      const dom = plotItems.some(o => {
+        if (o === e || o.suite !== e.suite) return false;
+        const yo = metricVal(o, paretoMetric), xo = tokOf(o);
+        return yo >= ye - 1e-9 && xo <= xe + 1e-9 && (yo > ye + 1e-9 || xo < xe - 1e-9);
+      });
+      if (!dom) {
+        frontSet.add(e);
+        frontPts.push([sx(xe), sy(ye), e]);
       }
     });
+    frontPts.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
 
-    let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="pareto-svg" style="max-width:100%;width:100%" role="img" aria-label="Leaderboard Pareto Frontier">';
-    svg += '<defs>' +
-      '<linearGradient id="lb-oc-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6d28d9"/><stop offset="100%" stop-color="#0d9488"/></linearGradient>' +
-      '<linearGradient id="lb-area-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0d9488" stop-opacity="0.13"/><stop offset="100%" stop-color="#0d9488" stop-opacity="0.01"/></linearGradient>' +
-      '<marker id="lb-oc-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/></marker>' +
-      '</defs>';
+    // Quadrant split (median score & median log-tokens) — Artificial Analysis style!
+    const sortedY = ys.slice().sort((a, b) => a - b);
+    const sortedLX = lxs.slice().sort((a, b) => a - b);
+    const midY = sortedY[Math.floor(sortedY.length / 2)];
+    const midX = padL + ((sortedLX[Math.floor(sortedLX.length / 2)] - minLX) / Math.max(1e-6, maxLX - minLX)) * plotW;
+    const midYpx = sy(midY);
 
+    let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="pareto-svg" style="width:100%;height:auto;display:block" role="img" aria-label="Leaderboard Pareto Frontier">';
+    // Top-left green "Most attractive quadrant" + bottom-right dimmed quadrant
+    svg += '<rect x="' + padL + '" y="' + padT + '" width="' + Math.max(0, midX - padL).toFixed(1) + '" height="' + Math.max(0, midYpx - padT).toFixed(1) + '" fill="var(--aa-good-bg)"/>';
+    svg += '<rect x="' + midX.toFixed(1) + '" y="' + midYpx.toFixed(1) + '" width="' + Math.max(0, (w - padR) - midX).toFixed(1) + '" height="' + Math.max(0, (h - padB) - midYpx).toFixed(1) + '" fill="var(--aa-bad-bg)"/>';
+
+    // Y ticks & subtle grid
     yTicks.forEach(yv => {
-      svg += '<line x1="' + padL + '" y1="' + sy(yv).toFixed(1) + '" x2="' + (w - padR) + '" y2="' + sy(yv).toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/>';
-      svg += '<text x="' + (padL - 10) + '" y="' + (sy(yv) + 4).toFixed(1) + '" font-size="11.2" text-anchor="end" fill="var(--muted)">' + fmtY(yv) + '</text>';
+      const yy = sy(yv);
+      svg += '<line x1="' + padL + '" y1="' + yy.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + yy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" opacity="0.55"/>';
+      svg += '<text x="' + (padL - 10) + '" y="' + (yy + 4).toFixed(1) + '" font-size="11" font-family="ui-monospace,monospace" text-anchor="end" fill="var(--muted)">' + fmtY(yv) + '</text>';
     });
-    xTicks.forEach(xv => {
-      svg += '<line x1="' + sx(xv).toFixed(1) + '" y1="' + padT + '" x2="' + sx(xv).toFixed(1) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.6"/>';
-      svg += '<text x="' + sx(xv).toFixed(1) + '" y="' + (h - padB + 19) + '" font-size="11.2" text-anchor="middle" fill="var(--muted)">' + fmtX(xv) + '</text>';
-    });
-
-    // Smooth Pareto frontier curve + soft translucent gradient fill (no clunky vertical drop wall!)
-    suites.forEach(s => {
-      const pts = bySuiteFront[s].slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      const col = colMap[s];
-      if (pts.length >= 2) {
-        let curve = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1);
-        for (let i = 1; i < pts.length; i++) {
-          const cx = ((pts[i - 1][0] + pts[i][0]) / 2).toFixed(1);
-          curve += ' C' + cx + ',' + pts[i - 1][1].toFixed(1) + ' ' + cx + ',' + pts[i][1].toFixed(1) + ' ' + pts[i][0].toFixed(1) + ',' + pts[i][1].toFixed(1);
+    // Log-scale X ticks
+    const candTicks = [[250,'250'],[500,'500'],[1000,'1k'],[2000,'2k'],[3000,'3k'],[5000,'5k'],[10000,'10k'],[20000,'20k'],[30000,'30k'],[50000,'50k'],[80000,'80k'],[100000,'100k'],[150000,'150k']];
+    let lastTickX = -999;
+    candTicks.forEach(([tv, tlbl]) => {
+      const lx = Math.log10(tv);
+      if (lx >= minLX && lx <= maxLX) {
+        const xx = sx(tv);
+        if (xx - lastTickX >= 52) {
+          svg += '<line x1="' + xx.toFixed(1) + '" y1="' + (h - padB) + '" x2="' + xx.toFixed(1) + '" y2="' + (h - padB + 5) + '" stroke="var(--muted)" stroke-width="1"/>';
+          svg += '<text x="' + xx.toFixed(1) + '" y="' + (h - padB + 19) + '" font-size="11" font-family="ui-monospace,monospace" text-anchor="middle" fill="var(--muted)">' + tlbl + '</text>';
+          lastTickX = xx;
         }
-        const last = pts[pts.length - 1];
-        if (suites.length === 1) {
-          svg += '<path d="' + curve + ' L' + (w - padR) + ',' + last[1].toFixed(1) + ' L' + (w - padR) + ',' + (h - padB) + ' L' + pts[0][0].toFixed(1) + ',' + (h - padB) + ' Z" fill="url(#lb-area-grad)"/>';
-        }
-        svg += '<path d="' + curve + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linecap="round"/>';
-        svg += '<line x1="' + last[0].toFixed(1) + '" y1="' + last[1].toFixed(1) + '" x2="' + (w - padR) + '" y2="' + last[1].toFixed(1) + '" stroke="' + col + '" stroke-width="1.6" stroke-dasharray="4 4" opacity="0.45"/>';
-      } else if (pts.length === 1) {
-        svg += '<line x1="' + pts[0][0].toFixed(1) + '" y1="' + pts[0][1].toFixed(1) + '" x2="' + (w - padR) + '" y2="' + pts[0][1].toFixed(1) + '" stroke="' + col + '" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.5"/>';
       }
     });
 
-    // Stock -> OpenCAST steering vector arrows
-    stockArrows.forEach(({ oc, base }) => {
-      const x1 = sx(base.overall.mean_completion_tokens), y1 = sy(base.overall.overall_score);
-      const x2 = sx(oc.overall.mean_completion_tokens), y2 = sy(oc.overall.overall_score);
-      const dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy);
-      if (dist > 28) {
-        const ux = dx / dist, uy = dy / dist;
-        svg += '<line x1="' + (x1 + ux * 13).toFixed(1) + '" y1="' + (y1 + uy * 13).toFixed(1) + '" x2="' + (x2 - ux * 18).toFixed(1) + '" y2="' + (y2 - uy * 18).toFixed(1) + '" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#lb-oc-arr)"/>';
-      }
-    });
+    // Dotted Pareto line (Artificial Analysis signature)
+    if (frontPts.length >= 2) {
+      const dStr = frontPts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+      svg += '<path d="' + dStr + '" fill="none" stroke="var(--fg)" stroke-width="2" stroke-dasharray="2.5 5" stroke-linecap="round" opacity="0.72"/>';
+    }
 
-    // Draw numbered dots (lowest rank first so #1 / OpenCAST renders cleanly on top!)
-    const ocLead = plotItems.find(e => e._oc && e._oc.is_oc && rankOf.get(e) === 1) || plotItems.find(e => e._oc && e._oc.is_oc);
-    const hasOc = plotItems.some(e => e._oc && e._oc.is_oc);
-    plotItems.slice().reverse().forEach(e => {
-      const ov = e.overall, oc = e._oc || {}, isOc = !!oc.is_oc, isP = frontSet.has(e);
-      const isStock = stockSet.has(e);
-      const rNum = rankOf.get(e);
-      const x = sx(ov.mean_completion_tokens), y = sy(ov.overall_score);
-      const suiteCol = colMap[e.suite] || 'var(--accent)';
-      const tip = '#' + rNum + ' ' + e.model + ' (' + e.quantization + ') · Score ' + ov.overall_score.toFixed(2) + ' · ' + fmtTok(ov.mean_completion_tokens) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2) + ' (click for details)';
-      svg += '<g class="lb-click lb-pdot" data-idx="' + e._idx + '" data-pidx="' + e._idx + '" role="button" tabindex="0" aria-label="' + esc(e.model + ' ' + e.quantization + ' details') + '"><title>' + esc(tip) + '</title>';
-      if (isOc) {
-        svg += '<circle class="lb-pdot-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="22" fill="#7c3aed" opacity="0.16"/>';
-        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="13.5" fill="url(#lb-oc-grad)" stroke="var(--card)" stroke-width="2.4"/>';
-        svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" font-size="11" font-weight="850" text-anchor="middle" fill="#ffffff">' + rNum + '</text>';
-      } else if (isP) {
-        svg += '<circle class="lb-pdot-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="17" fill="' + suiteCol + '" opacity="0.15"/>';
-        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11.8" fill="' + suiteCol + '" stroke="var(--card)" stroke-width="2.2"/>';
-        svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 3.8).toFixed(1) + '" font-size="10.5" font-weight="840" text-anchor="middle" fill="#ffffff">' + rNum + '</text>';
+    // Prepare labels with collision avoidance
+    const shortLbl = e => {
+      let s = String(e.model || '').replace(/\s*\(Antigravity\)/i, '').replace(/-A\d+B-Preview$/i, '').replace(/-Uncensored$/i, '');
+      const isLoc = String(e.quantization || '').toUpperCase() !== 'API';
+      if (isLoc && e.quantization) {
+        const q = String(e.quantization).replace(/^KTQ-v1-/i, 'KTQ-').slice(0, 11);
+        s += ' (' + q + ')';
+      }
+      return s.length > 28 ? s.slice(0, 27) + '…' : s;
+    };
+    const placed = plotItems.map(e => {
+      const x = sx(tokOf(e)), y = sy(metricVal(e, paretoMetric));
+      const lbl = shortLbl(e);
+      const estW = lbl.length * 6.3 + 12;
+      const flipLeft = (x + 12 + estW) > (w - padR);
+      return {
+        e, x, y, lbl, estW,
+        isP: frontSet.has(e),
+        prov: getProvider(e),
+        isLoc: String(e.quantization || '').toUpperCase() !== 'API',
+        anchor: flipLeft ? 'end' : 'start',
+        lx: flipLeft ? (x - 11) : (x + 11),
+        ly: y + 4,
+      };
+    });
+    // Sort by y then x and gently separate overlapping labels
+    placed.sort((a, b) => a.ly - b.ly || a.x - b.x);
+    for (let i = 0; i < placed.length; i++) {
+      const a = placed[i];
+      for (let j = 0; j < i; j++) {
+        const b = placed[j];
+        const aL = a.anchor === 'start' ? a.lx : a.lx - a.estW;
+        const aR = a.anchor === 'start' ? a.lx + a.estW : a.lx;
+        const bL = b.anchor === 'start' ? b.lx : b.lx - b.estW;
+        const bR = b.anchor === 'start' ? b.lx + b.estW : b.lx;
+        const xOverlap = !(aR < bL - 4 || aL > bR + 4);
+        if (xOverlap && Math.abs(a.ly - b.ly) < 15) {
+          a.ly = b.ly + 15;
+        }
+      }
+      a.ly = Math.min(h - padB - 6, Math.max(padT + 12, a.ly));
+    }
+
+    // Draw points + labels
+    const seenProviders = new Map();
+    placed.forEach(p => {
+      seenProviders.set(p.prov.name, p.prov.color);
+      const ov = p.e.overall;
+      const yVal = metricVal(p.e, paretoMetric);
+      const tip = p.e.model + ' (' + p.e.quantization + ') · ' + paretoMetric.toUpperCase() + ': ' + yVal.toFixed(2) + '% · ' + fmtTok(tokOf(p.e)) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2);
+      svg += '<g class="lb-click lb-pdot" data-idx="' + p.e._idx + '" data-pidx="' + p.e._idx + '" role="button" tabindex="0"><title>' + esc(tip) + '</title>';
+      if (Math.abs((p.ly - 4) - p.y) > 9) {
+        svg += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + (p.lx + (p.anchor === 'end' ? 3 : -3)).toFixed(1) + '" y2="' + (p.ly - 3).toFixed(1) + '" stroke="var(--muted)" stroke-width="0.9" opacity="0.45"/>';
+      }
+      if (p.isLoc) {
+        const sz = p.isP ? 6.2 : 5.2;
+        svg += '<rect x="' + (p.x - sz).toFixed(1) + '" y="' + (p.y - sz).toFixed(1) + '" width="' + (sz * 2).toFixed(1) + '" height="' + (sz * 2).toFixed(1) + '" rx="1.5" fill="' + p.prov.color + '" stroke="var(--card)" stroke-width="1.8"/>';
       } else {
-        svg += '<circle class="lb-pdot-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="15" fill="' + (isStock ? '#7c3aed' : 'var(--accent)') + '" opacity="0"/>';
-        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="10.5" fill="var(--card)" stroke="' + (isStock ? '#7c3aed' : 'var(--muted)') + '" stroke-width="' + (isStock ? '2.2' : '1.6') + '"/>';
-        svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 3.6).toFixed(1) + '" font-size="9.8" font-weight="800" text-anchor="middle" fill="' + (isStock ? 'var(--oc)' : 'var(--muted)') + '">' + rNum + '</text>';
+        const r = p.isP ? 6.8 : 5.6;
+        svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + p.prov.color + '" stroke="var(--card)" stroke-width="1.8"/>';
       }
+      svg += '<text x="' + p.lx.toFixed(1) + '" y="' + p.ly.toFixed(1) + '" font-size="11" font-weight="' + (p.isP ? '680' : '500') + '" text-anchor="' + p.anchor + '" fill="' + (p.isP ? 'var(--fg)' : 'var(--muted)') + '" paint-order="stroke" stroke="var(--card)" stroke-width="3.5" stroke-linejoin="round">' + esc(p.lbl) + '</text>';
       svg += '</g>';
     });
 
-    // Sleek on-canvas callout badge ONLY for top OpenCAST entry (smart left/right fit!)
-    if (ocLead) {
-      const ov = ocLead.overall, oc = ocLead._oc || {}, rNum = rankOf.get(ocLead);
-      const x = sx(ov.mean_completion_tokens), y = sy(ov.overall_score);
-      const l1 = '⚡ ' + (oc.tag || 'OpenCAST') + ' (#' + rNum + ')';
-      const arrMatch = stockArrows.find(a => a.oc === ocLead);
-      const l2 = (oc.score_delta != null)
-        ? ((oc.score_delta >= 0 ? '+' : '') + oc.score_delta.toFixed(2) + ' pts' + (oc.tok_pct != null ? (' · ' + (oc.tok_pct > 0 ? '+' : '') + oc.tok_pct.toFixed(1) + '% tok') : '') + (arrMatch ? (' vs #' + rankOf.get(arrMatch.base)) : ' vs Stock'))
-        : ('Score ' + ov.overall_score.toFixed(2) + ' · ' + fmtTok(ov.mean_completion_tokens) + ' tok');
-      const bw = Math.max(l1.length * 7.2 + 24, l2.length * 6.0 + 24, 168);
-      const bh = 36;
-      const flipLeft = (x + 20 + bw) > (w - padR);
-      const bx = Math.max(padL + 6, Math.min(w - padR - bw - 4, flipLeft ? (x - 20 - bw) : (x + 20)));
-      const by = Math.max(padT + 4, Math.min(h - padB - bh - 4, y - bh / 2));
-      svg += '<g class="lb-click" data-idx="' + ocLead._idx + '" role="button" tabindex="0">' +
-        '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh + '" rx="10" fill="var(--card)" stroke="#7c3aed" stroke-width="1.8"/>' +
-        '<text x="' + (bx + 11).toFixed(1) + '" y="' + (by + 15).toFixed(1) + '" font-size="11.2" font-weight="820" fill="var(--oc)">' + esc(l1) + '</text>' +
-        '<text x="' + (bx + 11).toFixed(1) + '" y="' + (by + 28.5).toFixed(1) + '" font-size="9.8" font-weight="720" fill="var(--pos)">' + esc(l2) + '</text>' +
-        '</g>';
-    }
+    // Axes & labels
+    const yLbl = paretoMetric === 'text' ? 'Text / Code Score (% · No Vision)' : (paretoMetric === 'vision' ? 'Vision Score (% · Multimodal)' : 'Overall Benchmark Score (%)');
+    svg += '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
+    svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
+    svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 8) + '" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean Output Tokens per Task (Log Scale · ← More Efficient)</text>';
+    svg += '<text x="16" y="' + (padT + plotH / 2).toFixed(1) + '" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 ' + (padT + plotH / 2).toFixed(1) + ')">' + esc(yLbl) + '</text>';
+    svg += '</svg>';
 
-    svg += '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.5"/>';
-    svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.5"/>';
-    svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 10) + '" font-size="11.5" font-weight="650" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text>';
-    svg += '<text x="16" y="' + (padT + plotH / 2).toFixed(1) + '" font-size="11.5" font-weight="650" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 16 ' + (padT + plotH / 2).toFixed(1) + ')">Overall Score (↑ better)</text>';
-    svg += '</svg><div class="legend" style="justify-content:flex-start;margin-top:6px">';
-    suites.forEach(s => { svg += '<span class="legend-item"><span class="legend-dot" style="background:' + colMap[s] + '"></span>' + esc(s) + ' frontier</span>'; });
-    if (hasOc) svg += '<span class="legend-item"><span class="legend-dot" style="background:var(--oc)"></span>OpenCAST steered</span>';
-    svg += '<span class="legend-item"><span class="legend-dot" style="background:var(--muted)"></span>Dominated</span>';
-    if (hiddenOutliers > 0) svg += '<span class="pill">' + hiddenOutliers + ' low outlier hidden · uncheck Zoom to show all</span>';
-    svg += '</div>';
+    // Provider Legend Bar (Artificial Analysis style)
+    let leg = '<div class="aa-legend">';
+    leg += '<span class="aa-leg-item"><span class="aa-leg-sq" style="background:var(--aa-good-bg);border:1px solid rgba(34,197,94,0.45)"></span>Most attractive quadrant</span>';
+    leg += '<span class="aa-leg-item"><span class="aa-leg-line"></span>Pareto line</span>';
+    leg += '<span class="aa-leg-item" style="color:var(--muted)">● API · ■ Local</span>';
+    seenProviders.forEach((col, name) => {
+      leg += '<span class="aa-leg-item"><span class="aa-leg-dot" style="background:' + col + '"></span>' + esc(name) + '</span>';
+    });
+    if (hiddenOutliers > 0) leg += '<span class="pill">' + hiddenOutliers + ' outlier hidden</span>';
+    leg += '</div>';
 
-    // Synchronized Interactive Side Rank Key (zero canvas clutter!)
-    const sideHtml = plotItems.map(e => {
-      const ov = e.overall, oc = e._oc || {}, isOc = !!oc.is_oc, isP = frontSet.has(e);
-      const rNum = rankOf.get(e);
-      const subHtml = (isOc ? '<strong style="color:var(--oc)">⚡ ' + esc(oc.tag || 'OpenCAST') + '</strong> · ' : '') + esc(oc.base_quant || e.quantization);
-      return '<div class="lb-ps-row lb-click' + (isOc ? ' is-oc' : '') + (isP ? ' is-pareto' : '') + '" data-idx="' + e._idx + '" data-pidx="' + e._idx + '" role="button" tabindex="0">' +
-        '<span class="lb-ps-num' + (isOc ? ' is-oc' : '') + (isP ? ' is-pareto' : '') + '">' + rNum + '</span>' +
-        '<div style="min-width:0"><div class="lb-ps-name">' + esc(shortModel(e.model)) + '</div><div class="lb-ps-sub">' + subHtml + '</div></div>' +
-        '<div class="lb-ps-val"><strong>' + ov.overall_score.toFixed(2) + '</strong><span>' + esc(fmtTok(ov.mean_completion_tokens)) + ' tok</span></div>' +
-        '</div>';
-    }).join('');
-
-    paretoBox.innerHTML = '<div class="lb-pareto-split"><div class="lb-pareto-plot" id="lb-pareto-plot">' + svg + '</div><div class="lb-pareto-side">' + sideHtml + '</div></div>';
-
-    // Wire bidirectional hover highlighting between chart dots and sidebar rows
+    paretoBox.innerHTML = leg + '<div class="lb-pareto-plot" id="lb-pareto-plot">' + svg + '</div>';
     const plotWrap = paretoBox.querySelector('#lb-pareto-plot');
     const setHover = (pidx) => {
       if (plotWrap) plotWrap.classList.toggle('has-hover', pidx !== null);
@@ -1959,6 +2028,16 @@ _LB_JS = r"""
     apply();
   }
   viewBtns.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+  scopeBtns.forEach(b => b.addEventListener('click', () => {
+    currentScope = b.dataset.scope || 'all';
+    scopeBtns.forEach(x => x.classList.toggle('active', x === b));
+    apply();
+  }));
+  metricBtns.forEach(b => b.addEventListener('click', () => {
+    paretoMetric = b.dataset.metric || 'overall';
+    metricBtns.forEach(x => x.classList.toggle('active', x === b));
+    apply();
+  }));
 
   function apply() {
     const term = (q && q.value || '').trim().toLowerCase();
@@ -1967,17 +2046,24 @@ _LB_JS = r"""
     const [sortKey, dirStr] = (fSort ? fSort.value : 'score:-1').split(':');
     const dir = parseInt(dirStr, 10) || -1;
     const getVal = e => ({
-      score: e.overall.overall_score, eff: e.overall.token_efficiency_score,
+      score: e.overall.overall_score,
+      text: e._text_score != null ? e._text_score : e.overall.overall_score,
+      vision: e._vision_score != null ? e._vision_score : -1,
+      kernel: e.overall.mean_kernel_speedup != null ? e.overall.mean_kernel_speedup : -1,
+      eff: e.overall.token_efficiency_score,
       fmt: e.overall.format_accuracy != null ? e.overall.format_accuracy : -1,
       tok: e.overall.mean_completion_tokens, cut: e.overall.cutoffs, date: e.date
     }[sortKey]);
     const cfgMatch = (status, hasCfg) => (!cf || (cf === 'with' && hasCfg) || (cf === status));
+    const scopeMatch = (isLocal) => (currentScope === 'all' || (currentScope === 'local' && isLocal) || (currentScope === 'api' && !isLocal));
     const filtered = allData.filter(e => {
       const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite + ' ' + ((e._oc && e._oc.tag) || '')).toLowerCase();
       const ci = e._config_info || {status: 'missing', has_config: false};
+      const isLoc = String(e.quantization || '').toUpperCase() !== 'API';
       return (!term || hay.includes(term))
         && (!s || e.suite === s) && (!qt || e.quantization === qt)
         && (!bk || e.backend === bk) && cfgMatch(ci.status, !!ci.has_config)
+        && scopeMatch(isLoc)
         && (!po || e._pareto) && (!ocOnly || (e._oc && e._oc.is_oc));
     }).sort((a, b) => {
       const va = getVal(a), vb = getVal(b);
@@ -1989,7 +2075,11 @@ _LB_JS = r"""
     if (tbody) {
       const trs = Array.from(tbody.querySelectorAll('tr[data-idx]'));
       const rowVal = tr => ({
-        score: parseFloat(tr.dataset.score), eff: parseFloat(tr.dataset.eff),
+        score: parseFloat(tr.dataset.score),
+        text: parseFloat(tr.dataset.text),
+        vision: parseFloat(tr.dataset.vision),
+        kernel: parseFloat(tr.dataset.kernel),
+        eff: parseFloat(tr.dataset.eff),
         fmt: parseFloat(tr.dataset.fmt),
         tok: parseFloat(tr.dataset.tok), cut: parseFloat(tr.dataset.cut), date: tr.dataset.date
       }[sortKey]);
@@ -2005,6 +2095,7 @@ _LB_JS = r"""
           && (!s || tr.dataset.suite === s) && (!qt || tr.dataset.quant === qt)
           && (!bk || tr.dataset.backend === bk)
           && cfgMatch(tr.dataset.cfg || 'missing', tr.dataset.hascfg === '1')
+          && scopeMatch(tr.dataset.local === '1')
           && (!po || tr.dataset.pareto === '1')
           && (!ocOnly || tr.dataset.oc === '1');
         tr.style.display = ok ? '' : 'none';
@@ -2263,6 +2354,31 @@ def render_leaderboard_html(
     backends = sorted({e["backend"] for e in ranked})
     unique_models = len({(e["model"], e["quantization"]) for e in ranked})
 
+    def _split_text_vision(entry):
+        ov = entry["overall"]
+        n = int(ov.get("n") or 0)
+        passed = round(float(ov.get("accuracy") or 0.0) * n)
+        mm = (entry.get("categories") or {}).get("multimodal")
+        if isinstance(mm, dict) and int(mm.get("n") or 0) > 0 and n > int(mm.get("n") or 0):
+            mm_n = int(mm["n"])
+            mm_p = round(float(mm.get("accuracy") or 0.0) * mm_n)
+            txt_sc = round(((passed - mm_p) / (n - mm_n)) * 100.0, 2)
+            vis_sc = round(float(mm.get("accuracy") or 0.0) * 100.0, 2)
+            return txt_sc, vis_sc
+        return round(float(ov.get("overall_score") or 0.0), 2), None
+
+    tv_pairs = [_split_text_vision(e) for e in ranked]
+    has_vision = any(v is not None for _, v in tv_pairs)
+    has_kernel = any(isinstance(e["overall"].get("mean_kernel_speedup"), (int, float)) for e in ranked)
+    max_kernel = max((float(e["overall"].get("mean_kernel_speedup") or 0.0) for e in ranked), default=1.0) or 1.0
+    has_langs = any(bool(e.get("languages")) for e in ranked)
+    local_entries = [(e, tv) for e, tv in zip(ranked, tv_pairs) if str(e.get("quantization") or "").upper() != "API"]
+    api_entries = [(e, tv) for e, tv in zip(ranked, tv_pairs) if str(e.get("quantization") or "").upper() == "API"]
+    best_txt_pair = max(zip(ranked, tv_pairs), key=lambda p: (p[1][0], p[0]["overall"]["overall_score"])) if ranked else None
+    best_loc_pair = max(local_entries, key=lambda p: p[0]["overall"]["overall_score"]) if local_entries else None
+    kernel_entries = [e for e in ranked if isinstance(e["overall"].get("mean_kernel_speedup"), (int, float))]
+    best_kernel = max(kernel_entries, key=lambda e: float(e["overall"]["mean_kernel_speedup"])) if kernel_entries else None
+
     def opts(vals):
         return "".join(f'<option value="{escape(v)}">{escape(v)}</option>' for v in vals)
 
@@ -2427,6 +2543,93 @@ def render_leaderboard_html(
 
     top_card_oc = f' {_oc_pill_html(best_oc)}' if best_score and best_oc["is_oc"] else ""
     oc_filter_html = '<label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label>' if has_any_oc else ""
+
+    if has_vision and best_txt_pair:
+        c2_html = (
+            '<div class="card sky-card"><div class="label">Text / Code #1 (No Vision)</div>'
+            f'<div class="value">{best_txt_pair[1][0]:.2f}%</div>'
+            f'<div class="meta">{escape(best_txt_pair[0]["model"])} · {escape(best_txt_pair[0]["quantization"])}</div></div>'
+        )
+    else:
+        c2_html = (
+            '<div class="card sky-card"><div class="label">Top Token-Efficiency</div>'
+            f'<div class="value">{_num(best_eff["overall"]["token_efficiency_score"]) if best_eff else "—"}</div>'
+            f'<div class="meta">{escape(best_eff["model"]) + " · " + escape(best_eff["quantization"]) if best_eff else "no results"}</div></div>'
+        )
+
+    if best_loc_pair:
+        le, (l_txt, l_vis) = best_loc_pair
+        l_sub = f'{escape(le["model"])} ({escape(le["quantization"])})'
+        if l_vis is not None:
+            l_sub += f' · Txt {l_txt:.1f}%'
+        c3_html = (
+            '<div class="card gold-card"><div class="label">Top Local Quant #1</div>'
+            f'<div class="value">{le["overall"]["overall_score"]:.2f}%</div>'
+            f'<div class="meta">{l_sub}</div></div>'
+        )
+    else:
+        c3_html = (
+            '<div class="card gold-card"><div class="label">Pareto-Optimal Entries</div>'
+            f'<div class="value">{pareto_cnt}</div>'
+            f'<div class="meta">out of {len(ranked)} verified runs</div></div>'
+        )
+
+    if best_kernel:
+        c4_html = (
+            '<div class="card rose-card"><div class="label">Fastest C++20 SIMD Kernel</div>'
+            f'<div class="value">{float(best_kernel["overall"]["mean_kernel_speedup"]):.2f}×</div>'
+            f'<div class="meta">{escape(best_kernel["model"])} · A/B verified</div></div>'
+        )
+    else:
+        c4_html = (
+            '<div class="card rose-card"><div class="label">Model × Quant Combos</div>'
+            f'<div class="value">{unique_models}</div>'
+            f'<div class="meta">{len(suites)} suite(s) · {len(backends)} engine(s)</div></div>'
+        )
+
+    pareto_tabs_html = (
+        '<div class="lb-metric-tabs" role="group" aria-label="Pareto Y-axis">'
+        '<button type="button" class="lb-mtab active" data-metric="overall">Overall</button>'
+        '<button type="button" class="lb-mtab" data-metric="text">Text / Code</button>'
+        '<button type="button" class="lb-mtab" data-metric="vision">Vision</button>'
+        '</div>'
+    ) if has_vision else ""
+
+    scope_chips_html = (
+        '<div class="scope-chips" role="group" aria-label="Runtime scope">'
+        f'<button type="button" class="scope-chip active" data-scope="all">All ({len(ranked)})</button>'
+        f'<button type="button" class="scope-chip" data-scope="local">Local ({len(local_entries)})</button>'
+        f'<button type="button" class="scope-chip" data-scope="api">API ({len(api_entries)})</button>'
+        '</div>'
+    ) if (local_entries and api_entries) else ""
+
+    lang_cols = ("cpp", "python", "rust", "go", "typescript", "sql")
+    lang_hdrs = {"cpp": "C++", "python": "Py", "rust": "Rs", "go": "Go", "typescript": "TS", "sql": "SQL"}
+    extra_sort_opts = ""
+    if has_vision:
+        extra_sort_opts += '<option value="text:-1">Sort: Text / Code ↓</option><option value="vision:-1">Sort: Vision ↓</option>'
+    if has_kernel:
+        extra_sort_opts += '<option value="kernel:-1">Sort: Kernel Speedup ↓</option>'
+
+    th_cols = ['<th>#</th>', '<th class="left">Model &amp; Config</th>', '<th class="sortable" data-sort="score">Overall</th>']
+    if has_vision:
+        th_cols.append('<th class="sortable" data-sort="text">Text/Code</th>')
+        th_cols.append('<th class="sortable" data-sort="vision">Vision</th>')
+    if has_kernel:
+        th_cols.append('<th class="sortable" data-sort="kernel">Kernel ×</th>')
+    if has_langs:
+        for lk in lang_cols:
+            th_cols.append(f'<th class="hc">{lang_hdrs[lk]}</th>')
+    th_cols.extend([
+        '<th class="sortable" data-sort="fmt">Format</th>',
+        '<th class="sortable" data-sort="eff">Eff.</th>',
+        '<th class="sortable" data-sort="tok">Ø Tok</th>',
+        '<th class="sortable" data-sort="cut">Cutoffs</th>',
+        '<th>Config</th><th>Pareto</th>',
+        '<th class="sortable" data-sort="date">Date</th>',
+    ])
+    total_cols = len(th_cols)
+
     body = [
         '<header class="hero"><div>',
         f'<h1>{hero_title}</h1>',
@@ -2435,18 +2638,17 @@ def render_leaderboard_html(
         champ_html,
         '<div class="grid">',
         '<div class="card highlight"><div class="label">Top Overall Score</div>'
-        f'<div class="value">{_num(best_score["overall"]["overall_score"]) if best_score else "—"}</div>'
+        f'<div class="value">{_num(best_score["overall"]["overall_score"]) + "%" if best_score else "—"}</div>'
         f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_oc["base_quant"]) if best_score else "no results"}{top_card_oc}</div></div>',
-        '<div class="card gold-card"><div class="label">Top Token-Efficiency</div>'
-        f'<div class="value">{_num(best_eff["overall"]["token_efficiency_score"]) if best_eff else "—"}</div>'
-        f'<div class="meta">{escape(best_eff["model"]) + " · " + escape(best_eff["quantization"]) if best_eff else "no results"}</div></div>',
-        '<div class="card"><div class="label">Pareto-Optimal Entries</div>'
-        f'<div class="value">{pareto_cnt}</div>'
-        f'<div class="meta">out of {len(ranked)} verified runs</div></div>',
-        '<div class="card"><div class="label">Model × Quant Combos</div>'
-        f'<div class="value">{unique_models}</div>'
-        f'<div class="meta">{len(suites)} suite(s) · {len(backends)} engine(s)</div></div>',
+        c2_html,
+        c3_html,
+        c4_html,
         '</div>',
+        '<div class="lb-pareto-head">'
+        '<h2>Pareto Frontier · Score vs. Mean Tokens (Log Scale)</h2>'
+        f'<div class="lb-pareto-ctrl">{pareto_tabs_html}<label><input type="checkbox" id="lb-pareto-zoom"> Zoom top cluster</label></div>'
+        '</div>',
+        f'<div class="chart-card" id="lb-pareto-box">{_multi_pareto_svg(ranked, flags)}</div>',
         '<div class="lb-toolbar-head">'
         '<h2>Leaderboard Rankings</h2>'
         '<div class="view-bar" role="group" aria-label="Display layout">'
@@ -2456,7 +2658,8 @@ def render_leaderboard_html(
         '<button type="button" class="view-btn" data-view="matrix" aria-pressed="false">Category Matrix</button>'
         '</div></div>',
         '<div class="filters">'
-        '<input type="search" id="lb-search" placeholder="Search model, OpenCAST, quant, hardware…">'
+        f'{scope_chips_html}'
+        '<input type="search" id="lb-search" placeholder="Search model, quant, hardware…">'
         f'<select id="lb-suite"><option value="">All Suites</option>{opts(suites)}</select>'
         f'<select id="lb-quant"><option value="">All Quants</option>{opts(quants)}</select>'
         f'<select id="lb-backend"><option value="">All Backends</option>{opts(backends)}</select>'
@@ -2470,6 +2673,7 @@ def render_leaderboard_html(
         '</select>'
         '<select id="lb-sort">'
         '<option value="score:-1">Sort: Overall Score ↓</option>'
+        f'{extra_sort_opts}'
         '<option value="eff:-1">Sort: Token-Efficiency ↓</option>'
         '<option value="fmt:-1">Sort: Format Accuracy ↓</option>'
         '<option value="tok:1">Sort: Mean Tokens ↑</option>'
@@ -2480,20 +2684,19 @@ def render_leaderboard_html(
         f'{oc_filter_html}'
         '</div>',
         '<div class="lb-tbl-panel" id="lb-panel-table">'
-        '<div class="table-wrap"><table id="lb-table"><thead><tr>'
-        '<th>#</th><th class="left">Model &amp; Config</th>'
-        '<th class="sortable" data-sort="score">Overall Score</th>'
-        '<th class="sortable" data-sort="fmt">Format</th>'
-        '<th class="sortable" data-sort="eff">Token-Eff.</th>'
-        '<th class="sortable" data-sort="tok">Mean Tok</th>'
-        '<th class="sortable" data-sort="cut">Cutoffs</th>'
-        '<th>Config</th><th>Pareto</th>'
-        '<th class="sortable" data-sort="date">Date</th>'
-        '</tr></thead><tbody>',
+        f'<div class="table-wrap"><table id="lb-table"><thead><tr>{"".join(th_cols)}</tr></thead><tbody>',
     ]
+
+    def _hm_td(acc):
+        if acc is None:
+            return '<td class="hm-td hm-na">—</td>'
+        p = float(acc) * 100.0
+        cls = "hm-4" if p >= 95 else ("hm-3" if p >= 70 else ("hm-2" if p >= 45 else ("hm-1" if p > 0 else "hm-0")))
+        return f'<td class="hm-td {cls}">{p:.0f}</td>'
+
     cfg_blocks = []
     safe_json_entries = []
-    for i, (e, is_p, ocm) in enumerate(zip(ranked, flags, oc_metas), 1):
+    for i, (e, is_p, ocm, (txt_sc, vis_sc)) in enumerate(zip(ranked, flags, oc_metas, tv_pairs), 1):
         ov = e["overall"]
         ci = e.get("_config_info") or {"has_config": False, "status": "missing", "flags": [], "notes": [], "sha256": None, "path": None}
         c_status = ci["status"]
@@ -2503,33 +2706,69 @@ def render_leaderboard_html(
             cfg_blocks.append(block)
         rcls = f" rank-{i}" if i <= 3 else ""
         oc_cls = " is-oc" if ocm["is_oc"] else ""
+        is_local = str(e.get("quantization") or "").upper() != "API"
+        loc_badge = ' <span class="loc-badge">LOCAL</span>' if is_local else ""
         ver_txt = str(e.get("suite_version") or default_ver_lbl)
         cap_txt = str(e["max_tokens"]) if e["max_tokens"] else "no cap"
         search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt} {ocm['tag']}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         fmt_val = ov.get("format_accuracy")
         fmt_num = float(fmt_val) if isinstance(fmt_val, (int, float)) and not isinstance(fmt_val, bool) else None
+        ks_val = ov.get("mean_kernel_speedup")
+        ks_num = float(ks_val) if isinstance(ks_val, (int, float)) and not isinstance(ks_val, bool) else None
         sc_pct = max(0.0, min(100.0, float(ov["overall_score"])))
         ref_n = int(ov.get("refusals") or 0)
         ref_badge = f' <span class="pill warn" title="Tasks refused or blocked by provider content safety filter">{ref_n} refused</span>' if ref_n > 0 else ""
+
+        extra_tds = []
+        if has_vision:
+            extra_tds.append(
+                f'<td><div class="lb-score-col"><span class="lb-txt-val">{txt_sc:.1f}%</span>'
+                f'<span class="lb-score-bar txt"><span style="width:{max(0.0, min(100.0, txt_sc)):.1f}%"></span></span></div></td>'
+            )
+            if vis_sc is not None:
+                vcls = "v-hi" if vis_sc >= 50 else ("v-mid" if vis_sc > 0 else "v-zero")
+                extra_tds.append(f'<td><span class="vpill {vcls}">{vis_sc:.0f}%</span></td>')
+            else:
+                extra_tds.append('<td class="hm-na">—</td>')
+        if has_kernel:
+            if ks_num is not None:
+                kpct = max(2.0, min(100.0, (ks_num / max_kernel) * 100.0))
+                extra_tds.append(
+                    f'<td><div class="lb-score-col"><span class="lb-kval">{ks_num:.2f}×</span>'
+                    f'<span class="lb-score-bar kern"><span style="width:{kpct:.1f}%"></span></span></div></td>'
+                )
+            else:
+                extra_tds.append('<td class="hm-na">—</td>')
+        if has_langs:
+            lmap = e.get("languages") or {}
+            for lk in lang_cols:
+                ld = lmap.get(lk)
+                extra_tds.append(_hm_td(ld.get("accuracy") if isinstance(ld, dict) else None))
+
         body.append(
             f'<tr class="lb-row-click{oc_cls}" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
             f'data-quant="{escape(e["quantization"])}" data-backend="{escape(e["backend"])}" '
             f'data-cfg="{escape(c_status)}" data-hascfg="{"1" if ci.get("has_config") else "0"}" '
+            f'data-local="{"1" if is_local else "0"}" '
             f'data-pareto="{"1" if is_p else "0"}" data-oc="{"1" if ocm["is_oc"] else "0"}" data-model="{escape(e["model"].lower())}" '
-            f'data-score="{ov["overall_score"]}" data-eff="{ov["token_efficiency_score"]}" '
+            f'data-score="{ov["overall_score"]}" data-text="{txt_sc}" '
+            f'data-vision="{vis_sc if vis_sc is not None else -1}" '
+            f'data-kernel="{ks_num if ks_num is not None else -1}" '
+            f'data-eff="{ov["token_efficiency_score"]}" '
             f'data-fmt="{fmt_num if fmt_num is not None else -1}" '
             f'data-tok="{ov["mean_completion_tokens"]}" data-cut="{ov["cutoffs"]}" '
             f'data-date="{escape(str(e["date"]))}">'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
             f'<td class="left"><div class="lb-model-cell">'
-            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
+            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{loc_badge}{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
             f'<div class="lb-model-sub"><span class="quant-tag">{escape(ocm["base_quant"])}</span>'
             f'<span>{escape(e["backend"])} · {escape(e["hardware"])}</span>'
             f'<span>· {escape(e["suite"])} [{escape(ver_txt)}] ({escape(cap_txt)})</span></div>'
             f'</div></td>'
-            f'<td><div class="lb-score-inline"><strong>{_num(ov["overall_score"])}</strong>'
+            f'<td><div class="lb-score-col"><strong>{_num(ov["overall_score"])}%</strong>'
             f'<span class="lb-score-bar{oc_cls}"><span style="width:{sc_pct:.1f}%"></span></span></div></td>'
+            f'{"".join(extra_tds)}'
             f'<td>{_pct(fmt_num) if fmt_num is not None else "—"}</td>'
             f'<td><span class="eff-chip">{_num(ov["token_efficiency_score"])}</span></td>'
             f'<td title="{_num(ov["mean_completion_tokens"], 1)} tokens">{escape(_fmt_tok_short(ov["mean_completion_tokens"]))}</td>'
@@ -2542,20 +2781,17 @@ def render_leaderboard_html(
         item["_idx"] = i - 1
         item["_pareto"] = bool(is_p)
         item["_oc"] = dict(ocm)
+        item["_text_score"] = txt_sc
+        item["_vision_score"] = vis_sc
         if e.get("_config_yaml"):
             item["_config_text"] = e["_config_yaml"]
         safe_json_entries.append(item)
     if not ranked:
-        body.append('<tr><td colspan="10" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
+        body.append(f'<tr><td colspan="{total_cols}" class="empty">No results submitted yet. Open a PR adding a JSON file to <code>results/</code>!</td></tr>')
     body.extend([
         '</tbody></table></div></div>',
         '<div class="lb-dyn-panel hidden" id="lb-panel-dyn"></div>',
         '<div id="lb-chart" style="display:none"></div>',
-        '<div class="lb-pareto-head">'
-        '<h2>Pareto Frontier (Overall Score vs. Mean Tokens)</h2>'
-        '<div class="lb-pareto-ctrl"><label><input type="checkbox" id="lb-pareto-zoom"> Zoom top cluster</label></div>'
-        '</div>',
-        f'<div class="chart-card" id="lb-pareto-box">{_multi_pareto_svg(ranked, flags)}</div>',
     ])
     if cfg_blocks:
         body.append(f'<details><summary>Engine Configs (YAML / TOML / ENV) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
