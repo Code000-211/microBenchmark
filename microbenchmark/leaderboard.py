@@ -1901,7 +1901,7 @@ _LB_JS = r"""
 
     // Axes & labels
     const yLbl = paretoMetric === 'text' ? 'Overall Score — No Vision (%)'
-      : (paretoMetric === 'noref' ? 'No-Refusals Score — Unblocked (%)'
+      : (paretoMetric === 'noref' ? 'Overall Score — Excl. Refusals (%)'
       : (paretoMetric === 'vision' ? 'Vision Score — Multimodal (%)' : 'All-Tasks Score incl. Vision (%)'));
     svg += '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
     svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
@@ -2107,7 +2107,7 @@ _LB_JS = r"""
       const ovVal = hasVisionSuite ? topOv._text_score : topOv.overall.overall_score;
       const c1 = '<div class="card highlight"><div class="label">' + (hasVisionSuite ? 'Top Overall (No Vision)' : 'Top Overall Score') + '</div><div class="value">' + ovVal.toFixed(2) + '%</div><div class="meta">' + esc(topOv.model + ' · ' + topOv.quantization) + '</div></div>';
       const c2 = hasVisionSuite
-        ? '<div class="card sky-card"><div class="label">Top No-Refusals Score</div><div class="value">' + (topNr._noref_score ?? topNr.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topNr.model) + (topNr._txt_refusals ? (' · ' + topNr._txt_refusals + ' refused') : ' · 0 refusals') + '</div></div>'
+        ? '<div class="card sky-card"><div class="label">Top Score (Excl. Refusals)</div><div class="value">' + (topNr._noref_score ?? topNr.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topNr.model) + (topNr._txt_refusals ? (' · ' + topNr._txt_refusals + ' refused') : ' · 0 refusals') + '</div></div>'
         : '<div class="card sky-card"><div class="label">Top Token-Efficiency</div><div class="value">' + topEff.overall.token_efficiency_score.toFixed(2) + '</div><div class="meta">' + esc(topEff.model + ' · ' + topEff.quantization) + '</div></div>';
       const c3 = topLoc
         ? '<div class="card gold-card"><div class="label">' + (hasVisionSuite ? 'Top Local Quant (No Vision)' : 'Top Local Quant #1') + '</div><div class="value">' + (hasVisionSuite ? topLoc._text_score : topLoc.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topLoc.model + ' (' + topLoc.quantization + ')') + '</div></div>'
@@ -2670,7 +2670,7 @@ def render_leaderboard_html(
         nr_e, (nr_txt, nr_unb, nr_vis, nr_ref) = best_noref_pair
         nr_meta = f'{escape(nr_e["model"])}' + (f' · {nr_ref} refused' if nr_ref > 0 else ' · 0 refusals')
         c2_html = (
-            '<div class="card sky-card"><div class="label">Top No-Refusals Score</div>'
+            '<div class="card sky-card"><div class="label">Top Score (Excl. Refusals)</div>'
             f'<div class="value">{nr_unb:.2f}%</div>'
             f'<div class="meta">{nr_meta}</div></div>'
         )
@@ -2715,7 +2715,7 @@ def render_leaderboard_html(
     pareto_tabs_html = (
         '<div class="lb-metric-tabs" role="group" aria-label="Pareto Y-axis">'
         '<button type="button" class="lb-mtab active" data-metric="text">Overall (No Vision)</button>'
-        '<button type="button" class="lb-mtab" data-metric="noref">No Refusals</button>'
+        '<button type="button" class="lb-mtab" data-metric="noref">Excl. Refusals</button>'
         '<button type="button" class="lb-mtab" data-metric="vision">Vision</button>'
         '<button type="button" class="lb-mtab" data-metric="overall">All (incl. Vision)</button>'
         '</div>'
@@ -2733,7 +2733,7 @@ def render_leaderboard_html(
     lang_hdrs = {"cpp": "C++", "python": "Py", "rust": "Rs", "go": "Go", "typescript": "TS", "sql": "SQL"}
     extra_sort_opts = ""
     if show_noref_col:
-        extra_sort_opts += '<option value="noref:-1">Sort: No Refusals ↓</option>'
+        extra_sort_opts += '<option value="noref:-1">Sort: Excl. Refusals ↓</option>'
     if has_vision:
         extra_sort_opts += '<option value="vision:-1">Sort: Vision ↓</option><option value="allscore:-1">Sort: All incl. Vision ↓</option>'
     if has_kernel:
@@ -2742,7 +2742,7 @@ def render_leaderboard_html(
     ov_th_lbl = "Overall (No Vis)" if has_vision else "Overall"
     th_cols = ['<th>#</th>', '<th class="left">Model &amp; Config</th>', f'<th class="sortable" data-sort="score">{ov_th_lbl}</th>']
     if show_noref_col:
-        th_cols.append('<th class="sortable" data-sort="noref">No Refusals</th>')
+        th_cols.append('<th class="sortable" data-sort="noref">Excl. Refusals</th>')
     if has_vision:
         th_cols.append('<th class="sortable" data-sort="vision">Vision</th>')
     if has_kernel:
