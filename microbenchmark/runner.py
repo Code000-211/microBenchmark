@@ -171,7 +171,11 @@ def http_client(base_url, model, temperature, timeout, extra=None, retries=2, ba
         if cap is not None:
             body["max_tokens"] = cap
         if tools:
-            body["tools"] = tools
+            body["tools"] = [
+                t if isinstance(t, dict) and t.get("type") == "function" and "function" in t
+                else {"type": "function", "function": t}
+                for t in tools
+            ]
         payload = dump(body).encode()
         attempt = 0
         while True:
