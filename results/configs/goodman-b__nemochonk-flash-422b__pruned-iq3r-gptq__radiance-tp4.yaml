@@ -1,0 +1,75 @@
+# NemoChonk-Flash-422B Pruned-IQ3R-GPTQ -- single-model extract from the 4x R9700 TP4
+# server fleet config (Radiance 2.13.0, RadianceTP4-Lab, w18). Other fleet models,
+# fleet-current pool and groups removed. Required container env (from source fleet
+# header): RADIANCE_HOME, RADIANCE_KTQ_PREFILL=i8g128.
+
+server:
+  host: 0.0.0.0
+  port: 8000
+
+scheduler:
+  warm-up: false               # preload: true/false controls boot warm-up cleanly
+  swap-hold: 30s
+  load-timeout: 180s           # expert_tiered cold load takes ~60-90s
+
+memory:
+  gpu-headroom-mib: 128        # proven VRAM floor across 4x 32 GiB cards
+  host-mib: 184320             # 180 GiB ceiling on 236 GiB RAM
+
+models:
+  nemochonk-flash-422b-TP4:
+    aliases: [nemochonk-flash-422b, nemochonk-flash, mistral-5-flash]
+    model: /srv/models/nemochonk-flash-422b/nemochonk-flash-422b-pruned-iq3r-gptq.rad
+    preload: false             # cold swap-in guest (no ttl: stays resident once loaded)
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 4
+    tp-wire: exact
+    weight-prefetch: "on"
+    placement: expert_tiered   # ~165.60 GiB across 4x 32 GiB VRAM + pinned host RAM (0 SSD reads)
+    copyless-residents: true   # ML5 Wave 3: eliminates duplicate host copies of VRAM-resident experts
+    place-shadow-slots: 4
+    place-turnover-floor: 4
+    expert-fast-adapt: false
+    expert-early-promote: true
+    host-pool-mib: 147456      # 144 GiB pinned host plane (Wave-3 copyless preset; fits 180 GiB cap)
+    weights-disk-tier: false   # fail loudly rather than silently spilling experts to NVMe
+    vision-tower-placement: ram
+    embedding-placement: ram
+    kv-cache-dtype: fp8
+    max-model-len: 262144      # 256K ctx x c8 high-throughput Wave-3 preset (162 c1 / 300 c4 / 371 c8)
+    max-num-seqs: 8            # 8 concurrent lanes (unused KV lends back to VRAM experts)
+    max-num-batched-tokens: 4096 # frees ~2 GiB/card activation arena straight into VRAM experts/KV
+    prefill-span: 4
+    prefill-staging: "off"     # skips VRAM bounce ring: frees VRAM for experts/KV + faster cold PF
+    prefill-span-first: "on"
+    prefill-span-min: 0
+    prefill-tail-snapshot: "on"
+    prefix-cache-mib: 16384    # 16 GiB RAM prefix cache (144 + 16 = 160 GiB <= 180 GiB host-mib cap)
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-interval: 8192
+    checkpoint-slots: 64       # ~2.9 GiB RAM; prevents checkpoint evictions on cached sessions
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: bf16
+    checkpoint-protect-queued: true
+    num-speculative-tokens: 3  # coupled adaptive MTP-3 + 32,768 MALL-resident draft shortlist (Wave 3)
+    draft-window: fixed
+    draft-coupling: "on"
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-load: "on"
+    draft-depth-load-from: 2
+    draft-suffix: "on"
+    plugin-options:
+      mistrallarge5:
+        draft-vocab: /srv/models/nemochonk-flash-422b/nemochonk-draft-vocab.txt
+        draft-vocab-rows: 32768
+        expert-split: width
+        shortcut-overlap: "off"
+        weight-prefetch: "off"
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    reasoning-effort-map: "off=none,minimal=low,medium=high,xhigh=max"
