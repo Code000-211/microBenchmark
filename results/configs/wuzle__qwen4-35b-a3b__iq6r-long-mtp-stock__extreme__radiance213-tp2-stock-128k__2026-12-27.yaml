@@ -1,0 +1,36 @@
+# IQ6R long-MTP stock (no OpenCAST / control-vector disabled) - matching start-Q4-IQ6R.sh
+server:
+  host: 0.0.0.0
+  port: 8000
+  live: true
+memory:
+  gpu-headroom-mib: 512
+scheduler:
+  load-timeout: 600s
+models:
+  Qwen3.8-Flash-Next:
+    model: /models/iq6r-long/qwen4-35b-a3b-iq6r-long-mtp.rad
+    tp: 2
+    tp-wire: exact
+    p2p: auto
+    embedding-placement: vram
+    ngram-placement: ram
+    max-model-len: 295000
+    max-num-seqs: 8
+    max-num-batched-tokens: 6144
+    prefill-span: 3
+    prefill-span-pass: step
+    prefill-span-min: 0
+    prefill-span-first: on
+    kv-cache-dtype: bf16
+    num-speculative-tokens: 6
+    draft-window: fixed
+    draft-depth: adaptive
+    draft-depth-load: on
+    draft-coupling: on
+    prefix-cache-mib: 2048
+    prefix-resume: nearest
+    checkpoint-policy: tip-only
+    checkpoint-slots: 16
+    control-vector: disabled
+    reasoning-effort: high
