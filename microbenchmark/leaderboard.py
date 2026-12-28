@@ -1599,6 +1599,7 @@ _LB_JS = r"""
   const paretoBox = document.getElementById('lb-pareto-box');
   const chartBox = document.getElementById('lb-chart');
   const champBox = document.getElementById('lb-champion');
+  const kpiGrid = document.getElementById('lb-kpi-grid');
   const rawEl = document.getElementById('opencast-leaderboard-data');
   const viewBtns = Array.from(document.querySelectorAll('.view-btn[data-view]'));
   const scopeBtns = Array.from(document.querySelectorAll('.scope-chip[data-scope]'));
@@ -1883,6 +1884,9 @@ _LB_JS = r"""
 
     // Provider Legend Bar (Artificial Analysis style)
     let leg = '<div class="aa-legend">';
+    if (plotItems.length < allData.length) {
+      leg += '<span class="pill" style="font-weight:700">Showing ' + plotItems.length + ' of ' + allData.length + ' models</span>';
+    }
     leg += '<span class="aa-leg-item"><span class="aa-leg-sq" style="background:var(--aa-good-bg);border:1px solid rgba(34,197,94,0.45)"></span>Most attractive quadrant</span>';
     leg += '<span class="aa-leg-item"><span class="aa-leg-line"></span>Pareto line</span>';
     leg += '<span class="aa-leg-item" style="color:var(--muted)">● API · ■ Local</span>';
@@ -2030,7 +2034,7 @@ _LB_JS = r"""
   viewBtns.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
   scopeBtns.forEach(b => b.addEventListener('click', () => {
     currentScope = b.dataset.scope || 'all';
-    scopeBtns.forEach(x => x.classList.toggle('active', x === b));
+    scopeBtns.forEach(x => x.classList.toggle('active', (x.dataset.scope || 'all') === currentScope));
     apply();
   }));
   metricBtns.forEach(b => b.addEventListener('click', () => {
@@ -2038,6 +2042,55 @@ _LB_JS = r"""
     metricBtns.forEach(x => x.classList.toggle('active', x === b));
     apply();
   }));
+
+  function updateSummary(items, isFiltered) {
+    if (champBox) {
+      if (!items.length) {
+        champBox.style.display = 'none';
+      } else {
+        champBox.style.display = '';
+        const b = items[0];
+        const ov = b.overall, oc = b._oc || {}, ci = b._config_info || {};
+        const primary = hasVisionSuite ? (b._text_score != null ? b._text_score : ov.overall_score) : ov.overall_score;
+        const visTxt = (hasVisionSuite && b._vision_score != null) ? (' · Vision ' + b._vision_score.toFixed(0) + '%') : '';
+        const tag = (isFiltered ? '#1 FILTERED LEADER' : (hasVisionSuite ? '#1 OVERALL (NO VISION)' : '#1 OVERALL LEADER'));
+        champBox.setAttribute('data-idx', String(b._idx));
+        champBox.className = 'lb-champion' + (oc.is_oc ? ' is-oc' : '');
+        champBox.innerHTML =
+          '<div class="lb-champ-left">' +
+            '<div class="lb-champ-tags"><span class="pill gold">' + esc(tag) + '</span>' + ocBadgeHtml(b, true) + deltaHtml(b) + cfgBadgeHtml(ci) + '</div>' +
+            '<div class="lb-champ-title">' + esc(b.model) + '</div>' +
+            '<div class="lb-champ-meta"><span class="quant-tag">' + esc(oc.base_quant || b.quantization) + '</span><span>' + esc(b.backend + ' · ' + b.hardware) + '</span><span>· ' + esc(b.label) + '</span></div>' +
+          '</div>' +
+          '<div class="lb-champ-right">' +
+            '<div class="lb-champ-score-box"><div class="lb-champ-score">' + primary.toFixed(2) + '%</div>' +
+            '<div class="lb-champ-sub">' + ov.cutoffs + '/' + ov.n + ' cut · ' + esc(fmtTok(ov.mean_completion_tokens)) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2) + visTxt + '</div></div>' +
+            '<span class="lb-champ-btn">Inspect &rarr;</span>' +
+          '</div>';
+      }
+    }
+    if (kpiGrid && items.length) {
+      const topOv = items.slice().sort((a, b) => (hasVisionSuite ? (b._text_score - a._text_score) : (b.overall.overall_score - a.overall.overall_score)))[0];
+      const topNr = items.slice().sort((a, b) => ((b._noref_score ?? b.overall.overall_score) - (a._noref_score ?? a.overall.overall_score)))[0];
+      const topEff = items.slice().sort((a, b) => (b.overall.token_efficiency_score - a.overall.token_efficiency_score))[0];
+      const kList = items.filter(e => typeof e.overall.mean_kernel_speedup === 'number');
+      const topK = kList.length ? kList.sort((a, b) => b.overall.mean_kernel_speedup - a.overall.mean_kernel_speedup)[0] : null;
+      const locList = items.filter(e => String(e.quantization || '').toUpperCase() !== 'API');
+      const topLoc = locList.length ? locList.sort((a, b) => (hasVisionSuite ? (b._text_score - a._text_score) : (b.overall.overall_score - a.overall.overall_score)))[0] : null;
+      const ovVal = hasVisionSuite ? topOv._text_score : topOv.overall.overall_score;
+      const c1 = '<div class="card highlight"><div class="label">' + (hasVisionSuite ? 'Top Overall (No Vision)' : 'Top Overall Score') + '</div><div class="value">' + ovVal.toFixed(2) + '%</div><div class="meta">' + esc(topOv.model + ' · ' + topOv.quantization) + '</div></div>';
+      const c2 = hasVisionSuite
+        ? '<div class="card sky-card"><div class="label">Top No-Refusals Score</div><div class="value">' + (topNr._noref_score ?? topNr.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topNr.model) + (topNr._txt_refusals ? (' · ' + topNr._txt_refusals + ' refused') : ' · 0 refusals') + '</div></div>'
+        : '<div class="card sky-card"><div class="label">Top Token-Efficiency</div><div class="value">' + topEff.overall.token_efficiency_score.toFixed(2) + '</div><div class="meta">' + esc(topEff.model + ' · ' + topEff.quantization) + '</div></div>';
+      const c3 = topLoc
+        ? '<div class="card gold-card"><div class="label">' + (hasVisionSuite ? 'Top Local Quant (No Vision)' : 'Top Local Quant #1') + '</div><div class="value">' + (hasVisionSuite ? topLoc._text_score : topLoc.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topLoc.model + ' (' + topLoc.quantization + ')') + '</div></div>'
+        : '<div class="card gold-card"><div class="label">Top Token-Efficiency</div><div class="value">' + topEff.overall.token_efficiency_score.toFixed(2) + '</div><div class="meta">' + esc(topEff.model + ' · ' + topEff.quantization) + '</div></div>';
+      const c4 = topK
+        ? '<div class="card rose-card"><div class="label">Fastest C++20 SIMD Kernel</div><div class="value">' + topK.overall.mean_kernel_speedup.toFixed(2) + '×</div><div class="meta">' + esc(topK.model) + ' · A/B verified</div></div>'
+        : '<div class="card rose-card"><div class="label">Matching Runs</div><div class="value">' + items.length + '</div><div class="meta">of ' + allData.length + ' verified runs</div></div>';
+      kpiGrid.innerHTML = c1 + c2 + c3 + c4;
+    }
+  }
 
   function apply() {
     const term = (q && q.value || '').trim().toLowerCase();
@@ -2058,7 +2111,7 @@ _LB_JS = r"""
     }[sortKey]);
     const cfgMatch = (status, hasCfg) => (!cf || (cf === 'with' && hasCfg) || (cf === status));
     const scopeMatch = (isLocal) => (currentScope === 'all' || (currentScope === 'local' && isLocal) || (currentScope === 'api' && !isLocal));
-    const filtered = allData.filter(e => {
+    const baseFiltered = allData.filter(e => {
       const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite + ' ' + ((e._oc && e._oc.tag) || '')).toLowerCase();
       const ci = e._config_info || {status: 'missing', has_config: false};
       const isLoc = String(e.quantization || '').toUpperCase() !== 'API';
@@ -2066,14 +2119,31 @@ _LB_JS = r"""
         && (!s || e.suite === s) && (!qt || e.quantization === qt)
         && (!bk || e.backend === bk) && cfgMatch(ci.status, !!ci.has_config)
         && scopeMatch(isLoc)
-        && (!po || e._pareto) && (!ocOnly || (e._oc && e._oc.is_oc));
-    }).sort((a, b) => {
+        && (!ocOnly || (e._oc && e._oc.is_oc));
+    });
+    // Compute Pareto frontier on the active filtered subset (so Local / Radiance Pareto works!)
+    const subParetoIdx = new Set();
+    baseFiltered.forEach(e => {
+      const ye = metricVal(e, paretoMetric) ?? e.overall.overall_score;
+      const xe = e.overall.mean_completion_tokens;
+      const dom = baseFiltered.some(o => {
+        if (o === e || o.suite !== e.suite) return false;
+        const yo = metricVal(o, paretoMetric) ?? o.overall.overall_score;
+        const xo = o.overall.mean_completion_tokens;
+        return yo >= ye - 1e-9 && xo <= xe + 1e-9 && (yo > ye + 1e-9 || xo < xe - 1e-9);
+      });
+      if (!dom) subParetoIdx.add(e._idx);
+    });
+    const filtered = (po ? baseFiltered.filter(e => subParetoIdx.has(e._idx)) : baseFiltered).sort((a, b) => {
       const va = getVal(a), vb = getVal(b);
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
       return String(va).localeCompare(String(vb)) * dir;
     });
+    const isFiltered = filtered.length !== allData.length;
+    updateSummary(filtered, isFiltered);
     renderPareto(filtered);
 
+    const visibleIdx = new Set(filtered.map(e => String(e._idx)));
     if (tbody) {
       const trs = Array.from(tbody.querySelectorAll('tr[data-idx]'));
       const rowVal = tr => ({
@@ -2095,13 +2165,7 @@ _LB_JS = r"""
       let rank = 1;
       trs.forEach(tr => {
         tbody.appendChild(tr);
-        const ok = (!term || tr.dataset.search.includes(term))
-          && (!s || tr.dataset.suite === s) && (!qt || tr.dataset.quant === qt)
-          && (!bk || tr.dataset.backend === bk)
-          && cfgMatch(tr.dataset.cfg || 'missing', tr.dataset.hascfg === '1')
-          && scopeMatch(tr.dataset.local === '1')
-          && (!po || tr.dataset.pareto === '1')
-          && (!ocOnly || tr.dataset.oc === '1');
+        const ok = visibleIdx.has(tr.getAttribute('data-idx'));
         tr.style.display = ok ? '' : 'none';
         if (ok) {
           const badge = tr.querySelector('.rank-badge');
@@ -2675,7 +2739,7 @@ def render_leaderboard_html(
         f'<div class="sub"><span>{hero_sub}</span></div>',
         '</div></header>',
         champ_html,
-        '<div class="grid">',
+        '<div class="grid" id="lb-kpi-grid">',
         f'<div class="card highlight"><div class="label">{c1_lbl}</div>'
         f'<div class="value">{c1_val}</div>'
         f'<div class="meta">{escape(best_score["model"]) + " · " + escape(best_oc["base_quant"]) if best_score else "no results"}{top_card_oc}</div></div>',
@@ -2685,7 +2749,7 @@ def render_leaderboard_html(
         '</div>',
         '<div class="lb-pareto-head">'
         '<h2>Pareto Frontier · Score vs. Mean Tokens (Log Scale)</h2>'
-        f'<div class="lb-pareto-ctrl">{pareto_tabs_html}<label><input type="checkbox" id="lb-pareto-zoom"> Zoom top cluster</label></div>'
+        f'<div class="lb-pareto-ctrl">{scope_chips_html}{pareto_tabs_html}<label><input type="checkbox" id="lb-pareto-zoom"> Zoom top cluster</label></div>'
         '</div>',
         f'<div class="chart-card" id="lb-pareto-box">{_multi_pareto_svg(ranked, flags)}</div>',
         '<div class="lb-toolbar-head">'
