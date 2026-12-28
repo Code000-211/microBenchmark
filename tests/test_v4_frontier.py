@@ -569,11 +569,14 @@ func (n *Node) HandleAppendEntries(args AppendEntriesArgs) AppendEntriesReply {
 		}
 	}
 	if args.LeaderCommit > n.CommitIndex {
+		lastNew := args.PrevLogIndex + len(args.Entries)
 		nc := args.LeaderCommit
-		if nc > n.LastLogIndex() {
-			nc = n.LastLogIndex()
+		if nc > lastNew {
+			nc = lastNew
 		}
-		n.CommitIndex = nc
+		if nc > n.CommitIndex {
+			n.CommitIndex = nc
+		}
 	}
 	return AppendEntriesReply{Term: n.CurrentTerm, Success: true}
 }

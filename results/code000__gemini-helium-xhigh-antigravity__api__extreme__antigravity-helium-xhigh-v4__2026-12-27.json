@@ -11,21 +11,21 @@
   "date": "2026-12-27",
   "overall": {
     "n": 64,
-    "accuracy": 0.703125,
-    "overall_score": 70.31,
-    "token_efficiency_score": 0.61,
+    "accuracy": 0.734375,
+    "overall_score": 73.44,
+    "token_efficiency_score": 0.63,
     "mean_completion_tokens": 117674.92,
     "cutoffs": 0,
-    "completed_accuracy": 0.703125,
-    "content_accuracy": 0.703125,
-    "format_accuracy": 0.75,
-    "pair_accuracy": 0.5625,
-    "test_pass_rate": 0.935119,
+    "completed_accuracy": 0.734375,
+    "content_accuracy": 0.734375,
+    "format_accuracy": 0.78125,
+    "pair_accuracy": 0.59375,
+    "test_pass_rate": 0.949405,
     "mean_wall_s": 422.839,
     "mean_kernel_speedup": 33.649
   },
   "submitter": "Code000",
-  "notes": "v4.0 Frontier Suite run via Antigravity subagent harness (not mini-swe-agent; read-only examinee, seed=42, pairs=1, n=64, 0 cutoffs). Score: 45/64 (70.31%).",
+  "notes": "v4.0 Frontier Suite run via Antigravity subagent harness (not mini-swe-agent; read-only examinee, seed=42, pairs=1, n=64, 0 cutoffs). Score: 47/64 (73.44%). Re-graded fc_raft_consensus after Raft Fig. 2 Rule 5 test fix.",
   "languages": {
     "cpp": {
       "n": 8,
@@ -38,11 +38,11 @@
     },
     "go": {
       "n": 2,
-      "accuracy": 0.0,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.0,
-      "format_accuracy": 0.0,
-      "test_pass_rate": 0.8
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
     },
     "python": {
       "n": 10,
@@ -88,11 +88,11 @@
     },
     "coding_exec": {
       "n": 16,
-      "accuracy": 0.75,
+      "accuracy": 0.875,
       "cutoffs": 0,
-      "content_accuracy": 0.75,
-      "format_accuracy": 0.125,
-      "test_pass_rate": 0.959375
+      "content_accuracy": 0.875,
+      "format_accuracy": 0.25,
+      "test_pass_rate": 0.984375
     },
     "creative": {
       "n": 2,
@@ -214,11 +214,11 @@
     },
     "fc_raft_consensus": {
       "n": 2,
-      "accuracy": 0.0,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.0,
-      "format_accuracy": 0.0,
-      "test_pass_rate": 0.8
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
     },
     "fc_sql_mvcc_window": {
       "n": 2,

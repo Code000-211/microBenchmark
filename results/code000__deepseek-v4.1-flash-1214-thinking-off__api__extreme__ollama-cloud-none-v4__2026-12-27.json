@@ -11,21 +11,21 @@
   "date": "2026-12-27",
   "overall": {
     "n": 64,
-    "accuracy": 0.234375,
-    "overall_score": 23.44,
-    "token_efficiency_score": 7.14,
+    "accuracy": 0.265625,
+    "overall_score": 26.56,
+    "token_efficiency_score": 8.09,
     "mean_completion_tokens": 2339.39,
     "cutoffs": 0,
-    "completed_accuracy": 0.234375,
-    "content_accuracy": 0.234375,
-    "format_accuracy": 0.53125,
-    "pair_accuracy": 0.125,
-    "test_pass_rate": 0.721641,
+    "completed_accuracy": 0.265625,
+    "content_accuracy": 0.265625,
+    "format_accuracy": 0.5625,
+    "pair_accuracy": 0.15625,
+    "test_pass_rate": 0.735927,
     "mean_wall_s": 11.827,
     "mean_kernel_speedup": 10.995
   },
   "submitter": "Code000",
-  "notes": "v4.0 Frontier Suite run via official microbenchmark CLI against Ollama Cloud (https://ollama.com/v1, model=deepseek-v4.1-flash:1214, reasoning_effort=none, seed=42, workers=5, --allow-exec, LoopGuard ON). Score: 15/64 (23.44%).",
+  "notes": "v4.0 Frontier Suite run via official microbenchmark CLI against Ollama Cloud (https://ollama.com/v1, model=deepseek-v4.1-flash:1214, reasoning_effort=none, seed=42, workers=5, --allow-exec, LoopGuard ON). Score: 17/64 (26.56%). Re-graded fc_raft_consensus after Raft Fig. 2 Rule 5 test fix.",
   "languages": {
     "cpp": {
       "n": 8,
@@ -38,11 +38,11 @@
     },
     "go": {
       "n": 2,
-      "accuracy": 0.0,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.0,
-      "format_accuracy": 0.0,
-      "test_pass_rate": 0.8
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
     },
     "python": {
       "n": 10,
@@ -88,11 +88,11 @@
     },
     "coding_exec": {
       "n": 16,
-      "accuracy": 0.4375,
+      "accuracy": 0.5625,
       "cutoffs": 0,
-      "content_accuracy": 0.4375,
-      "format_accuracy": 0.0625,
-      "test_pass_rate": 0.742039
+      "content_accuracy": 0.5625,
+      "format_accuracy": 0.1875,
+      "test_pass_rate": 0.767039
     },
     "creative": {
       "n": 2,
@@ -214,11 +214,11 @@
     },
     "fc_raft_consensus": {
       "n": 2,
-      "accuracy": 0.0,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.0,
-      "format_accuracy": 0.0,
-      "test_pass_rate": 0.8
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
     },
     "fc_sql_mvcc_window": {
       "n": 2,

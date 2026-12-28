@@ -756,6 +756,8 @@ func TestRaftHidden(t *testing.T) {
 		passed++
 	}
 	// 3. Stale/duplicate AppendEntries with matching prefix MUST NOT truncate newer matching entries!
+	//    Per Raft Figure 2 (AppendEntries receiver rule 5), commitIndex clamps to
+	//    min(leaderCommit, index of last new entry) = min(5, PrevLogIndex+len(Entries)) = 2.
 	f := NewNode(2)
 	f.CurrentTerm = 3
 	f.Log = append(f.Log, LogEntry{Term: 1, Cmd: "a"}, LogEntry{Term: 2, Cmd: "b"}, LogEntry{Term: 3, Cmd: "c"})
@@ -763,7 +765,7 @@ func TestRaftHidden(t *testing.T) {
 		Term: 3, LeaderID: 1, PrevLogIndex: 1, PrevLogTerm: 1,
 		Entries: []LogEntry{{Term: 2, Cmd: "b"}}, LeaderCommit: 5,
 	})
-	if ae.Success && f.LastLogIndex() == 3 && f.Log[3].Cmd == "c" && f.CommitIndex == 3 {
+	if ae.Success && f.LastLogIndex() == 3 && f.Log[3].Cmd == "c" && f.CommitIndex == 2 {
 		passed++
 	}
 	// 4. Conflicting entry DOES truncate suffix and append new entries

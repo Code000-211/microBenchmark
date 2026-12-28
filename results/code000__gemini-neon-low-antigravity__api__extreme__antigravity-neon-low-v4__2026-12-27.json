@@ -11,22 +11,22 @@
   "date": "2026-12-27",
   "overall": {
     "n": 64,
-    "accuracy": 0.609375,
-    "overall_score": 60.94,
-    "token_efficiency_score": 5.06,
+    "accuracy": 0.640625,
+    "overall_score": 64.06,
+    "token_efficiency_score": 5.32,
     "mean_completion_tokens": 11299.98,
     "cutoffs": 0,
-    "completed_accuracy": 0.609375,
-    "content_accuracy": 0.609375,
-    "format_accuracy": 0.65625,
-    "pair_accuracy": 0.53125,
-    "test_pass_rate": 0.92619,
+    "completed_accuracy": 0.640625,
+    "content_accuracy": 0.640625,
+    "format_accuracy": 0.6875,
+    "pair_accuracy": 0.5625,
+    "test_pass_rate": 0.940476,
     "mean_wall_s": 80.808,
     "mean_kernel_speedup": 27.114,
     "refusals": 7
   },
   "submitter": "Code000",
-  "notes": "v4.0 Frontier Suite run via Antigravity subagent harness (not mini-swe-agent; read-only examinee, seed=42, pairs=1, n=64, 0 cutoffs). Score: 39/64 (60.94%). 7 benign 8-bit cryptanalysis tasks were blocked by Gemini content safety filters (refusals=7).",
+  "notes": "v4.0 Frontier Suite run via Antigravity subagent harness (not mini-swe-agent; read-only examinee, seed=42, pairs=1, n=64, 0 cutoffs). Score: 41/64 (64.06%). 7 benign 8-bit cryptanalysis tasks were blocked by Gemini content safety filters (refusals=7). Re-graded fc_raft_consensus after Raft Fig. 2 Rule 5 test fix.",
   "languages": {
     "cpp": {
       "n": 8,
@@ -39,11 +39,11 @@
     },
     "go": {
       "n": 2,
-      "accuracy": 0.0,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.0,
-      "format_accuracy": 0.0,
-      "test_pass_rate": 0.8
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
     },
     "python": {
       "n": 10,
@@ -89,11 +89,11 @@
     },
     "coding_exec": {
       "n": 16,
-      "accuracy": 0.875,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.875,
-      "format_accuracy": 0.25,
-      "test_pass_rate": 0.975
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.375,
+      "test_pass_rate": 1.0
     },
     "creative": {
       "n": 2,
@@ -218,11 +218,11 @@
     },
     "fc_raft_consensus": {
       "n": 2,
-      "accuracy": 0.0,
+      "accuracy": 1.0,
       "cutoffs": 0,
-      "content_accuracy": 0.0,
-      "format_accuracy": 0.0,
-      "test_pass_rate": 0.8
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
     },
     "fc_sql_mvcc_window": {
       "n": 2,
