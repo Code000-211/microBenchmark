@@ -1,0 +1,48 @@
+# Muse-Glimmer-1.5-30B-Uncensored KTQ-v1-m695 (100% lossless f16 prefill + bf16 KV +
+# f32 checkpoints + tp-wire: exact) -- single-model extract from
+# 2x AMD Radeon AI PRO R9700 32GB (TP2) server config (Radiance 2.14.0 + ktq-2.14.0-r0.7.16;
+# RADIANCE_KTQ_PREFILL unset -> lossless f16 prefill).
+
+server:
+  host: 0.0.0.0
+  port: 8001
+
+models:
+  muse-glimmer-1.5-30b-uncensored-TP2:
+    aliases: [muse-glimmer-1.5-30b-TP2, muse-glimmer-1.5-30b, muse-glimmer-1.5, muse15, muse-glimmer-1.5-30b-uncensored, muse-glimmer-1.5-uncensored, muse15-uncensored]
+    model: /models/muse-glimmer-1.5-30b-uncensored-ktq-v1-m695-dflash2.rad
+    override-chat-template: /data/templates/muse-glimmer-1.5-30b.jinja
+    preload: true
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 2
+    p2p: on
+    tp-wire: exact
+    tp-wire-min-kb: 256
+    placement: all_vram
+    vision-tower-placement: vram
+    kv-cache-dtype: bf16
+    max-model-len: 1048576
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    prefix-cache-mib: 36864
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-slots: 32
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: f32
+    checkpoint-draft-window: true
+    num-speculative-tokens: auto
+    prefill-tail-snapshot: on
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-load: on
+    draft-depth-stop: 0.20
+    draft-depth-load-from: 2
+    draft-depth-lawless: 6
+    temp: 1.0
+    top-p: 0.95
+    top-k: 64
+    reasoning-effort-map: "off=none,minimal=low,max=xhigh"
