@@ -1,0 +1,27 @@
+server:
+  host: 0.0.0.0
+  port: 8000
+  live: true
+models:
+  mistral-5-nano-uncensored:
+    model: /staged-models/mistral-5-nano-uncensored-iq8r-rtn.rad
+    tp: 2
+    p2p: on
+    tp-wire: exact
+    placement: expert_tiered
+    host-pool-mib: 6144
+    kv-cache-dtype: fp8
+    state-cache-dtype: f32
+    embedding-placement: ram
+    vision-tower-placement: ram
+    max-model-len: 1048576
+    max-num-seqs: 3
+    max-num-batched-tokens: 4096
+    checkpoint-slots: 36
+    checkpoint-dtype: bf16
+    num-speculative-tokens: 7
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-stop: 0.9
+    draft-hybrid: on
