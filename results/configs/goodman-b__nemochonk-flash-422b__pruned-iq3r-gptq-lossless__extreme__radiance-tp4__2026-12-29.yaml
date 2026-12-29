@@ -1,0 +1,68 @@
+# NemoChonk-Flash-422B Pruned-IQ3R-GPTQ (100% lossless bf16 KV + f32 checkpoints) --
+# single-model extract from the 4x AMD Radeon AI PRO R9700 32GB (TP4, 210W/-70mV)
+# server fleet config (Radiance 2.14.0 + Wave 28 TP4 optimizations, ABI 54).
+# Other fleet models, fleet-current pool, allow-host and groups removed.
+# Relevant container env: RADIANCE_HOME, RADIANCE_IQR_MIXED_K=1,
+# RADIANCE_MOE_PREATTN_PREFETCH=1, RADIANCE_DCUT_SCHED=1.
+
+server:
+  host: 0.0.0.0
+  port: 8000
+
+scheduler:
+  warm-up: false
+  swap-hold: 30s
+  load-timeout: 180s
+
+memory:
+  gpu-headroom-mib: 128
+  host-mib: 184320
+
+models:
+  nemochonk-flash-422b-TP4:
+    model: /srv/models/nemochonk-flash-422b/nemochonk-flash-422b-pruned-iq3r-gptq.rad
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 4
+    tp-wire: exact
+    weight-prefetch: "on"
+    placement: expert_tiered
+    copyless-residents: true
+    host-pool-mib: 151552
+    weights-disk-tier: false
+    vision-tower-placement: disk
+    embedding-placement: ram
+    kv-cache-dtype: bf16
+    max-model-len: 524288
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    prefill-span: 1
+    prefill-staging: "off"
+    prefill-tail-snapshot: "on"
+    prefix-cache-mib: 24576
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-interval: 8192
+    checkpoint-slots: 64
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: f32
+    num-speculative-tokens: 3
+    draft-window: fixed
+    draft-coupling: "on"
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-stop: 0.30
+    draft-depth-load: "on"
+    draft-depth-load-from: 2
+    draft-suffix: "on"
+    plugin-options:
+      mistrallarge5:
+        draft-vocab: /srv/models/nemochonk-flash-422b/nemochonk-draft-vocab.txt
+        draft-vocab-rows: 32768
+        expert-split: width
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    reasoning-effort-map: "off=none,minimal=low,medium=high,xhigh=max"

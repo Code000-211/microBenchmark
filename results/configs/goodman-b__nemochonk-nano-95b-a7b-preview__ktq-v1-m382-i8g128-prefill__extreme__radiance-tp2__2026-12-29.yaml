@@ -1,0 +1,80 @@
+# NemoChonk-Nano-95B-A7B-Preview KTQ-v1-m382 (TP2, r0.7.15, Mistral stock sampling)
+# NON-LOSSLESS: container environment included RADIANCE_KTQ_PREFILL=i8g128
+# (r0.7.15 fixed-grid INT8 prefill clip=3.50) + checkpoint-dtype: bf16.
+# Note: nemochonk_ktq.mtp-kv-fp8 applies only to the speculative MTP draft head.
+
+env:
+  RADIANCE_KTQ_PREFILL: i8g128
+
+server:
+  host: 0.0.0.0
+  port: 8001
+
+scheduler:
+  warm-up: false
+  swap-hold: 30s
+  load-timeout: 120s
+  drain-timeout: 30s
+  max-in-flight: 8
+
+memory:
+  gpu-headroom-mib: 96
+  host-headroom-mib: 6144
+
+defaults:
+  grammar-mask-mib: 128
+
+models:
+  nemochonk-nano-TP2:
+    model: /models/nemochonk-nano-95b-a7b-preview-ktq-v1-m382.rad
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 2
+    p2p: on
+    tp-wire: exact
+    tp-wire-min-kb: 256
+    plugin-options:
+      ktqi:
+        moe-h-a8: off
+      nemochonk_ktq:
+        prefill: i8g128
+        mtp-kv-fp8: true
+    placement: all_vram
+    host-pool-mib: 0
+    vision-tower-placement: disk
+    embedding-placement: ram
+    draft-expert-placement: auto
+    kv-cache-dtype: bf16
+    state-cache-dtype: f32
+    max-model-len: 524288
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    prefill-span: 8
+    prefill-span-pass: step
+    prefill-span-first: on
+    prefill-tail-snapshot: on
+    prefix-cache-mib: 16384
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-slots: 32
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: bf16
+    checkpoint-draft-window: true
+    num-speculative-tokens: 3
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-max: 4
+    draft-depth-min: 1
+    draft-depth-stop: 0.30
+    draft-depth-load: on
+    draft-depth-load-from: 2
+    draft-suffix: on
+    draft-suffix-max: 5
+    draft-hybrid: off
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    reasoning-effort-map: "off=none,minimal=low,medium=high,xhigh=max"
