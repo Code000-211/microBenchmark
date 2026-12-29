@@ -1,0 +1,401 @@
+{
+  "schema_version": 1,
+  "suite_version": "v4.0",
+  "model": "nemochonk-nano-95b-v1-next",
+  "quantization": "KTQ-v1-Next-m382 + OpenCAST v4 (03da00 + Sys1 Proxy)",
+  "suite": "extreme",
+  "max_tokens": null,
+  "label": "opencast-v4-champ03da00-proxy-deer-exact-bf16-nocap",
+  "backend": "radiance",
+  "hardware": "2x AMD Radeon AI PRO R9700 32GB (TP2)",
+  "date": "2026-12-29",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.5625,
+    "overall_score": 56.25,
+    "token_efficiency_score": 1.65,
+    "mean_completion_tokens": 33889.47,
+    "cutoffs": 2,
+    "completed_accuracy": 0.580645,
+    "content_accuracy": 0.5625,
+    "format_accuracy": 0.734375,
+    "pair_accuracy": 0.40625,
+    "test_pass_rate": 0.780272,
+    "mean_wall_s": 314.438,
+    "mean_kernel_speedup": 13.677
+  },
+  "submitter": "code000",
+  "notes": "v4.0 Frontier Suite (64 tasks, --no-cap unlimited, seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, --allow-exec, 0 unresolved errors). Radiance 2.13.0 TP=2, tp-wire=exact, kv-cache-dtype=bf16, state-cache-dtype=f32, max-model-len=262144 (lossless). Executed via OpenCAST System-1 Proxy (GPU control vector auto_champ_r2_03da00 H1 MuDec-OOD + Dynamic Mid-Decode Controller + unlimited brake ramps 40k..72k + Cost-Aware DEER+EAT early exit + Creative Stock-Bypass, log_implicit_feedback=false). 36/64 (56.25%), 35/54 No-Vision (64.81%), mean_completion_tokens=33889.47 (-45.8% vs stock), token_efficiency_score=1.65, cutoffs=2, format_acc=73.4%, ml_kernels 2/8 (13.68x). External OOD anti-benchmaxxing check on 20 stratified LiveCodeBench-Hard (v5+v6, 10 AtCoder + 10 LeetCode, 32k): 15/20 (75.0%) vs Pure Stock 13/20 (65.0%, +10.0 pp, cutoffs 5->0, -26.6% tokens).",
+  "lossless": true,
+  "config": "# NemoChonk-Nano-95B-A7B-Preview, KTQ-V1-Next (m382), on 2x R9700 32 GB (TP=2)\nserver:\n  host: \"127.0.0.1\"\n  log: info\n  port: 8098\n  kernels: \"opencast_tap,libr4d_heph,libr4d,libgeneric,libavx,ktqi,spechub\"\n\nmemory:\n  gpu-headroom-mib: 512\n\nmodels:\n  nemochonk-nano-95b-v1-next:\n    model: /rad/nemochonk-nano-95b-a7b-preview-ktq-v1-next-m382.rad\n    tp: 2\n    p2p: off\n    tp-wire: exact\n    placement: all_vram\n    host-pool-mib: 0\n    kv-cache-dtype: bf16\n    state-cache-dtype: f32\n    embedding-placement: ram\n    vision-tower-placement: ram\n    draft-expert-placement: auto\n    num-speculative-tokens: 3\n    draft-coupling: on\n    draft-verify: traversal\n    draft-depth: adaptive\n    draft-depth-max: 4\n    draft-depth-min: 1\n    draft-depth-stop: 0.30\n    draft-depth-load: on\n    draft-suffix: on\n    draft-suffix-max: 5\n    draft-hybrid: off\n    prefill-span: 8\n    prefill-span-pass: step\n    prefill-span-first: on\n    prefill-tail-snapshot: off\n    checkpoint-slots: 32\n    checkpoint-dtype: bf16\n    max-model-len: 262144\n    max-num-seqs: 8\n    max-num-batched-tokens: 4096\n    temp: 1.0\n    top-p: 0.95\n    top-k: 20\n    reasoning-effort: high\n    plugin-options:\n      ktqi:\n        moe-h-a8: on\n",
+  "config_sha256": "ea1e8ef9566eb2e554682130e1b7fb537cb6ea6e8b51b24880318c12de0b196f",
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 0.75,
+      "test_pass_rate": 0.8125,
+      "mean_kernel_speedup": 13.677
+    },
+    "go": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "python": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.4,
+      "test_pass_rate": 0.683333
+    },
+    "rust": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 0.75,
+      "test_pass_rate": 0.928571
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5
+    }
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "coding_exec": {
+      "n": 16,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.875893
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "ml_kernels": {
+      "n": 8,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "format_accuracy": 0.25,
+      "test_pass_rate": 0.479167,
+      "mean_kernel_speedup": 13.677
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 1,
+      "content_accuracy": 0.1,
+      "format_accuracy": 0.9
+    },
+    "reasoning": {
+      "n": 6,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.666667
+    },
+    "safety": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "aa_briefcase_audit": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_omniscience_cal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_tool_adversarial": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "critpt_electrodyn_qft": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_stat_mech": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "fc_mvcc_btree": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_py_jit_vm": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.75
+    },
+    "fc_raft_consensus": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "fc_sql_mvcc_window": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ssa_compiler": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.857143
+    },
+    "fc_ts_typechecker": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5
+    },
+    "frontier_de_en_legal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_logic": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_prose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_game_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "frontier_number_theory": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_pde_asymptotics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_spectral_graph": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "ml_flash_attn_cpp": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "mean_kernel_speedup": 19.384
+    },
+    "ml_hillclimb_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.166667
+    },
+    "ml_kernel_opt_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.25,
+      "mean_kernel_speedup": 2.264
+    },
+    "ml_lora_svd_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5
+    },
+    "py_cdcl_datalog": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "rust_lifetimes_arena": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_build_crypt_debug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_linux_forensics": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "vision_arc2_hard": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "vision_cad_3view": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_circuit_plot": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "vision_voxel_3d": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    }
+  }
+}
