@@ -1,0 +1,20 @@
+# Qwen4-35B-A3B IQ8R DFlash2 - lossless (bf16 KV, exact wire, no OpenCAST)
+server:
+  host: 0.0.0.0
+  port: 8000
+  live: true
+memory:
+  gpu-headroom-mib: 512
+scheduler:
+  load-timeout: 600s
+models:
+  Qwen3.8-Flash-Next:
+    model: /models/qwen4-35b-a3b-iq8r-df2.rad
+    tp: 2
+    tp-wire: exact
+    p2p: auto
+    max-model-len: 200000
+    max-num-seqs: 8
+    kv-cache-dtype: bf16
+    control-vector: disabled
+    reasoning-effort: high
