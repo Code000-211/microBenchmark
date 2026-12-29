@@ -76,7 +76,7 @@ class TestLeaderboard(unittest.TestCase):
         evil = _sample(model="<script>alert(1)</script>", quant="IQ4R")
         html = render_leaderboard_html([evil, _sample("SafeModel", "BF16")])
         self.assertIn("<!DOCTYPE html>", html)
-        self.assertIn("Best Benchmark Results", html)
+        self.assertIn("<title>microBenchmark Leaderboard</title>", html)
         self.assertIn("IQ4R", html)
         self.assertIn("BF16", html)
         self.assertIn("Pareto Frontier", html)
@@ -172,6 +172,16 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn(".nav-dd:not([open]) > .nav-dd-menu { display: none; }", html)
         self.assertIn("position: fixed; top: 49px;", html)
 
+    def test_hero_and_champion_spotlight_are_removed(self):
+        html = render_leaderboard_html([_sample()])
+        self.assertNotIn('<header class="hero">', html)
+        self.assertNotIn('id="lb-champion"', html)
+        self.assertNotIn("const champBox", html)
+        self.assertNotIn("Best Benchmark Results", html)
+        self.assertIn('<div class="grid" id="lb-kpi-grid">', html)
+        self.assertIn("Pareto Frontier", html)
+        self.assertIn("Leaderboard Rankings", html)
+
     def test_benchmark_bars_filters_use_closed_standalone_container(self):
         html = render_leaderboard_html([_sample()])
         self.assertIn('<div class="filters filters-standalone">', html)
@@ -199,6 +209,7 @@ class TestLeaderboard(unittest.TestCase):
             'id="lb-detail-dialog" role="dialog"',
         ):
             self.assertIn(needle, html)
+        self.assertNotIn('<span class="pill">Evaluation summary</span>', html)
         meta = _aa_domain_metadata("aa_briefcase_audit")
         self.assertEqual(meta["label"], "AA-Briefcase")
         self.assertIn("18", meta["description"])
@@ -206,6 +217,33 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(cal_meta["label"], "Cal · AA-Briefcase")
         self.assertIn("disjoint", cal_meta["description"])
         self.assertTrue(_aa_domain_metadata("future_eval")["description"])
+
+    def test_aa_chart_expand_buttons_only_show_for_horizontal_overflow(self):
+        entry = _sample()
+        entry["domains"] = {
+            "aa_briefcase_audit": {"n": 2, "accuracy": 0.5, "cutoffs": 0},
+        }
+        html = render_leaderboard_html([entry])
+        for needle in (
+            'class="aa-chart-expand" data-aa-expand=',
+            'aria-label="Expand chart: ',
+            'title="Expand chart" hidden>',
+            ".aa-chart-expand[hidden] { display: none; }",
+            ".aa-chart-card.aa-has-overflow .aa-chart-head",
+            "function syncAAChartExpanders()",
+            "const overflows = scroller.scrollWidth > scroller.clientWidth;",
+            "button.hidden = !overflows;",
+            "card.classList.toggle('aa-has-overflow', overflows);",
+            "window.addEventListener('resize', syncAAChartExpanders);",
+            "openAAChartDetail(expandButton)",
+            "function openAAChartDetail(trigger)",
+            "const clone = source.cloneNode(true);",
+            "showDetail(trigger, 'chart');",
+            ".lb-detail-dialog.lb-chart-dialog { width: min(1180px, 100%); }",
+            "[paretoBox, chartBox, tbody, dynPanel, dBody]",
+        ):
+            self.assertIn(needle, html)
+        self.assertNotIn('<span class="pill">Expanded chart</span>', html)
 
     def test_current_eval_families_have_specific_summary_descriptions(self):
         results_dir = Path(__file__).resolve().parent.parent / "results"
@@ -339,12 +377,12 @@ class TestLeaderboard(unittest.TestCase):
             legacy_v2_count=len(v2),
             legacy_v1_count=len(v1),
         )
-        self.assertIn("Legacy v2 Results (64-task archive)", html_v2)
+        self.assertIn("<title>microBenchmark Legacy v2 Leaderboard</title>", html_v2)
         self.assertIn('<a class="nav-dd-item active" href="legacy-v2.html">', html_v2)
-        self.assertIn("Legacy v1 Results (52-task archive)", html_v1)
+        self.assertIn("<title>microBenchmark Legacy v1 Leaderboard</title>", html_v1)
         self.assertIn('<a class="nav-dd-item active" href="legacy-v1.html">', html_v1)
-        # OpenCAST #1 champion spotlight, stock delta, and 5 interactive layout views on legacy-v2
-        self.assertIn('id="lb-champion"', html_v2)
+        # OpenCAST badges, stock delta, and 5 interactive layout views on legacy-v2
+        self.assertNotIn('id="lb-champion"', html_v2)
         self.assertIn("⚡ OpenCAST v2.3", html_v2)
         self.assertIn("+7.81 vs Stock", html_v2)
         self.assertIn('id="lb-oc-only"', html_v2)
@@ -935,12 +973,12 @@ class TestLeaderboard(unittest.TestCase):
             legacy_v1_count=7,
         )
         html_v31 = render_leaderboard_html(v31, is_legacy=True, active_tab="v31_legacy", **nav)
-        self.assertIn("Legacy v3.1 Results (100-task archive)", html_v31)
+        self.assertIn("<title>microBenchmark Legacy v3.1 Leaderboard</title>", html_v31)
         self.assertIn(f"Legacy v3.1 ({len(v31)})", html_v31)
         self.assertIn(f"Legacy v3.0 ({len(v3)})", html_v31)
         self.assertIn("NemoChonk-Nano-95B", html_v31)
         html_v30 = render_leaderboard_html(v3, is_legacy=True, active_tab="v3_legacy", **nav)
-        self.assertIn("Legacy v3.0 Results (100-task archive)", html_v30)
+        self.assertIn("<title>microBenchmark Legacy v3.0 Leaderboard</title>", html_v30)
 
 
 if __name__ == "__main__":

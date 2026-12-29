@@ -1491,10 +1491,6 @@ body { background: var(--bg); color: var(--fg); }
   }
 }
 
-.hero { margin: 4px 0 16px; padding: 18px 22px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow); }
-.hero::before, .hero::after { display: none !important; }
-.hero h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 1.72rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 5px; background: none; -webkit-text-fill-color: currentColor; }
-.hero .sub { font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
 .pareto-svg { max-width: none !important; width: 100% !important; height: auto; display: block; }
 
 /* Clean Unified KPI Cards */
@@ -1527,29 +1523,6 @@ body { background: var(--bg); color: var(--fg); }
 }
 .pill { border-radius: 6px; font-size: 10.5px; padding: 2px 7px; }
 .quant-tag { border-radius: 6px; font-family: ui-monospace, monospace; font-size: 10.5px; }
-
-/* #1 Leader Spotlight */
-.lb-champion {
-  position: relative; overflow: hidden; cursor: pointer;
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  padding: 14px 18px; margin: 0 0 14px; box-shadow: var(--shadow);
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  transition: border-color .15s;
-}
-.lb-champion:hover { border-color: var(--muted); }
-.lb-champ-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.lb-champ-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.lb-champ-title { font-size: 1.06rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.25; }
-.lb-champ-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.lb-champ-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.lb-champ-score-box { text-align: right; }
-.lb-champ-score { font-family: ui-monospace, monospace; font-size: 1.7rem; font-weight: 750; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--fg); }
-.lb-champ-sub { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
-.lb-champ-btn {
-  border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
-  border-radius: 8px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer;
-}
-.lb-champion:hover .lb-champ-btn { border-color: var(--muted); }
 
 /* Artificial Analysis-style Full-Width Pareto Chart Panel */
 .lb-pareto-head {
@@ -1768,10 +1741,11 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 .aa-eval-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
 .aa-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; min-width: 0; }
 .aa-chart-card {
-  min-width: 0; padding: 15px 14px 8px; background: var(--card);
+  position: relative; min-width: 0; padding: 15px 14px 8px; background: var(--card);
   border: 1px solid var(--border); border-radius: 10px; box-shadow: none;
 }
 .aa-chart-head { min-height: 42px; padding: 0 3px; }
+.aa-chart-card.aa-has-overflow .aa-chart-head { padding-right: 38px; }
 .aa-chart-title { margin: 0; font-size: 13.5px; font-weight: 750; line-height: 1.3; letter-spacing: -0.01em; }
 .aa-chart-title-btn {
   appearance: none; display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
@@ -1788,9 +1762,25 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 .aa-chart-title-btn:hover .aa-chart-title-icon { color: var(--accent); border-color: var(--accent); }
 .aa-chart-title-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .aa-chart-sub { margin: 3px 0 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.aa-chart-expand {
+  position: absolute; top: 11px; right: 11px; z-index: 2;
+  width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--card-2); color: var(--muted); cursor: pointer;
+}
+.aa-chart-expand[hidden] { display: none; }
+.aa-chart-expand:hover { color: var(--fg); border-color: var(--muted); background: var(--accent-bg); }
+.aa-chart-expand:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.aa-chart-expand svg { width: 15px; height: 15px; }
 .lb-detail-backdrop { padding: 16px; }
 .lb-detail-dialog { box-sizing: border-box; }
 .lb-detail-dialog.lb-eval-dialog { width: min(680px, 100%); }
+.lb-detail-dialog.lb-chart-dialog { width: min(1180px, 100%); }
+.lb-chart-modal-sub { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.lb-chart-modal-scroll {
+  max-height: calc(90vh - 150px); overflow: auto; padding: 10px; scrollbar-width: thin;
+  background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+}
+.lb-chart-modal-scroll .aa-chart-svg { width: 100%; min-width: 560px; height: 60vh; min-height: 320px; max-height: 620px; }
 .lb-eval-summary { padding-top: 4px; }
 .lb-eval-description { margin: 0 0 16px; font-size: 0.95rem; line-height: 1.6; }
 .lb-eval-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -1802,6 +1792,9 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 @media (max-width: 560px) {
   .lb-detail-backdrop { padding: 10px; }
   .lb-detail-dialog { max-height: calc(100vh - 20px); padding: 18px; border-radius: 14px; }
+  .lb-detail-dialog.lb-chart-dialog { padding: 14px; }
+  .lb-chart-modal-scroll { max-height: calc(100vh - 180px); padding: 6px; }
+  .lb-chart-modal-scroll .aa-chart-svg { min-width: 480px; }
   .lb-eval-facts { grid-template-columns: 1fr; }
 }
 .aa-chart-unit, .aa-axis-tick { fill: var(--muted); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 9px; font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -1905,7 +1898,6 @@ _LB_JS = r"""
   const dynPanel = document.getElementById('lb-panel-dyn');
   const paretoBox = document.getElementById('lb-pareto-box');
   const chartBox = document.getElementById('lb-chart');
-  const champBox = document.getElementById('lb-champion');
   const kpiGrid = document.getElementById('lb-kpi-grid');
   const rawEl = document.getElementById('opencast-leaderboard-data');
   const viewBtns = Array.from(document.querySelectorAll('.view-btn[data-view]'));
@@ -2628,10 +2620,12 @@ _LB_JS = r"""
 
   function renderAAChart(bench, items, allItems) {
     const rows = aaChartRows(items, bench);
+    const expandButton = rows.length ? '<button type="button" class="aa-chart-expand" data-aa-expand="' + esc(bench.key) + '" aria-haspopup="dialog" aria-controls="lb-detail-dialog" aria-label="Expand chart: ' + esc(bench.label) + '" title="Expand chart" hidden>' +
+      '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7 3H3v4M13 3h4v4M7 17H3v-4M13 17h4v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '';
     const head = '<div class="aa-chart-head"><h4 class="aa-chart-title">' +
       '<button type="button" class="aa-chart-title-btn" data-aa-bench="' + esc(bench.key) + '" aria-haspopup="dialog" aria-controls="lb-detail-dialog" aria-label="View summary: ' + esc(bench.label) + '">' +
       '<span class="aa-chart-title-label">' + esc(bench.label) + '</span><span class="aa-chart-title-icon" aria-hidden="true">i</span></button></h4>' +
-      '<p class="aa-chart-sub">' + esc(aaBenchSubtitle(bench, allItems || items)) + '</p></div>';
+      '<p class="aa-chart-sub">' + esc(aaBenchSubtitle(bench, allItems || items)) + '</p>' + expandButton + '</div>';
     if (!rows.length) {
       return '<section class="aa-chart-card">' + head + '<div class="aa-chart-empty">No visible runs for this benchmark.</div></section>';
     }
@@ -2747,6 +2741,18 @@ _LB_JS = r"""
       '</aside></div></div>';
   }
 
+  function syncAAChartExpanders() {
+    if (!dynPanel || currentView !== 'aa') return;
+    dynPanel.querySelectorAll('.aa-chart-card').forEach(card => {
+      const scroller = card.querySelector('.aa-chart-scroll');
+      const button = card.querySelector('[data-aa-expand]');
+      if (!scroller || !button) return;
+      const overflows = scroller.scrollWidth > scroller.clientWidth;
+      button.hidden = !overflows;
+      card.classList.toggle('aa-has-overflow', overflows);
+    });
+  }
+
   function syncAAView() {
     if (!dynPanel) return;
     dynPanel.querySelectorAll('[data-aa-model]').forEach(box => {
@@ -2754,7 +2760,9 @@ _LB_JS = r"""
     });
     const list = dynPanel.querySelector('#aa-run-list');
     if (list) list.scrollTop = aaRunListScroll;
+    syncAAChartExpanders();
   }
+  window.addEventListener('resize', syncAAChartExpanders);
 
   function updateAARunSidebar() {
     if (!dynPanel) return;
@@ -2792,6 +2800,11 @@ _LB_JS = r"""
       }
     });
     dynPanel.addEventListener('click', ev => {
+      const expandButton = ev.target.closest('[data-aa-expand]');
+      if (expandButton) {
+        openAAChartDetail(expandButton);
+        return;
+      }
       const benchButton = ev.target.closest('[data-aa-bench]');
       if (benchButton) {
         openAABenchmarkDetail(benchButton.dataset.aaBench, benchButton);
@@ -2850,32 +2863,7 @@ _LB_JS = r"""
     apply();
   }));
 
-  function updateSummary(items, isFiltered) {
-    if (champBox) {
-      if (!items.length) {
-        champBox.style.display = 'none';
-      } else {
-        champBox.style.display = '';
-        const b = items[0];
-        const ov = b.overall, oc = b._oc || {}, ci = b._config_info || {};
-        const primary = hasVisionSuite ? (b._text_score != null ? b._text_score : ov.overall_score) : ov.overall_score;
-        const visTxt = (hasVisionSuite && b._vision_score != null) ? (' · Vision ' + b._vision_score.toFixed(0) + '%') : '';
-        const tag = (isFiltered ? '#1 FILTERED LEADER' : (hasVisionSuite ? '#1 OVERALL (NO VISION)' : '#1 OVERALL LEADER'));
-        champBox.setAttribute('data-idx', String(b._idx));
-        champBox.className = 'lb-champion' + (oc.is_oc ? ' is-oc' : '');
-        champBox.innerHTML =
-          '<div class="lb-champ-left">' +
-            '<div class="lb-champ-tags"><span class="pill gold">' + esc(tag) + '</span>' + ocBadgeHtml(b, true) + deltaHtml(b) + cfgBadgeHtml(ci) + '</div>' +
-            '<div class="lb-champ-title">' + esc(b.model) + '</div>' +
-            '<div class="lb-champ-meta"><span class="quant-tag">' + esc(oc.base_quant || b.quantization) + '</span><span>' + esc(b.backend + ' · ' + b.hardware) + '</span><span>· ' + esc(b.label) + '</span></div>' +
-          '</div>' +
-          '<div class="lb-champ-right">' +
-            '<div class="lb-champ-score-box"><div class="lb-champ-score">' + primary.toFixed(2) + '%</div>' +
-            '<div class="lb-champ-sub">' + ov.cutoffs + '/' + ov.n + ' cut · ' + esc(fmtTok(ov.mean_completion_tokens)) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2) + visTxt + '</div></div>' +
-            '<span class="lb-champ-btn">Inspect &rarr;</span>' +
-          '</div>';
-      }
-    }
+  function updateSummary(items) {
     if (kpiGrid && items.length) {
       const topOv = items.slice().sort((a, b) => (hasVisionSuite ? (b._text_score - a._text_score) : (b.overall.overall_score - a.overall.overall_score)))[0];
       const topNr = items.slice().sort((a, b) => ((b._noref_score ?? b.overall.overall_score) - (a._noref_score ?? a.overall.overall_score)))[0];
@@ -2961,8 +2949,7 @@ _LB_JS = r"""
       if (!dom) subParetoIdx.add(e._idx);
     });
     const filtered = (po ? baseFiltered.filter(e => subParetoIdx.has(e._idx)) : baseFiltered).sort((a, b) => cmpVal(getVal(a), getVal(b)));
-    const isFiltered = filtered.length !== allData.length;
-    updateSummary(filtered, isFiltered);
+    updateSummary(filtered);
     renderPareto(filtered);
 
     if (tbl) {
@@ -3061,10 +3048,14 @@ _LB_JS = r"""
   const dBody = document.getElementById('lb-detail-body');
   let detailReturnFocus = null;
 
-  function showDetail(trigger, isEval) {
+  function showDetail(trigger, dialogType) {
     if (!dBack) return;
+    const type = dialogType || 'run';
     detailReturnFocus = trigger || document.activeElement;
-    if (dDialog) dDialog.classList.toggle('lb-eval-dialog', !!isEval);
+    if (dDialog) {
+      dDialog.classList.toggle('lb-eval-dialog', type === 'eval');
+      dDialog.classList.toggle('lb-chart-dialog', type === 'chart');
+    }
     dBack.classList.add('open');
     dBack.setAttribute('aria-hidden', 'false');
     if (dClose) dClose.focus();
@@ -3197,7 +3188,7 @@ _LB_JS = r"""
     }
 
     dBody.innerHTML = html;
-    showDetail(trigger, false);
+    showDetail(trigger, 'run');
   }
 
   function openAABenchmarkDetail(key, trigger) {
@@ -3206,7 +3197,6 @@ _LB_JS = r"""
     const summary = aaBenchmarkSummary(bench);
     dTitle.textContent = bench.label;
     dBadges.innerHTML = '<span class="pill accent">' + esc(bench.group) + '</span>' +
-      '<span class="pill">Evaluation summary</span>' +
       (bench.kind === 'domain' && String(bench.key).startsWith('cal_') ? '<span class="pill">Calibration mirror</span>' : '');
     let html = '<div class="lb-eval-summary"><p class="lb-eval-description">' + esc(summary.description) + '</p>' +
       '<div class="lb-eval-facts">' +
@@ -3214,7 +3204,25 @@ _LB_JS = r"""
       '<section class="lb-eval-fact"><h4>Scoring &amp; interpretation</h4><p>' + esc(summary.scoring) + '</p></section></div>';
     if (summary.task) html += '<div class="lb-eval-task">Task family: <code>' + esc(summary.task) + '</code></div>';
     dBody.innerHTML = html + '</div>';
-    showDetail(trigger, true);
+    showDetail(trigger, 'eval');
+  }
+
+  function openAAChartDetail(trigger) {
+    const card = trigger.closest('.aa-chart-card');
+    const source = card ? card.querySelector('.aa-chart-scroll > .aa-chart-svg') : null;
+    if (!card || !source || !dBack || !dTitle || !dBadges || !dBody) return;
+    const bench = aaBenchmarks(aaCurrentItems).find(b => String(b.key) === String(trigger.dataset.aaExpand));
+    const title = card.querySelector('.aa-chart-title-label');
+    const subtitle = card.querySelector('.aa-chart-sub');
+    const clone = source.cloneNode(true);
+    clone.removeAttribute('style');
+    clone.classList.add('lb-chart-modal-svg');
+    dTitle.textContent = bench ? bench.label : (title ? title.textContent : 'Expanded chart');
+    dBadges.innerHTML = '<span class="pill accent">' + esc(bench ? bench.group : 'Evaluation') + '</span>';
+    dBody.innerHTML = '<p class="lb-chart-modal-sub">' + esc(subtitle ? subtitle.textContent : '') + '</p>' +
+      '<div class="lb-chart-modal-scroll"></div>';
+    dBody.querySelector('.lb-chart-modal-scroll').appendChild(clone);
+    showDetail(trigger, 'chart');
   }
 
   function closeDetail() {
@@ -3231,9 +3239,10 @@ _LB_JS = r"""
     if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
     if (ev.type === 'keydown') ev.preventDefault();
     const idx = parseInt(tgt.getAttribute('data-idx'), 10);
-    if (!isNaN(idx)) openDetail(idx, tgt);
+    const returnTrigger = dBody && dBody.contains(tgt) && detailReturnFocus ? detailReturnFocus : tgt;
+    if (!isNaN(idx)) openDetail(idx, returnTrigger);
   }
-  [paretoBox, chartBox, tbody, dynPanel, champBox].forEach(el => {
+  [paretoBox, chartBox, tbody, dynPanel, dBody].forEach(el => {
     if (!el) return;
     el.addEventListener('click', handleActivate);
     el.addEventListener('keydown', handleActivate);
@@ -3413,68 +3422,31 @@ def render_leaderboard_html(
     )
 
     if tab == "v32_legacy":
-        hero_title = 'Legacy v3.2 Results (64-task archive)'
-        hero_sub = (
-            'Archived submissions from the 64-task <code>v3.2</code> polyglot &amp; ML/kernel suite (pre-v4.0 frontier overhaul). '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> frontier leaderboard or earlier archives.'
-        )
         page_title = "microBenchmark Legacy v3.2 Leaderboard"
         default_ver_lbl = LEGACY_V32_VERSION
     elif tab == "v31_legacy":
-        hero_title = 'Legacy v3.1 Results (100-task archive)'
-        hero_sub = (
-            'Archived submissions from the 100-task <code>v3.1</code> polyglot &amp; ML/kernel suite. '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or earlier archives.'
-        )
         page_title = "microBenchmark Legacy v3.1 Leaderboard"
         default_ver_lbl = LEGACY_V31_VERSION
     elif tab == "v3_legacy":
-        hero_title = 'Legacy v3.0 Results (100-task archive)'
-        hero_sub = (
-            'Archived submissions from the initial 100-task <code>v3.0</code> polyglot &amp; ML/kernel suite. '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or earlier archives.'
-        )
         page_title = "microBenchmark Legacy v3.0 Leaderboard"
         default_ver_lbl = LEGACY_V3_VERSION
     elif tab == "v2":
-        hero_title = 'Legacy v2 Results (64-task archive)'
-        hero_sub = (
-            'Archived submissions from the 64-task <code>v2-legacy</code> suite (7 areas, pre-polyglot / pre-ML-kernels). '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or the 52-task <code>v1</code> archive.'
-        )
         page_title = "microBenchmark Legacy v2 Leaderboard"
         default_ver_lbl = LEGACY_V2_VERSION
     elif tab == "v1":
-        hero_title = 'Legacy v1 Results (52-task archive)'
-        hero_sub = (
-            'Archived submissions from the original 52-task <code>v1-legacy</code> suite. '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> leaderboard or the 64-task <code>v2</code> archive.'
-        )
         page_title = "microBenchmark Legacy v1 Leaderboard"
         default_ver_lbl = LEGACY_SUITE_VERSION
     elif is_any_legacy:
-        hero_title = 'Legacy Results (archives)'
-        hero_sub = (
-            'Archived submissions from earlier suite versions. '
-            '<strong>Not directly comparable</strong> to the current 64-task <code>v4.0</code> frontier leaderboard.'
-        )
         page_title = "microBenchmark Legacy Leaderboard"
         default_ver_lbl = LEGACY_SUITE_VERSION
     else:
-        hero_title = 'Best Benchmark Results (v4.0 Frontier)'
-        hero_sub = (
-            'Community leaderboard for the 64-task <code>v4.0</code> Frontier suite (4 Artificial-Analysis-inspired pillars: '
-            'FrontierMath/CritPt · FrontierCode/Terminal-Bench/DeepRSI · AA-Omniscience/Briefcase · ARC-AGI-2/Hard Vision · 54 w/ <code>--text-only</code>), '
-            'tracking <strong>Model</strong>, <strong>Quantization</strong>, <strong>Overall Score</strong> &amp; <strong>Pareto Token-Efficiency</strong>.'
-        )
         page_title = "microBenchmark Leaderboard"
         default_ver_lbl = CURRENT_SUITE_VERSION
 
-    def _oc_pill_html(ocm, lg=False):
+    def _oc_pill_html(ocm):
         if not ocm.get("is_oc"):
             return ""
-        cls = "oc-badge lg" if lg else "oc-badge"
-        return f'<span class="{cls}">⚡ {escape(ocm["tag"])}</span>'
+        return f'<span class="oc-badge">⚡ {escape(ocm["tag"])}</span>'
 
     def _delta_pill_html(ocm):
         if not ocm.get("is_oc") or ocm.get("score_delta") is None:
@@ -3485,38 +3457,6 @@ def render_leaderboard_html(
         if ocm.get("tok_pct") is not None:
             txt += f" · {ocm['tok_pct']:+.1f}% tok"
         return f'<span class="delta-pill {cls}">{escape(txt)}</span>'
-
-    champ_html = ""
-    if best_score is not None:
-        b_ov = best_score["overall"]
-        b_tv = tv_tuples[0]
-        b_primary = b_tv[0] if has_vision else b_ov["overall_score"]
-        b_ci = best_score.get("_config_info") or {"has_config": False, "status": "missing"}
-        champ_cls = "lb-champion is-oc" if best_oc["is_oc"] else "lb-champion"
-        champ_tag = "#1 OVERALL (NO VISION)" if has_vision else "#1 OVERALL LEADER"
-        champ_sub_extra = (f' · Vision {b_tv[2]:.0f}%' if (has_vision and b_tv[2] is not None) else '')
-        champ_html = (
-            f'<div class="{champ_cls}" id="lb-champion" data-idx="0" role="button" tabindex="0">'
-            '<div class="lb-champ-left">'
-            '<div class="lb-champ-tags">'
-            f'<span class="pill gold">{champ_tag}</span>'
-            f'{_oc_pill_html(best_oc, lg=True)}'
-            f'{_delta_pill_html(best_oc)}'
-            f'{render_config_badge(b_ci)}'
-            '</div>'
-            f'<div class="lb-champ-title">{escape(best_score["model"])}</div>'
-            f'<div class="lb-champ-meta"><span class="quant-tag">{escape(best_oc["base_quant"])}</span>'
-            f'<span>{escape(best_score["backend"])} · {escape(best_score["hardware"])}</span>'
-            f'<span>· {escape(best_score["label"])}</span></div>'
-            '</div>'
-            '<div class="lb-champ-right">'
-            '<div class="lb-champ-score-box">'
-            f'<div class="lb-champ-score">{_num(b_primary)}%</div>'
-            f'<div class="lb-champ-sub">{b_ov["cutoffs"]}/{b_ov["n"]} cut · {_fmt_tok_short(b_ov["mean_completion_tokens"])} tok · Eff {_num(b_ov["token_efficiency_score"])}{champ_sub_extra}</div>'
-            '</div>'
-            '<span class="lb-champ-btn">Inspect &rarr;</span>'
-            '</div></div>'
-        )
 
     top_card_oc = f' {_oc_pill_html(best_oc)}' if best_score and best_oc["is_oc"] else ""
     oc_filter_html = '<label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label>' if has_any_oc else ""
@@ -3620,11 +3560,6 @@ def render_leaderboard_html(
     total_cols = len(th_cols)
 
     body = [
-        '<header class="hero"><div>',
-        f'<h1>{hero_title}</h1>',
-        f'<div class="sub"><span>{hero_sub}</span></div>',
-        '</div></header>',
-        champ_html,
         '<div class="grid" id="lb-kpi-grid">',
         f'<div class="card highlight"><div class="label">{c1_lbl}</div>'
         f'<div class="value">{c1_val}</div>'
