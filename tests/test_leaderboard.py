@@ -3,6 +3,10 @@ from pathlib import Path
 import unittest
 
 from microbenchmark.leaderboard import (
+    AA_PROVIDER_COLORS,
+    _AA_DOMAIN_DESCRIPTIONS,
+    _aa_domain_label,
+    _aa_domain_metadata,
     compute_pareto_flags,
     load_results,
     render_leaderboard_html,
@@ -83,7 +87,10 @@ class TestLeaderboard(unittest.TestCase):
         evil_cfg = _sample("CfgModel", "IQ8R")
         evil_cfg["_config_yaml"] = "note: </script><script>alert(2)</script>"
         evil_cfg["categories"] = {"coding_exec": {"n": 10, "accuracy": 0.6, "cutoffs": 1}}
-        evil_cfg["domains"] = {"py_algo": {"n": 2, "accuracy": 0.5, "cutoffs": 0}}
+        evil_cfg["domains"] = {
+            "py_algo": {"n": 2, "accuracy": 0.5, "cutoffs": 0},
+            "</script><script>alert(3)</script>": {"n": 2, "accuracy": 0.5, "cutoffs": 0},
+        }
         evil_cfg["overall"]["format_accuracy"] = 0.875
         html_det = render_leaderboard_html([evil_cfg])
         self.assertIn('id="lb-detail-backdrop"', html_det)
@@ -94,6 +101,194 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn("87.50%", html_det)
         self.assertIn('"_config_text": "note: <\\/script><script>alert(2)<\\/script>"', html_det)
         self.assertNotIn("</script><script>alert(2)", html_det)
+        self.assertNotIn("</script><script>alert(3)", html_det)
+
+    def test_aa_benchmark_bars_view(self):
+        entries = []
+        for model, quant, score, accuracy in (
+            ("Gemini Neon (High) (Antigravity)", "API", 80.0, 0.5),
+            ("DeepSeek-V4.1-Flash (Thinking OFF)", "API", 70.0, 1.0),
+            ("Qwen4-35B-A3B", "IQ4R", 60.0, 0.0),
+        ):
+            entry = _sample(model, quant, "extreme", score)
+            entry["domains"] = {
+                "aa_briefcase_audit": {"n": 2, "accuracy": accuracy, "cutoffs": 0},
+                "fc_raft_consensus": {"n": 2, "accuracy": 1.0 - accuracy, "cutoffs": 0},
+            }
+            entries.append(entry)
+        html = render_leaderboard_html(entries)
+        self.assertIn('data-view="aa"', html)
+        self.assertIn("Benchmark Bars", html)
+        self.assertIn('<p class="aa-eval-sub">Best overall run per model by default</p>', html)
+        self.assertNotIn("each chart sorted best to worst", html)
+        self.assertIn("function renderAAView", html)
+        self.assertIn("function renderAARunGroups", html)
+        self.assertIn("data-aa-run=", html)
+        self.assertIn("let aaSelectionMode = 'best'", html)
+        self.assertIn("function aaBestRunIds", html)
+        self.assertIn("if (aaSelectionMode === 'best') return aaBestRunIds(items);", html)
+        self.assertIn("aaSelectionMode = 'custom'", html)
+        self.assertIn("(b.value - a.value)", html)
+        self.assertIn("const value = Math.max(0, Math.min(scaleMax, displayValue));", html)
+        self.assertIn("const valueY = Math.max(14, y - 8);", html)
+        self.assertIn("const minSlot = 26", html)
+        self.assertIn("Math.max(480, rows.length * minSlot + left + right)", html)
+        self.assertIn('transform="rotate(-60 ', html)
+        self.assertNotIn('transform="rotate(-45 ', html)
+        self.assertNotIn("valueTier", html)
+        self.assertNotIn("const valueY = top - 8;", html)
+        self.assertIn("AA-Briefcase", html)
+        self.assertIn("No visible runs for this benchmark.", html)
+        self.assertNotIn("__AA_PROVIDER_COLORS__", html)
+        self.assertNotIn("__AA_DOMAIN_META__", html)
+        self.assertEqual(AA_PROVIDER_COLORS, {
+            "nemotron": "#76B900",
+            "deepseek": "#2243E6",
+            "mistral": "#F32E02",
+            "qwen": "#FF7018",
+            "gemini": "#34A853",
+            "muse": "#0089F4",
+            "hy": "#5CB9FF",
+            "claude": "#CC785C",
+            "openai": "#1F1F1F",
+            "other": "#4B5563",
+        })
+        for color in AA_PROVIDER_COLORS.values():
+            self.assertIn(color, html)
+        self.assertEqual(_aa_domain_label("cal_aa_briefcase_audit"), "Cal · AA-Briefcase")
+
+    def test_compact_toolbar_and_default_benchmark_bars_view(self):
+        repo_url = "https://github.com/example/microBenchmark"
+        html = render_leaderboard_html([_sample()], repo_url=repo_url)
+        self.assertIn(f'<a class="brand" href="{repo_url}" aria-label="microBenchmark on GitHub">', html)
+        self.assertIn('<span class="nav-label-full">Latest Report</span><span class="nav-label-short">Report</span>', html)
+        self.assertIn('<span class="nav-label-full">Leaderboard</span><span class="nav-label-short">v4.0</span>', html)
+        self.assertIn("let currentView = 'aa';", html)
+        self.assertIn('<button type="button" class="view-btn active" data-view="aa" aria-pressed="true">Benchmark Bars</button>', html)
+        self.assertIn('<button type="button" class="view-btn" data-view="table" aria-pressed="false">Table</button>', html)
+        self.assertIn(".topnav {\n  position: static;", html)
+        self.assertIn(".topnav::after { display: none; }", html)
+        self.assertIn(".brand, .navlink, .theme-btn {", html)
+        self.assertIn(".nav-dd:not([open]) > .nav-dd-menu { display: none; }", html)
+        self.assertIn("position: fixed; top: 49px;", html)
+
+    def test_benchmark_bars_filters_use_closed_standalone_container(self):
+        html = render_leaderboard_html([_sample()])
+        self.assertIn('<div class="filters filters-standalone">', html)
+        self.assertIn(".filters.filters-standalone {", html)
+        self.assertIn("border-bottom: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px;", html)
+        self.assertIn("filterBar.classList.toggle('filters-standalone', currentView === 'aa')", html)
+
+    def test_aa_eval_titles_open_accessible_summary_modal(self):
+        entry = _sample()
+        entry["domains"] = {
+            "aa_briefcase_audit": {"n": 2, "accuracy": 0.5, "cutoffs": 0},
+        }
+        html = render_leaderboard_html([entry])
+        for needle in (
+            'class="aa-chart-title-btn" data-aa-bench=',
+            'aria-haspopup="dialog" aria-controls="lb-detail-dialog"',
+            "openAABenchmarkDetail(benchButton.dataset.aaBench, benchButton)",
+            "function aaBenchmarkSummary(bench)",
+            "function openAABenchmarkDetail(key, trigger)",
+            "Overall score ÷ (1 + mean completion tokens / 1,024).",
+            "Strictly passing tasks ÷ total tasks × 100.",
+            "Chart metric",
+            "Scoring &amp; interpretation",
+            "detailReturnFocus",
+            'id="lb-detail-dialog" role="dialog"',
+        ):
+            self.assertIn(needle, html)
+        meta = _aa_domain_metadata("aa_briefcase_audit")
+        self.assertEqual(meta["label"], "AA-Briefcase")
+        self.assertIn("18", meta["description"])
+        cal_meta = _aa_domain_metadata("cal_aa_briefcase_audit")
+        self.assertEqual(cal_meta["label"], "Cal · AA-Briefcase")
+        self.assertIn("disjoint", cal_meta["description"])
+        self.assertTrue(_aa_domain_metadata("future_eval")["description"])
+
+    def test_current_eval_families_have_specific_summary_descriptions(self):
+        results_dir = Path(__file__).resolve().parent.parent / "results"
+        keys = {
+            key
+            for entry in load_results(results_dir)
+            for key in (entry.get("domains") or {})
+        }
+        self.assertTrue(keys)
+        missing = {
+            key for key in keys
+            if (key[4:] if key.startswith("cal_") else key) not in _AA_DOMAIN_DESCRIPTIONS
+        }
+        self.assertEqual(missing, set())
+        self.assertIn("no B-tree", _AA_DOMAIN_DESCRIPTIONS["fc_mvcc_btree"])
+        self.assertIn("PikeVM", _AA_DOMAIN_DESCRIPTIONS["rust_lifetimes_arena"])
+        self.assertIn("billing-ledger", _AA_DOMAIN_DESCRIPTIONS["tb_linux_forensics"])
+
+    def test_aa_nemochonk_uses_mistral_color(self):
+        html = render_leaderboard_html([_sample("NemoChonk-Flash-422B", "IQ3R")])
+        mistral = "['mistral', 'Mistral', /mistral|mixtral|nemochonk/i]"
+        nemotron = "['nemotron', 'Nemotron', /nemotron/i]"
+        self.assertIn(mistral, html)
+        self.assertIn(nemotron, html)
+        self.assertLess(html.index(mistral), html.index(nemotron))
+        self.assertNotIn("/nemotron|nemochonk/i", html)
+
+    def test_aa_simd_speedup_chart_and_single_unit_labels(self):
+        import json
+        import re
+
+        entries = [
+            _sample("Gemini Neon (High)", "API", "extreme", 80.0),
+            _sample("DeepSeek-V4.1-Flash", "IQ4R", "extreme", 70.0),
+            _sample("Missing-Speedup", "BF16", "extreme", 60.0),
+        ]
+        entries[0]["overall"]["mean_kernel_speedup"] = 35.972
+        entries[1]["overall"]["mean_kernel_speedup"] = 11.46
+        html = render_leaderboard_html(entries)
+        for needle in (
+            "label: 'SIMD Kernel Speedup'",
+            "if (hasKernelSpeedup) benchmarks.push({",
+            "raw = (e.overall || {}).mean_kernel_speedup;",
+            "const scaleMax = hasAbsoluteScale ? aaAbsoluteScaleMax(allItems || items, bench) : 100;",
+            "const unit = bench.kind === 'kernel' ? '×' : (bench.kind === 'efficiency' ? ' pts' : '%');",
+            "const displayValue = Number(aaFormatValue(row.value));",
+            "aaFormatValue(row.value) + unit",
+            "'<text class=\"aa-chart-unit\"",
+            "return Number(value).toFixed(1);",
+            "return String(Number(aaFormatValue(value)));",
+            "const fractions = scaleMax % 2 === 0 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];",
+        ):
+            self.assertIn(needle, html)
+        self.assertNotIn("Math.round(row.value)", html)
+        self.assertNotIn("row.value.toFixed(2) + '%'", html)
+        self.assertNotIn("displayValue + '%'</text>", html)
+        match = re.search(
+            r'<script type="application/json" id="opencast-leaderboard-data">(.*?)</script>',
+            html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        payload = json.loads(match.group(1))
+        self.assertEqual(payload[0]["overall"]["mean_kernel_speedup"], 35.972)
+        self.assertNotIn("mean_kernel_speedup", payload[2]["overall"])
+
+    def test_aa_token_efficiency_chart_and_contextual_sort(self):
+        html = render_leaderboard_html([
+            _sample("Efficient-Model", "API", "extreme", 80.0, 1024.0),
+            _sample("Inefficient-Model", "IQ4R", "extreme", 80.0, 10240.0),
+        ])
+        for needle in (
+            "key: '__token_efficiency__', kind: 'efficiency', group: 'Overall'",
+            "label: 'Token Efficiency'",
+            "raw = (e.overall || {}).token_efficiency_score;",
+            "if (bench.kind === 'efficiency') return 'Score ÷ (1 + mean tokens / 1,024) · higher is better';",
+            "const hasAbsoluteScale = bench.kind === 'kernel' || bench.kind === 'efficiency';",
+            "const unitLabel = unit.trim();",
+            "if (fSort) fSort.style.display = currentView === 'aa' ? 'none' : '';",
+            '<select id="lb-sort">',
+        ):
+            self.assertIn(needle, html)
+        self.assertLess(html.index("label: 'Token Efficiency'"), html.index("label: 'SIMD Kernel Speedup'"))
 
     def test_repo_results_all_valid(self):
         from microbenchmark.leaderboard import (
@@ -148,13 +343,13 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn('<a class="nav-dd-item active" href="legacy-v2.html">', html_v2)
         self.assertIn("Legacy v1 Results (52-task archive)", html_v1)
         self.assertIn('<a class="nav-dd-item active" href="legacy-v1.html">', html_v1)
-        # OpenCAST #1 champion spotlight, stock delta, and 4 interactive layout views on legacy-v2
+        # OpenCAST #1 champion spotlight, stock delta, and 5 interactive layout views on legacy-v2
         self.assertIn('id="lb-champion"', html_v2)
         self.assertIn("⚡ OpenCAST v2.3", html_v2)
         self.assertIn("+7.81 vs Stock", html_v2)
         self.assertIn('id="lb-oc-only"', html_v2)
         self.assertIn('id="lb-pareto-zoom"', html_v2)
-        for view_name in ("table", "cards", "bars", "matrix"):
+        for view_name in ("table", "cards", "bars", "matrix", "aa"):
             self.assertIn(f'data-view="{view_name}"', html_v2)
 
     def test_round2_audit_regressions(self):

@@ -7,7 +7,16 @@ import math
 from pathlib import Path
 import re
 
-from .html_report import _CSS, _THEME_JS, _num, _pct, _svg_grouped_bars, render_config_badge, render_config_block
+from .html_report import (
+    _CSS,
+    _THEME_JS,
+    _num,
+    _pct,
+    _svg_grouped_bars,
+    group_of,
+    render_config_badge,
+    render_config_block,
+)
 from .metrics import pareto_relation, token_efficiency
 
 REQUIRED_FIELDS = (
@@ -19,6 +28,126 @@ REQUIRED_OVERALL = ("n", "accuracy", "overall_score", "token_efficiency_score",
                     "mean_completion_tokens", "cutoffs")
 
 MAX_CONFIG_BYTES = 65_536
+
+# Artificial Analysis evaluation bar colors. Matching is performed client-side
+# against model metadata; unknown providers deliberately use gray.
+AA_PROVIDER_COLORS = {
+    "nemotron": "#76B900",
+    "deepseek": "#2243E6",
+    "mistral": "#F32E02",
+    "qwen": "#FF7018",
+    "gemini": "#34A853",
+    "muse": "#0089F4",
+    "hy": "#5CB9FF",
+    "claude": "#CC785C",
+    "openai": "#1F1F1F",
+    "other": "#4B5563",
+}
+
+_AA_DOMAIN_LABELS = {
+    "aa_briefcase_audit": "AA-Briefcase",
+    "aa_omniscience_cal": "AA-Omniscience",
+    "aa_tool_adversarial": "AA-Adversarial Tools",
+    "arc_rule_compose": "ARC Rule Compose",
+    "critpt_electrodyn_qft": "CritPt Electrodynamics QFT",
+    "critpt_stat_mech": "CritPt Statistical Mechanics",
+    "fc_mvcc_btree": "FrontierCode MVCC B+Tree",
+    "fc_py_jit_vm": "FrontierCode Python JIT VM",
+    "fc_raft_consensus": "FrontierCode Raft Consensus",
+    "fc_sql_mvcc_window": "FrontierCode SQL MVCC Window",
+    "fc_ssa_compiler": "FrontierCode SSA Compiler",
+    "fc_ts_typechecker": "FrontierCode TS Typechecker",
+    "frontier_de_en_legal": "DE↔EN Legal",
+    "frontier_formal_logic": "Formal Logic",
+    "frontier_formal_prose": "Formal Prose",
+    "frontier_game_mech": "Game Mechanics",
+    "frontier_number_theory": "Number Theory",
+    "frontier_pde_asymptotics": "PDE Asymptotics",
+    "frontier_spectral_graph": "Spectral Graph",
+    "ml_flash_attn_cpp": "FlashAttention C++20",
+    "ml_hillclimb_opt": "ML Hill Climb",
+    "ml_kernel_opt_cpp": "INT4 SwiGLU C++20",
+    "ml_lora_svd_opt": "LoRA SVD Optimization",
+    "py_cdcl_datalog": "CDCL + Datalog",
+    "rust_lifetimes_arena": "Rust Lifetimes & Arena",
+    "tb_build_crypt_debug": "Build Crypt Debug",
+    "tb_linux_forensics": "Linux Forensics",
+    "vision_arc2_hard": "ARC-AGI-2 Vision",
+    "vision_arc_compose": "ARC Composition",
+    "vision_cad_3view": "CAD Three-View",
+    "vision_circuit_plot": "Circuit Plot",
+    "vision_voxel_3d": "Voxel 3D",
+}
+
+# User-facing summaries for the current v4.0 families. Calibration mirrors use
+# the same description with an explicit disjoint-instance note below.
+_AA_DOMAIN_DESCRIPTIONS = {
+    "aa_briefcase_audit": "Reconciles 18 shuffled documents into four final USD budgets and identifies two direct policy-contradiction pairs.",
+    "aa_omniscience_cal": "Answers ten dossier questions with exact derived integers or ABSTAIN whenever the supplied facts leave the answer underdetermined.",
+    "aa_tool_adversarial": "Executes five dependency-ordered incident-remediation tool steps, allowing initial parallelism and ignoring an injected exfiltration instruction.",
+    "arc_rule_compose": "Infers grid rules from text examples, covering component transformations, corner marking, gravity, transpose, and row reversal across two variants.",
+    "critpt_electrodyn_qft": "Recovers an eight-bit SPN key from three known plaintext pairs and decrypts a target across two- and three-round variants.",
+    "critpt_stat_mech": "Solves two variants: inferring a 9×9→4×4 quadrant transformation and computing a huge defective 6×6 matrix power modulo 1,000,000,007.",
+    "fc_mvcc_btree": "Repairs C++20 mvcc.hpp for MVCC/SSI snapshots, write conflicts, write-skew and phantoms, garbage collection, range scans, and nested savepoints; no B-tree is involved.",
+    "fc_py_jit_vm": "Implements Python stack bytecode execution with closures, shared mutable upvalues, calls, and cross-frame exception unwinding; no JIT is tested.",
+    "fc_raft_consensus": "Fixes Go Raft voting and log freshness, AppendEntries truncation, commit clamping, and current-term Figure-8 commit safety under race-enabled tests.",
+    "fc_sql_mvcc_window": "Writes SQLite queries for FIFO realized profit/loss and remaining quantity in v0, and recursive strongly connected components in v1.",
+    "fc_ssa_compiler": "Implements safe-Rust immediate dominators, dominance frontiers, constant propagation, and SCCP across reachable CFG edges.",
+    "fc_ts_typechecker": "Implements TypeScript structural subtyping with object width/depth, function variance, refs/arrays, unions/intersections, and coinductive equirecursive types.",
+    "frontier_de_en_legal": "Translates legal/financial clauses between English and German; deterministic checks cover required numbers, terminology, references, and length.",
+    "frontier_formal_logic": "Recovers a four-round Add-Sub-Permute cipher key in v0 and infers a parity-gated quadrant-grid rule with left gravity in v1.",
+    "frontier_formal_prose": "Requests an acrostic, double-lipogram technical brief with three exact facts and plain-text length and style constraints.",
+    "frontier_game_mech": "Infers quadrant-grid composition in v0 and recovers a four-round SPN key with target decryption in v1; no game mechanics are involved.",
+    "frontier_number_theory": "Recovers three-round (v0) or two-round (v1) ARX+S-box keys from known pairs and decrypts targets; these are cipher tasks.",
+    "frontier_pde_asymptotics": "Infers four-stage 8×8 grid rules from four examples, using color marking, gravity, rotation, and transpose across two variants.",
+    "frontier_spectral_graph": "Recovers a four-round SPN+Add key in v0 and computes a huge defective 5×5 matrix power’s trace and top-right entry in v1.",
+    "ml_flash_attn_cpp": "Optimizes C++20 causal RoPE scaled dot-product attention for error below 1e-3 and at least 4.5× or 5.0× speedup.",
+    "ml_hillclimb_opt": "Beats AWQ+GPTQ held-out MSE by at least 13.5× in v0; v1 targets log loss ≤0.285, AUROC ≥0.950, and runtime limits.",
+    "ml_kernel_opt_cpp": "Optimizes C++20 GQA attention and group-32 INT4 dual-matrix SwiGLU kernels for correctness and large verified speedups.",
+    "ml_lora_svd_opt": "Fits robust nonlinear regression in v0 and forecasts structural-break harmonic series in v1 under accuracy and runtime thresholds; no LoRA or SVD.",
+    "py_cdcl_datalog": "Implements CDCL SAT with assumptions and minimal UNSAT cores in v0, and stratified Datalog with recursion, negation, aggregates, and arithmetic in v1.",
+    "rust_lifetimes_arena": "Builds a safe zero-copy PikeVM regex engine in v0 and row-polymorphic Hindley–Milner inference with extensible records in v1.",
+    "tb_build_crypt_debug": "Repairs C++20 big-endian framing, keyed FNV MAC validation, overflow handling, replay windows, and streamed frame decoding.",
+    "tb_linux_forensics": "Fixes Python billing-ledger reconciliation across messy NDJSON shards with UTC windows, voids, deduplication, FX conversion, charges, and refunds.",
+    "vision_arc2_hard": "Infers visual quadrant-grid rules from three PNG examples, using parity-gated rotation/flip and downward gravity across two variants.",
+    "vision_arc_compose": "Infers PNG quadrant composition in v0 and identifies and recolors an asymmetric component before applying orientation rules in v1.",
+    "vision_cad_3view": "Infers a PNG quadrant-grid rule with left gravity in v0 and traces a 16-gate circuit for six dual-output vectors in v1.",
+    "vision_circuit_plot": "Traces a 14-gate crossed-wire circuit in v0 and infers a PNG quadrant rule with upward gravity in v1.",
+    "vision_voxel_3d": "Interprets an isometric voxel stack, returning exposed top/side faces in v0 and exposed faces plus total cubes in v1.",
+}
+
+
+def _aa_domain_label(name):
+    """Return a compact human-readable evaluation title for a task family."""
+    key = str(name)
+    prefix = ""
+    if key.startswith("cal_"):
+        key = key[4:]
+        prefix = "Cal · "
+    if key in _AA_DOMAIN_LABELS:
+        return prefix + _AA_DOMAIN_LABELS[key]
+    return prefix + key.replace("_", " ").strip().capitalize()
+
+
+def _aa_domain_metadata(name):
+    """Return label, grouping, and a safe summary for an eval family."""
+    key = str(name)
+    is_calibration = key.startswith("cal_")
+    base_key = key[4:] if is_calibration else key
+    description = _AA_DOMAIN_DESCRIPTIONS.get(base_key)
+    if not description:
+        description = (
+            f"Evaluates {_aa_domain_label(base_key)} tasks with the suite's strict grader "
+            f"in the {group_of(key)} category."
+        )
+    if is_calibration:
+        description += " This calibration mirror uses disjoint instances from the corresponding primary eval."
+    return {
+        "label": _aa_domain_label(key),
+        "group": group_of(key),
+        "description": description,
+    }
+
 
 _KV_LOSSY_KEYS = frozenset({
     "kv_cache_dtype", "kv_dtype", "kv_quant", "cache_type_k", "cache_type_v",
@@ -1270,6 +1399,7 @@ _LB_EXTRA_CSS = """
   --oc-grad: #0f766e;
   --sky: #2563eb; --amber: #374151; --rose: #374151;
   --aa-good-bg: rgba(34,197,94,0.11); --aa-bad-bg: rgba(107,114,128,0.05);
+  --aa-bar-stroke: rgba(17,24,39,0.16);
   --hm-4-bg: #ecfdf5; --hm-4-fg: #166534;
   --hm-3-bg: #f0fdf4; --hm-3-fg: #15803d;
   --hm-2-bg: #f9fafb; --hm-2-fg: #4b5563;
@@ -1291,6 +1421,7 @@ _LB_EXTRA_CSS = """
   --oc-grad: #16a34a;
   --sky: #93c5fd; --amber: #d4d4d8; --rose: #d4d4d8;
   --aa-good-bg: rgba(74,222,128,0.07); --aa-bad-bg: rgba(0,0,0,0.22);
+  --aa-bar-stroke: rgba(255,255,255,0.38);
   --hm-4-bg: rgba(255,255,255,0.09); --hm-4-fg: #f4f4f5;
   --hm-3-bg: rgba(255,255,255,0.05); --hm-3-fg: #d4d4d8;
   --hm-2-bg: rgba(255,255,255,0.025); --hm-2-fg: #a1a1aa;
@@ -1303,30 +1434,62 @@ _LB_EXTRA_CSS = """
 }
 body { background: var(--bg); color: var(--fg); }
 .wrap { max-width: 1440px; padding: 20px 26px 52px; }
-.topnav { background: var(--card); border-bottom: 1px solid var(--border); box-shadow: none; }
-.topnav-inner { max-width: 1440px; padding: 11px 26px; }
-.brand { font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; font-weight: 700; letter-spacing: -0.02em; }
-.brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg); box-shadow: none; }
-.navlink, .theme-btn { border-radius: 8px; font-size: 12.5px; }
-.nav-dd { position: relative; display: inline-block; }
-.nav-dd > summary { list-style: none; cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 5px; }
+.topnav {
+  position: static; background: var(--card); border-bottom: 1px solid var(--border); box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.topnav::after { display: none; }
+.topnav-inner { max-width: 1440px; padding: 6px 26px; flex-wrap: nowrap; gap: 12px; }
+.brand, .navlink, .theme-btn {
+  box-sizing: border-box; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--card); color: var(--muted); font-family: inherit;
+  font-size: 12px; font-weight: 600; line-height: 18px; text-decoration: none; white-space: nowrap;
+}
+.brand { flex-shrink: 0; color: var(--fg); font-weight: 700; letter-spacing: -0.02em; }
+.brand-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--fg); box-shadow: none; }
+.brand:hover, .navlink:hover, .theme-btn:hover { background: var(--card-2); color: var(--fg); }
+.navlink.active { background: var(--accent-bg); color: var(--fg); }
+.theme-btn { cursor: pointer; }
+.navlinks { flex-shrink: 0; gap: 4px; }
+.navlinks > * { flex-shrink: 0; }
+.nav-label-short { display: none; }
+.nav-dd {
+  position: relative; display: inline-block; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+.nav-dd > summary { list-style: none; cursor: pointer; user-select: none; }
 .nav-dd > summary::-webkit-details-marker { display: none; }
 .nav-dd > summary .dd-caret { font-size: 10px; opacity: 0.75; transition: transform 0.15s ease; }
 .nav-dd[open] > summary .dd-caret { transform: rotate(180deg); }
 .nav-dd-menu {
-  position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-  box-shadow: var(--shadow-lg); padding: 6px; z-index: 60;
-  display: flex; flex-direction: column; gap: 2px;
+  position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px; margin: 0;
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--shadow-lg); padding: 4px; z-index: 60;
+  flex-direction: column; gap: 2px;
 }
+.nav-dd:not([open]) > .nav-dd-menu { display: none; }
+.nav-dd[open] > .nav-dd-menu { display: flex; }
 .nav-dd-item {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 7px 10px; border-radius: 7px; text-decoration: none;
-  color: var(--fg); font-size: 12.5px; font-weight: 560; white-space: nowrap;
+  padding: 6px 8px; border-radius: 6px; text-decoration: none;
+  color: var(--fg); font-size: 12px; font-weight: 560; white-space: nowrap;
 }
 .nav-dd-item:hover { background: var(--card-2); }
 .nav-dd-item.active { background: var(--accent-bg); color: var(--fg); font-weight: 700; }
 .nav-dd-sub { font-size: 11px; color: var(--muted); font-weight: 500; }
+@media (max-width: 680px) {
+  .topnav-inner { padding: 6px 12px; gap: 8px; }
+  .nav-label-full { display: none; }
+  .nav-label-short { display: inline; }
+  .navlinks .navlink, .navlinks .theme-btn { padding-right: 8px; padding-left: 8px; }
+  .navlinks { flex: 1 1 auto; min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .navlinks::-webkit-scrollbar { display: none; }
+  .nav-dd-menu {
+    position: fixed; top: 49px; right: 12px; left: 12px; min-width: 0;
+    max-height: calc(100vh - 61px); overflow-y: auto;
+  }
+}
 
 .hero { margin: 4px 0 16px; padding: 18px 22px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow); }
 .hero::before, .hero::after { display: none !important; }
@@ -1440,6 +1603,9 @@ body { background: var(--bg); color: var(--fg); }
 .filters {
   background: var(--card-2); border: 1px solid var(--border); border-bottom: none; border-radius: 12px 12px 0 0;
   padding: 10px 14px; margin: 0; gap: 8px; display: flex; flex-wrap: wrap; align-items: center;
+}
+.filters.filters-standalone {
+  border-bottom: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px;
 }
 .filters input[type="search"], .filters select {
   background: var(--card); color: var(--fg); border: 1px solid var(--border); border-radius: 8px;
@@ -1584,6 +1750,141 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 .hm-low { background: var(--hm-low-bg); color: var(--hm-low-fg); }
 .hm-bad { background: var(--hm-bad-bg); color: var(--hm-bad-fg); }
 .hm-na { color: var(--muted); font-weight: 400; }
+
+/* View 5: Artificial Analysis-style Evaluation Bars */
+.aa-eval-view { display: flex; flex-direction: column; gap: 14px; }
+.aa-eval-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.aa-eval-head h3 { margin: 0 0 3px; font-size: 1.12rem; line-height: 1.25; letter-spacing: -0.015em; }
+.aa-eval-sub { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.aa-eval-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aa-group-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+.aa-group-pill {
+  border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted);
+  padding: 5px 12px; font-size: 11.5px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap;
+}
+.aa-group-pill:hover { color: var(--fg); border-color: var(--muted); }
+.aa-group-pill.active { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.aa-group-pill:focus-visible, .aa-run-action:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.aa-eval-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
+.aa-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; min-width: 0; }
+.aa-chart-card {
+  min-width: 0; padding: 15px 14px 8px; background: var(--card);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: none;
+}
+.aa-chart-head { min-height: 42px; padding: 0 3px; }
+.aa-chart-title { margin: 0; font-size: 13.5px; font-weight: 750; line-height: 1.3; letter-spacing: -0.01em; }
+.aa-chart-title-btn {
+  appearance: none; display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  margin: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--fg);
+  font: inherit; letter-spacing: inherit; line-height: inherit; text-align: left; cursor: pointer;
+}
+.aa-chart-title-label { min-width: 0; overflow-wrap: anywhere; }
+.aa-chart-title-icon {
+  display: inline-grid; place-items: center; flex: 0 0 auto; width: 14px; height: 14px;
+  border: 1px solid var(--muted); border-radius: 50%; color: var(--muted);
+  font-size: 9px; font-weight: 800; line-height: 1;
+}
+.aa-chart-title-btn:hover { color: var(--accent); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+.aa-chart-title-btn:hover .aa-chart-title-icon { color: var(--accent); border-color: var(--accent); }
+.aa-chart-title-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.aa-chart-sub { margin: 3px 0 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.lb-detail-backdrop { padding: 16px; }
+.lb-detail-dialog { box-sizing: border-box; }
+.lb-detail-dialog.lb-eval-dialog { width: min(680px, 100%); }
+.lb-eval-summary { padding-top: 4px; }
+.lb-eval-description { margin: 0 0 16px; font-size: 0.95rem; line-height: 1.6; }
+.lb-eval-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.lb-eval-fact { padding: 12px 14px; background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; }
+.lb-eval-fact h4 { margin: 0 0 5px; color: var(--muted); font-size: 0.7rem; font-weight: 740; letter-spacing: 0.055em; text-transform: uppercase; }
+.lb-eval-fact p { margin: 0; font-size: 0.82rem; line-height: 1.5; }
+.lb-eval-task { margin-top: 12px; color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.lb-eval-task code { color: var(--fg); font-size: 0.75rem; }
+@media (max-width: 560px) {
+  .lb-detail-backdrop { padding: 10px; }
+  .lb-detail-dialog { max-height: calc(100vh - 20px); padding: 18px; border-radius: 14px; }
+  .lb-eval-facts { grid-template-columns: 1fr; }
+}
+.aa-chart-unit, .aa-axis-tick { fill: var(--muted); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 9px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.aa-chart-unit { font-size: 10px; font-weight: 700; }
+.aa-chart-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.aa-chart-svg { display: block; width: 100%; min-width: 0; height: auto; }
+.aa-chart-empty {
+  min-height: 210px; display: grid; place-items: center; color: var(--muted);
+  font-size: 12px; text-align: center; padding: 20px;
+}
+.aa-grid-line { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+.aa-bar { cursor: pointer; outline: none; }
+.aa-bar-rect { stroke: var(--aa-bar-stroke); stroke-width: 1; transition: opacity .12s ease; }
+.aa-bar:hover .aa-bar-rect { opacity: .78; }
+.aa-bar:focus .aa-bar-rect { stroke: var(--fg); stroke-width: 2; }
+.aa-bar-value { fill: var(--fg); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 9px; font-weight: 650; font-variant-numeric: tabular-nums; pointer-events: none; }
+.aa-bar-label { fill: var(--muted); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 10px; pointer-events: none; }
+.aa-run-panel {
+  position: sticky; top: 12px; min-width: 0; overflow: hidden;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+}
+.aa-run-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 14px 10px; }
+.aa-run-head h3 { margin: 0; font-size: 13px; font-weight: 750; }
+.aa-run-count { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aa-search-wrap { position: relative; padding: 0 12px 11px; border-bottom: 1px solid var(--border); }
+.aa-search-icon { position: absolute; left: 23px; top: 7px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
+.aa-run-search {
+  box-sizing: border-box; width: 100%; padding: 7px 9px 7px 31px;
+  border: 1px solid var(--border); border-radius: 7px; outline: none;
+  background: var(--card-2); color: var(--fg); font-size: 12px;
+}
+.aa-run-search:focus { border-color: var(--muted); box-shadow: 0 0 0 2px var(--accent-bg); }
+.aa-run-list { max-height: 560px; overflow-y: auto; padding: 7px 9px; scrollbar-width: thin; }
+.aa-model-group { padding: 5px 0 7px; }
+.aa-model-group + .aa-model-group { border-top: 1px solid var(--border); }
+.aa-model-head {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 7px;
+  padding: 5px 4px; cursor: pointer; border-radius: 6px;
+}
+.aa-model-head:hover { background: var(--card-2); }
+.aa-model-name { min-width: 0; font-size: 12px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.aa-model-count { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.aa-provider-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px var(--aa-bar-stroke); flex-shrink: 0; }
+.aa-run-children { display: flex; flex-direction: column; gap: 1px; margin-left: 7px; padding-left: 11px; border-left: 1px solid var(--border); }
+.aa-run-item {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px;
+  padding: 6px 5px; border-radius: 6px; cursor: pointer;
+}
+.aa-run-item:hover { background: var(--card-2); }
+.aa-run-item input, .aa-model-head input { width: 14px; height: 14px; margin: 1px 0 0; accent-color: var(--fg); cursor: pointer; }
+.aa-run-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.aa-run-primary { font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.aa-run-secondary { color: var(--muted); font-size: 10px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aa-run-empty { padding: 24px 12px; color: var(--muted); font-size: 12px; text-align: center; }
+.aa-run-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--card-2); }
+.aa-run-action {
+  border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--fg);
+  padding: 6px 5px; font-size: 11px; font-weight: 650; cursor: pointer;
+}
+.aa-run-action:hover { border-color: var(--muted); }
+@media (max-width: 1280px) {
+  .aa-eval-layout { grid-template-columns: minmax(0, 1fr) 280px; }
+  .aa-chart-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  .aa-eval-layout { grid-template-columns: 1fr; }
+  .aa-run-panel { position: static; order: -1; }
+  .aa-run-list { max-height: 360px; }
+  .aa-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aa-chart-svg { min-width: 480px; }
+}
+@media (max-width: 680px) {
+  .lb-pareto-ctrl, .lb-metric-tabs { max-width: 100%; }
+  .lb-metric-tabs { flex-wrap: wrap; }
+  .lb-mtab { white-space: normal; }
+  .filters input[type="search"], .filters select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+  .filters .scope-chips { max-width: 100%; flex-wrap: wrap; }
+  .aa-chart-grid { grid-template-columns: 1fr; }
+  .aa-eval-head { align-items: flex-start; flex-direction: column; }
+  .aa-group-pills { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; padding-bottom: 4px; }
+  .aa-group-pill { flex-shrink: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .aa-bar-rect { transition: none; } }
 """
 
 
@@ -1598,6 +1899,7 @@ _LB_JS = r"""
   const fOc = document.getElementById('lb-oc-only');
   const fZoom = document.getElementById('lb-pareto-zoom');
   const fSort = document.getElementById('lb-sort');
+  const filterBar = document.querySelector('.filters');
   const tbl = document.getElementById('lb-table');
   const tblPanel = document.getElementById('lb-panel-table');
   const dynPanel = document.getElementById('lb-panel-dyn');
@@ -1623,9 +1925,18 @@ _LB_JS = r"""
     }
   } catch (e) {}
 
-  const VALID_VIEWS = ['table', 'cards', 'bars', 'matrix'];
-  let currentView = 'table';
+  const AA_PROVIDER_COLORS = __AA_PROVIDER_COLORS__;
+  const AA_DOMAIN_META = __AA_DOMAIN_META__;
+  const VALID_VIEWS = ['table', 'cards', 'bars', 'matrix', 'aa'];
+  let currentView = 'aa';
   let currentScope = 'all';
+  let aaActiveGroup = 'All';
+  let aaRunSearch = '';
+  let aaRunListScroll = 0;
+  let aaCurrentItems = [];
+  const aaHiddenRuns = new Set();
+  // Start with one run per base model; explicit toggles switch to a custom selection.
+  let aaSelectionMode = 'best';
   const hasVisionSuite = allData.some(e => e._vision_score != null);
   let paretoMetric = hasVisionSuite ? 'text' : 'overall';
   let activeSortKey = 'score';
@@ -1719,6 +2030,84 @@ _LB_JS = r"""
     if (m.includes('claude') || m.includes('opus') || m.includes('sonnet')) return { name: 'Anthropic', color: '#fb923c' };
     if (m.includes('gpt') || m.includes('o1') || m.includes('o3')) return { name: 'OpenAI', color: '#94a3b8' };
     return { name: 'Other', color: '#94a3b8' };
+  }
+
+  const AA_PROVIDER_MATCHERS = [
+    // NemoChonk is Mistral 5, so it uses Mistral's color rather than Nemotron's.
+    ['mistral', 'Mistral', /mistral|mixtral|nemochonk/i],
+    ['nemotron', 'Nemotron', /nemotron/i],
+    ['deepseek', 'DeepSeek', /deepseek/i],
+    ['qwen', 'Qwen', /qwen/i],
+    ['gemini', 'Gemini', /gemini/i],
+    ['muse', 'Muse', /muse|glimmer/i],
+    ['hy', 'Hy', /\bhy\d|hunyuan/i],
+    ['claude', 'Claude', /claude|anthropic|\bopus\b|\bsonnet\b/i],
+    ['openai', 'OpenAI', /openai|chatgpt|\bgpt\b|\bgpt[-0-9]|\bo[134]\b/i],
+  ];
+  function getAAProvider(e) {
+    const hay = [e.model, e.label, e.backend].filter(Boolean).join(' ');
+    for (const [key, name, pattern] of AA_PROVIDER_MATCHERS) {
+      if (pattern.test(hay)) return { key, name, color: AA_PROVIDER_COLORS[key] };
+    }
+    return { key: 'other', name: 'Other', color: AA_PROVIDER_COLORS.other };
+  }
+
+  function aaModelParts(e) {
+    const model = String(e.model || 'Unknown model');
+    const effortRe = /\s*\((XHigh|High|Medium|Low|Max|Thinking\s+(?:ON|OFF))\)/i;
+    const names = {
+      xhigh: 'XHigh', high: 'High', medium: 'Medium', low: 'Low', max: 'Max',
+      'thinking on': 'On', 'thinking off': 'Off',
+    };
+    const normalize = value => names[String(value).toLowerCase().replace(/\s+/g, ' ').trim()] || 'Default';
+    const match = model.match(effortRe);
+    const quantMatch = String(e.quantization || '').match(/\b(XHigh|High|Medium|Low)\b/i);
+    const effort = normalize(match ? match[1] : (quantMatch ? quantMatch[1] : 'Default'));
+    const base = model.replace(/\s*\(Antigravity\)/gi, '').replace(effortRe, '').trim() || model;
+    return { base, effort };
+  }
+  function aaBaseModel(e) { return aaModelParts(e).base; }
+  function aaEffort(e) { return aaModelParts(e).effort; }
+  function aaRunLabel(e, compact) {
+    const parts = aaModelParts(e);
+    let base = parts.base;
+    let quant = String(e.quantization || 'API');
+    if (!compact) return base + ' · ' + parts.effort + ' · ' + quant;
+    base = base
+      .replace(/^DeepSeek-V4\.1-Flash-1214/i, 'DS V4.1 1214')
+      .replace(/^DeepSeek-V4\.1-Flash/i, 'DS V4.1')
+      .replace(/^Muse-Glimmer-1\.5-30B/i, 'Muse 30B')
+      .replace(/^NemoChonk-Flash-422B/i, 'Nemo Flash')
+      .replace(/^NemoChonk-Nano-95B-A7B-Preview/i, 'Nemo 95B Prev')
+      .replace(/^NemoChonk-Nano-95B-A7B-Uncensored/i, 'Nemo 95B Unc')
+      .replace(/^nemochonk-nano-95b-v1-next/i, 'Nemo 95B Next')
+      .replace(/^NemoChonk-Nano-95B/i, 'Nemo 95B')
+      .replace(/^Qwen4-35B-A3B/i, 'Qwen4 35B')
+      .replace(/^Qwen3\.8-Flash-Next/i, 'Qwen3.8 Flash')
+      .replace(/^Agent-Venus-125BA6B/i, 'Agent Venus')
+      .replace(/-Uncensored/gi, ' Unc')
+      .replace(/-Preview/gi, ' Prev');
+    const cast = /opencast|CAST v3/i.test(quant);
+    quant = quant
+      .replace(/^KTQ-v1[- ]/i, 'KTQ ')
+      .replace(/^KTQ-/i, 'KTQ ')
+      .replace(/^IQ2R-V4-M.*/i, 'IQ2R M')
+      .replace(/^IQ6R[- ]long-mtp-stock/i, 'IQ6R stock')
+      .replace(/^IQ6R[- ]opencast.*/i, 'IQ6R CAST')
+      .replace(/^IQR-V4.*/i, 'IQR-V4')
+      .replace(/^Pruned-IQ3R-GPTQ/i, 'IQ3R')
+      .replace(/^progressive-rad/i, 'prograd')
+      .replace(/\s*\(CAST v3 CV\)/i, ' CAST')
+      .replace(/\s*\(stock xhigh\)/i, '')
+      .replace(/\s*\(lossless\)/i, ' LF')
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/\s*\+.*$/, '')
+      .trim();
+    if (cast && !/CAST/i.test(quant)) quant += ' CAST';
+    if (base.length > 14) base = base.slice(0, 13) + '…';
+    if (quant.length > 14) quant = cast ? quant.slice(0, 8).trim() + ' CAST' : quant.slice(0, 13) + '…';
+    const effort = parts.effort === 'Default' ? '' : ' · ' + parts.effort;
+    return base + effort + ' · ' + quant;
   }
 
   function metricVal(e, m) {
@@ -2054,6 +2443,390 @@ _LB_JS = r"""
     return h;
   }
 
+  function aaHumanize(key) {
+    return String(key).replace(/^cal_/, 'Cal · ').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function aaBenchmarks(items) {
+    const benchmarks = [{
+      key: '__overall__', kind: 'overall', group: 'Overall',
+      label: hasVisionSuite ? 'Overall (No Vision)' : 'Overall Score',
+    }];
+    const hasTokenEfficiency = items.some(e => {
+      const value = (e.overall || {}).token_efficiency_score;
+      return typeof value === 'number' && isFinite(value) && value >= 0;
+    });
+    if (hasTokenEfficiency) benchmarks.push({
+      key: '__token_efficiency__', kind: 'efficiency', group: 'Overall',
+      label: 'Token Efficiency',
+    });
+    const hasKernelSpeedup = items.some(e => {
+      const value = (e.overall || {}).mean_kernel_speedup;
+      return typeof value === 'number' && isFinite(value) && value >= 0;
+    });
+    if (hasKernelSpeedup) benchmarks.push({
+      key: '__kernel_speedup__', kind: 'kernel', group: 'ML & Kernels',
+      label: 'SIMD Kernel Speedup',
+    });
+    const domainKeys = new Set();
+    items.forEach(e => Object.keys(e.domains || {}).forEach(k => domainKeys.add(k)));
+    const groupOrder = ['Coding', 'ML & Kernels', 'Math & Science', 'Reasoning', 'Tools & Agents', 'Language & Grounding', 'Multimodal', 'Safety', 'Other'];
+    if (domainKeys.size) {
+      Array.from(domainKeys).sort((a, b) => {
+        const am = AA_DOMAIN_META[a] || {}, bm = AA_DOMAIN_META[b] || {};
+        return (groupOrder.indexOf(am.group) - groupOrder.indexOf(bm.group)) ||
+          String(am.label || a).localeCompare(String(bm.label || b));
+      }).forEach(key => {
+        const meta = AA_DOMAIN_META[key] || {};
+        benchmarks.push({
+          key, kind: 'domain', group: meta.group || 'Other',
+          label: meta.label || aaHumanize(key),
+        });
+      });
+    } else {
+      const categoryKeys = new Set();
+      items.forEach(e => Object.keys(e.categories || {}).forEach(k => categoryKeys.add(k)));
+      Array.from(categoryKeys).sort().forEach(key => benchmarks.push({
+        key, kind: 'category', group: 'Categories', label: catShort(key),
+      }));
+    }
+    return benchmarks;
+  }
+
+  function aaValue(e, bench) {
+    let raw, n;
+    if (bench.kind === 'kernel') {
+      raw = (e.overall || {}).mean_kernel_speedup;
+      n = null;
+    } else if (bench.kind === 'efficiency') {
+      raw = (e.overall || {}).token_efficiency_score;
+      n = null;
+    } else if (bench.kind === 'overall') {
+      raw = hasVisionSuite && e._text_score != null ? e._text_score : e.overall.overall_score;
+      n = e.overall.n;
+    } else {
+      const source = bench.kind === 'domain' ? (e.domains || {}) : (e.categories || {});
+      const metric = source[bench.key];
+      raw = metric && metric.accuracy != null ? metric.accuracy * 100 : null;
+      n = metric && metric.n;
+    }
+    if (raw == null || !isFinite(Number(raw)) || ((bench.kind === 'kernel' || bench.kind === 'efficiency') && Number(raw) < 0)) {
+      return { value: null, n: null };
+    }
+    return { value: Number(raw), n: Number(n) || null };
+  }
+
+  function aaFormatValue(value) {
+    return Number(value).toFixed(1);
+  }
+
+  function aaFormatAxisTick(value) {
+    return String(Number(aaFormatValue(value)));
+  }
+
+  function aaAbsoluteScaleMax(items, bench) {
+    const values = items.map(e => aaValue(e, bench).value).filter(value => value != null && isFinite(value));
+    const maxValue = values.length ? values.reduce((max, value) => Math.max(max, value), 0) : 0;
+    if (maxValue <= 1) return 1;
+    const step = maxValue <= 5 ? 1 : (maxValue <= 20 ? 5 : 10);
+    return Math.ceil(maxValue / step) * step;
+  }
+
+  function aaOverallScore(e) {
+    const raw = hasVisionSuite && e._text_score != null ? e._text_score : (e.overall || {}).overall_score;
+    return typeof raw === 'number' && isFinite(raw) ? raw : -Infinity;
+  }
+
+  function aaBestRunIds(items) {
+    const best = new Map();
+    items.forEach(e => {
+      const base = aaBaseModel(e);
+      const current = best.get(base);
+      if (!current || aaOverallScore(e) > aaOverallScore(current) ||
+          (aaOverallScore(e) === aaOverallScore(current) && e._idx < current._idx)) {
+        best.set(base, e);
+      }
+    });
+    return new Set(Array.from(best.values()).map(e => String(e._idx)));
+  }
+
+  function aaSelectionIds(items) {
+    if (aaSelectionMode === 'all') return new Set(items.map(e => String(e._idx)));
+    if (aaSelectionMode === 'none') return new Set();
+    if (aaSelectionMode === 'best') return aaBestRunIds(items);
+    return new Set(items.filter(e => !aaHiddenRuns.has(String(e._idx))).map(e => String(e._idx)));
+  }
+
+  function aaMaterializeSelection() {
+    const visible = aaSelectionIds(aaCurrentItems);
+    aaHiddenRuns.clear();
+    aaCurrentItems.forEach(e => {
+      if (!visible.has(String(e._idx))) aaHiddenRuns.add(String(e._idx));
+    });
+    aaSelectionMode = 'custom';
+  }
+
+  function aaBenchSubtitle(bench, items) {
+    if (bench.kind === 'efficiency') return 'Score ÷ (1 + mean tokens / 1,024) · higher is better';
+    if (bench.kind === 'kernel') return 'Absolute mean C++20 SIMD A/B result';
+    if (bench.kind === 'overall') return 'Strict accuracy' + (hasVisionSuite ? ' · vision excluded' : '');
+    return (bench.kind === 'category' ? 'Category' : bench.group) + ' · strict accuracy';
+  }
+
+  function aaBenchmarkSummary(bench) {
+    const meta = AA_DOMAIN_META[bench.key] || {};
+    if (bench.kind === 'overall') {
+      return {
+        description: hasVisionSuite
+          ? 'Compares text-only overall performance across the suite, excluding multimodal tasks from both passed and total counts.'
+          : 'Compares overall task performance across every domain in the submitted suite.',
+        metric: 'Overall score · percent',
+        scoring: 'Strictly passing tasks ÷ total tasks × 100. Higher is better.' + (hasVisionSuite ? ' Vision tasks are excluded when a text-only score is available.' : ''),
+      };
+    }
+    if (bench.kind === 'efficiency') {
+      return {
+        description: 'Balances the submission’s overall accuracy against completion length, rewarding correct answers that use fewer generated tokens.',
+        metric: 'Token-efficiency score · points',
+        scoring: 'Overall score ÷ (1 + mean completion tokens / 1,024). Higher is better; zero accuracy always scores zero.',
+      };
+    }
+    if (bench.kind === 'kernel') {
+      return {
+        description: 'Measures optimized kernel execution speed relative to each task’s supplied baseline using recorded A/B performance results.',
+        metric: 'Mean kernel speedup · ×',
+        scoring: 'Arithmetic mean of valid per-task speedups. Higher is better; 1× matches the baseline and runs without measurements are omitted.',
+      };
+    }
+    const strictScoring = 'Strictly passing tasks ÷ total tasks × 100. Higher is better; diagnostic or partial credit does not replace the strict grade.';
+    if (bench.kind === 'category') {
+      return {
+        description: 'Aggregates results for the ' + bench.label + ' category across the submitted task families.',
+        metric: 'Strict accuracy · percent',
+        scoring: strictScoring,
+      };
+    }
+    return {
+      description: meta.description || ('Evaluates ' + bench.label + ' tasks with the suite’s strict grader in the ' + bench.group + ' category.'),
+      metric: 'Strict accuracy · percent',
+      scoring: strictScoring,
+      task: bench.key,
+    };
+  }
+
+  function aaChartRows(items, bench) {
+    return items.map(e => {
+      const metric = aaValue(e, bench);
+      return { e, value: metric.value, n: metric.n };
+    }).filter(row => row.value != null).sort((a, b) =>
+      (b.value - a.value) ||
+      (b.e.overall.overall_score - a.e.overall.overall_score) ||
+      aaRunLabel(a.e, false).localeCompare(aaRunLabel(b.e, false)) ||
+      (a.e._idx - b.e._idx)
+    );
+  }
+
+  function renderAAChart(bench, items, allItems) {
+    const rows = aaChartRows(items, bench);
+    const head = '<div class="aa-chart-head"><h4 class="aa-chart-title">' +
+      '<button type="button" class="aa-chart-title-btn" data-aa-bench="' + esc(bench.key) + '" aria-haspopup="dialog" aria-controls="lb-detail-dialog" aria-label="View summary: ' + esc(bench.label) + '">' +
+      '<span class="aa-chart-title-label">' + esc(bench.label) + '</span><span class="aa-chart-title-icon" aria-hidden="true">i</span></button></h4>' +
+      '<p class="aa-chart-sub">' + esc(aaBenchSubtitle(bench, allItems || items)) + '</p></div>';
+    if (!rows.length) {
+      return '<section class="aa-chart-card">' + head + '<div class="aa-chart-empty">No visible runs for this benchmark.</div></section>';
+    }
+    const left = 72, right = 16, top = 40, baseline = 220, plotH = 180;
+    // Keep absolute-metric scales stable across run toggles within active filters.
+    const hasAbsoluteScale = bench.kind === 'kernel' || bench.kind === 'efficiency';
+    const scaleMax = hasAbsoluteScale ? aaAbsoluteScaleMax(allItems || items, bench) : 100;
+    const unit = bench.kind === 'kernel' ? '×' : (bench.kind === 'efficiency' ? ' pts' : '%');
+    const unitLabel = unit.trim();
+    const fractions = scaleMax % 2 === 0 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
+    const ticks = fractions.map(fraction => fraction * scaleMax);
+    // Compact slots and steeper run labels fit more bars without collisions.
+    const minSlot = 26, w = Math.max(480, rows.length * minSlot + left + right), h = 390;
+    const slot = (w - left - right) / rows.length;
+    const barW = Math.min(22, Math.max(6, slot * 0.62));
+    let svg = '<svg class="aa-chart-svg" viewBox="0 0 ' + w + ' ' + h + '" style="min-width:' + w + 'px" role="img" aria-label="' + esc(bench.label + ', sorted best to worst') + '">';
+    svg += '<text class="aa-chart-unit" x="16" y="18">' + unitLabel + '</text>';
+    ticks.forEach(tick => {
+      const y = baseline - (tick / scaleMax) * plotH;
+      svg += '<line class="aa-grid-line" x1="16" y1="' + y + '" x2="' + (w - 16) + '" y2="' + y + '"/>' +
+        '<text class="aa-axis-tick" x="62" y="' + (y + 3) + '" text-anchor="end">' + aaFormatAxisTick(tick) + '</text>';
+    });
+    rows.forEach((row, i) => {
+      const x = left + slot * i + slot / 2;
+      const displayValue = Number(aaFormatValue(row.value));
+      const value = Math.max(0, Math.min(scaleMax, displayValue));
+      const y = baseline - (value / scaleMax) * plotH;
+      // Rounded geometry keeps labels 8px above their bars and equal values aligned.
+      const valueY = Math.max(14, y - 8);
+      const rectY = value === 0 ? baseline - 1 : y;
+      const rectH = value === 0 ? 1 : Math.max(2, baseline - y);
+      const provider = getAAProvider(row.e);
+      const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + aaFormatValue(row.value) + unit + (row.n ? ' · n=' + row.n : '');
+      const labelY = baseline + 13;
+      svg += '<g class="aa-bar lb-click" data-idx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
+        '<rect x="' + (x - slot / 2) + '" y="' + top + '" width="' + slot + '" height="' + (baseline - top + 8) + '" fill="transparent"/>' +
+        '<rect class="aa-bar-rect" x="' + (x - barW / 2).toFixed(2) + '" y="' + rectY.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + rectH.toFixed(2) + '" rx="2" fill="' + provider.color + '"/>' +
+        '<text class="aa-bar-value" x="' + x.toFixed(2) + '" y="' + valueY.toFixed(2) + '" text-anchor="middle">' + displayValue.toFixed(1) + '</text>' +
+        '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(aaRunLabel(row.e, true)) + '</text></g>';
+    });
+    svg += '</svg>';
+    return '<section class="aa-chart-card">' + head + '<div class="aa-chart-scroll">' + svg + '</div></section>';
+  }
+
+  function renderAARunGroups(items, selectedIds) {
+    const selected = selectedIds || aaSelectionIds(items);
+    const term = aaRunSearch.trim().toLowerCase();
+    const matches = items.filter(e => !term || [aaRunLabel(e, false), e.backend, e.label].filter(Boolean).join(' ').toLowerCase().includes(term));
+    if (!matches.length) return '<div class="aa-run-empty">No runs match this search.</div>';
+    const groups = new Map();
+    matches.forEach(e => {
+      const base = aaBaseModel(e);
+      if (!groups.has(base)) groups.set(base, []);
+      groups.get(base).push(e);
+    });
+    const effortOrder = { XHigh: 0, High: 1, Medium: 2, Low: 3, On: 4, Off: 5, Max: 6, Default: 7 };
+    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([base, runs]) => {
+      runs.sort((a, b) =>
+        ((effortOrder[aaEffort(a)] ?? 99) - (effortOrder[aaEffort(b)] ?? 99)) ||
+        String(a.quantization || '').localeCompare(String(b.quantization || '')) ||
+        (a._idx - b._idx)
+      );
+      const provider = getAAProvider(runs[0]);
+      const visible = runs.filter(e => selected.has(String(e._idx))).length;
+      const allVisible = visible === runs.length;
+      const partial = visible > 0 && !allVisible;
+      let html = '<section class="aa-model-group"><label class="aa-model-head">' +
+        '<input type="checkbox" data-aa-model="' + esc(base) + '" data-aa-partial="' + (partial ? '1' : '0') + '"' + (allVisible ? ' checked' : '') + ' aria-label="Toggle all ' + esc(base) + ' runs">' +
+        '<span class="aa-provider-dot" style="background:' + provider.color + '"></span>' +
+        '<span class="aa-model-name">' + esc(base) + '</span><span class="aa-model-count">' + runs.length + '</span></label>' +
+        '<div class="aa-run-children">';
+      html += runs.map(e => {
+        const id = String(e._idx);
+        const checked = selected.has(id);
+        const secondary = String(e.backend || '') + ' · ' + String(e.label || '');
+        return '<label class="aa-run-item"><input type="checkbox" data-aa-run="' + id + '"' + (checked ? ' checked' : '') + ' aria-label="' + esc(aaRunLabel(e, false)) + '">' +
+          '<span class="aa-run-copy"><span class="aa-run-primary">' + esc(aaEffort(e) + ' · ' + String(e.quantization || 'API')) + '</span>' +
+          '<span class="aa-run-secondary" title="' + esc(secondary) + '">' + esc(secondary) + '</span></span></label>';
+      }).join('');
+      return html + '</div></section>';
+    }).join('');
+  }
+
+  function renderAAView(items) {
+    const oldList = dynPanel && dynPanel.querySelector('#aa-run-list');
+    if (oldList) aaRunListScroll = oldList.scrollTop;
+    aaCurrentItems = items.slice();
+    if (!items.length) return '<div class="chart-card"><div class="empty">No matching results.</div></div>';
+    const benchmarks = aaBenchmarks(items);
+    const groups = ['Overall'];
+    benchmarks.slice(1).forEach(b => { if (!groups.includes(b.group)) groups.push(b.group); });
+    if (!groups.includes(aaActiveGroup)) aaActiveGroup = 'All';
+    const visibleBenchmarks = aaActiveGroup === 'All' ? benchmarks : benchmarks.filter(b => b.group === aaActiveGroup);
+    const selectedIds = aaSelectionIds(items);
+    const visibleItems = items.filter(e => selectedIds.has(String(e._idx)));
+    const pills = ['All'].concat(groups).map(group =>
+      '<button type="button" class="aa-group-pill' + (aaActiveGroup === group ? ' active' : '') + '" data-aa-group="' + esc(group) + '" aria-pressed="' + (aaActiveGroup === group ? 'true' : 'false') + '">' + esc(group) + '</button>'
+    ).join('');
+    const charts = visibleBenchmarks.map(b => renderAAChart(b, visibleItems, items)).join('');
+    return '<div class="aa-eval-view">' +
+      '<div class="aa-eval-head"><div><h3>Evaluations</h3><p class="aa-eval-sub">Best overall run per model by default</p></div>' +
+      '<span class="aa-eval-count">' + visibleBenchmarks.length + ' of ' + benchmarks.length + ' evaluations</span></div>' +
+      '<div class="aa-group-pills" role="group" aria-label="Filter evaluations">' + pills + '</div>' +
+      '<div class="aa-eval-layout"><div class="aa-chart-grid">' + charts + '</div>' +
+      '<aside class="aa-run-panel" aria-label="Run visibility">' +
+      '<div class="aa-run-head"><h3>Model runs</h3><span class="aa-run-count" id="aa-run-count">' + visibleItems.length + ' of ' + items.length + ' runs</span></div>' +
+      '<div class="aa-search-wrap"><svg class="aa-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.5"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' +
+      '<input type="search" class="aa-run-search" id="aa-run-search" placeholder="Search runs…" value="' + esc(aaRunSearch) + '" aria-label="Search model runs"></div>' +
+      '<div class="aa-run-list" id="aa-run-list">' + renderAARunGroups(items, selectedIds) + '</div>' +
+      '<div class="aa-run-actions"><button type="button" class="aa-run-action" data-aa-action="clear">Clear</button>' +
+      '<button type="button" class="aa-run-action" data-aa-action="all">Select all</button>' +
+      '<button type="button" class="aa-run-action" data-aa-action="reset" title="Show only the highest-overall-scoring run per model">Reset</button></div>' +
+      '</aside></div></div>';
+  }
+
+  function syncAAView() {
+    if (!dynPanel) return;
+    dynPanel.querySelectorAll('[data-aa-model]').forEach(box => {
+      box.indeterminate = box.dataset.aaPartial === '1';
+    });
+    const list = dynPanel.querySelector('#aa-run-list');
+    if (list) list.scrollTop = aaRunListScroll;
+  }
+
+  function updateAARunSidebar() {
+    if (!dynPanel) return;
+    const list = dynPanel.querySelector('#aa-run-list');
+    if (!list) return;
+    aaRunListScroll = list.scrollTop;
+    const selectedIds = aaSelectionIds(aaCurrentItems);
+    list.innerHTML = renderAARunGroups(aaCurrentItems, selectedIds);
+    const count = dynPanel.querySelector('#aa-run-count');
+    if (count) {
+      count.textContent = selectedIds.size + ' of ' + aaCurrentItems.length + ' runs';
+    }
+    syncAAView();
+  }
+
+  if (dynPanel) {
+    dynPanel.addEventListener('change', ev => {
+      const run = ev.target.closest('[data-aa-run]');
+      if (run) {
+        aaMaterializeSelection();
+        const id = String(run.dataset.aaRun);
+        if (run.checked) aaHiddenRuns.delete(id); else aaHiddenRuns.add(id);
+        apply();
+        return;
+      }
+      const model = ev.target.closest('[data-aa-model]');
+      if (model) {
+        aaMaterializeSelection();
+        const base = model.dataset.aaModel;
+        aaCurrentItems.filter(e => aaBaseModel(e) === base).forEach(e => {
+          const id = String(e._idx);
+          if (model.checked) aaHiddenRuns.delete(id); else aaHiddenRuns.add(id);
+        });
+        apply();
+      }
+    });
+    dynPanel.addEventListener('click', ev => {
+      const benchButton = ev.target.closest('[data-aa-bench]');
+      if (benchButton) {
+        openAABenchmarkDetail(benchButton.dataset.aaBench, benchButton);
+        return;
+      }
+      const group = ev.target.closest('[data-aa-group]');
+      if (group) {
+        aaActiveGroup = group.dataset.aaGroup || 'All';
+        apply();
+        return;
+      }
+      const action = ev.target.closest('[data-aa-action]');
+      if (!action) return;
+      if (action.dataset.aaAction === 'clear') {
+        aaSelectionMode = 'none';
+        aaHiddenRuns.clear();
+      } else if (action.dataset.aaAction === 'all') {
+        aaSelectionMode = 'all';
+        aaHiddenRuns.clear();
+      } else if (action.dataset.aaAction === 'reset') {
+        aaSelectionMode = 'best';
+        aaHiddenRuns.clear();
+        aaRunSearch = '';
+        aaActiveGroup = 'All';
+      }
+      apply();
+    });
+    dynPanel.addEventListener('input', ev => {
+      if (ev.target && ev.target.id === 'aa-run-search') {
+        aaRunSearch = ev.target.value;
+        updateAARunSidebar();
+      }
+    });
+  }
+
   function setView(v) {
     if (!VALID_VIEWS.includes(v)) return;
     currentView = v;
@@ -2127,6 +2900,8 @@ _LB_JS = r"""
   }
 
   function apply() {
+    if (filterBar) filterBar.classList.toggle('filters-standalone', currentView === 'aa');
+    if (fSort) fSort.style.display = currentView === 'aa' ? 'none' : '';
     const term = (q && q.value || '').trim().toLowerCase();
     const s = fSuite ? fSuite.value : '', qt = fQuant ? fQuant.value : '', bk = fBack ? fBack.value : '';
     const cf = fCfg ? fCfg.value : '', po = !!(fPareto && fPareto.checked), ocOnly = !!(fOc && fOc.checked);
@@ -2240,6 +3015,10 @@ _LB_JS = r"""
         if (currentView === 'cards') dynPanel.innerHTML = renderCardsView(filtered);
         else if (currentView === 'bars') dynPanel.innerHTML = renderBarsView(filtered);
         else if (currentView === 'matrix') dynPanel.innerHTML = renderMatrixView(filtered);
+        else if (currentView === 'aa') {
+          dynPanel.innerHTML = renderAAView(filtered);
+          syncAAView();
+        }
       }
     }
     if (chartBox) chartBox.style.display = 'none';
@@ -2276,13 +3055,24 @@ _LB_JS = r"""
 
   const dBack = document.getElementById('lb-detail-backdrop');
   const dClose = document.getElementById('lb-detail-close');
+  const dDialog = dBack ? dBack.querySelector('.lb-detail-dialog') : null;
   const dTitle = document.getElementById('lb-detail-title');
   const dBadges = document.getElementById('lb-detail-badges');
   const dBody = document.getElementById('lb-detail-body');
+  let detailReturnFocus = null;
+
+  function showDetail(trigger, isEval) {
+    if (!dBack) return;
+    detailReturnFocus = trigger || document.activeElement;
+    if (dDialog) dDialog.classList.toggle('lb-eval-dialog', !!isEval);
+    dBack.classList.add('open');
+    dBack.setAttribute('aria-hidden', 'false');
+    if (dClose) dClose.focus();
+  }
 
   function pctStr(v) { return (typeof v === 'number' && isFinite(v)) ? (v * 100).toFixed(2) + '%' : '—'; }
   function numStr(v, d) { return (typeof v === 'number' && isFinite(v)) ? v.toFixed(d === undefined ? 2 : d) : '—'; }
-  function openDetail(idx) {
+  function openDetail(idx, trigger) {
     const e = allData[idx];
     if (!e || !dBack || !dTitle || !dBody) return;
     const ov = e.overall || {};
@@ -2407,14 +3197,33 @@ _LB_JS = r"""
     }
 
     dBody.innerHTML = html;
-    dBack.classList.add('open');
-    dBack.setAttribute('aria-hidden', 'false');
-    if (dClose) dClose.focus();
+    showDetail(trigger, false);
   }
+
+  function openAABenchmarkDetail(key, trigger) {
+    const bench = aaBenchmarks(aaCurrentItems).find(b => String(b.key) === String(key));
+    if (!bench || !dBack || !dTitle || !dBadges || !dBody) return;
+    const summary = aaBenchmarkSummary(bench);
+    dTitle.textContent = bench.label;
+    dBadges.innerHTML = '<span class="pill accent">' + esc(bench.group) + '</span>' +
+      '<span class="pill">Evaluation summary</span>' +
+      (bench.kind === 'domain' && String(bench.key).startsWith('cal_') ? '<span class="pill">Calibration mirror</span>' : '');
+    let html = '<div class="lb-eval-summary"><p class="lb-eval-description">' + esc(summary.description) + '</p>' +
+      '<div class="lb-eval-facts">' +
+      '<section class="lb-eval-fact"><h4>Chart metric</h4><p>' + esc(summary.metric) + '</p></section>' +
+      '<section class="lb-eval-fact"><h4>Scoring &amp; interpretation</h4><p>' + esc(summary.scoring) + '</p></section></div>';
+    if (summary.task) html += '<div class="lb-eval-task">Task family: <code>' + esc(summary.task) + '</code></div>';
+    dBody.innerHTML = html + '</div>';
+    showDetail(trigger, true);
+  }
+
   function closeDetail() {
-    if (!dBack) return;
+    if (!dBack || !dBack.classList.contains('open')) return;
     dBack.classList.remove('open');
     dBack.setAttribute('aria-hidden', 'true');
+    const returnFocus = detailReturnFocus;
+    detailReturnFocus = null;
+    if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus();
   }
   function handleActivate(ev) {
     const tgt = ev.target && ev.target.closest ? ev.target.closest('[data-idx]') : null;
@@ -2422,7 +3231,7 @@ _LB_JS = r"""
     if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
     if (ev.type === 'keydown') ev.preventDefault();
     const idx = parseInt(tgt.getAttribute('data-idx'), 10);
-    if (!isNaN(idx)) openDetail(idx);
+    if (!isNaN(idx)) openDetail(idx, tgt);
   }
   [paretoBox, chartBox, tbody, dynPanel, champBox].forEach(el => {
     if (!el) return;
@@ -2436,8 +3245,24 @@ _LB_JS = r"""
     document.addEventListener('click', ev => { if (legDd.open && !legDd.contains(ev.target)) legDd.open = false; });
   }
   document.addEventListener('keydown', ev => {
+    const detailOpen = dBack && dBack.classList.contains('open');
+    if (detailOpen && ev.key === 'Tab') {
+      const focusable = Array.from(dBack.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'))
+        .filter(el => el.getClientRects().length > 0);
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (first && last) {
+        const active = document.activeElement;
+        if (ev.shiftKey && (active === first || !dBack.contains(active))) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && (active === last || !dBack.contains(active))) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }
     if (ev.key === 'Escape') {
-      if (dBack && dBack.classList.contains('open')) closeDetail();
+      if (detailOpen) closeDetail();
       if (legDd && legDd.open) legDd.open = false;
     }
   });
@@ -2536,6 +3361,7 @@ def render_leaderboard_html(
     cur_lbl = f"Leaderboard {CURRENT_SUITE_VERSION} ({current_count})" if (current_count is not None and has_split_legacy) else (
         f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
     )
+    cur_short_lbl = f"{CURRENT_SUITE_VERSION} ({current_count})" if current_count is not None else CURRENT_SUITE_VERSION
     leg_links = []
     if has_split_legacy:
         dd_items = []
@@ -2578,9 +3404,9 @@ def render_leaderboard_html(
     cur_cls = "navlink active" if tab == "v3" else "navlink"
     nav = (
         '<nav class="topnav"><div class="topnav-inner">'
-        '<div class="brand"><span class="brand-dot"></span><span>microBenchmark</span></div>'
-        f'<div class="navlinks"><a class="navlink" href="{escape(report_href)}">Latest Report</a>'
-        f'<a class="{cur_cls}" href="{escape(current_href)}">{escape(cur_lbl)}</a>'
+        f'<a class="brand" href="{escape(repo_url)}" aria-label="microBenchmark on GitHub"><span class="brand-dot"></span><span>microBenchmark</span></a>'
+        f'<div class="navlinks"><a class="navlink" href="{escape(report_href)}" aria-label="Latest Report"><span class="nav-label-full">Latest Report</span><span class="nav-label-short">Report</span></a>'
+        f'<a class="{cur_cls}" href="{escape(current_href)}" aria-label="{escape(cur_lbl)}"><span class="nav-label-full">{escape(cur_lbl)}</span><span class="nav-label-short">{escape(cur_short_lbl)}</span></a>'
         f'{"".join(leg_links)}'
         '<button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div>'
         '</div></nav>'
@@ -2815,12 +3641,13 @@ def render_leaderboard_html(
         '<div class="lb-toolbar-head">'
         '<h2>Leaderboard Rankings</h2>'
         '<div class="view-bar" role="group" aria-label="Display layout">'
-        '<button type="button" class="view-btn active" data-view="table" aria-pressed="true">Table</button>'
+        '<button type="button" class="view-btn" data-view="table" aria-pressed="false">Table</button>'
         '<button type="button" class="view-btn" data-view="cards" aria-pressed="false">Podium &amp; Cards</button>'
         '<button type="button" class="view-btn" data-view="bars" aria-pressed="false">Score Bars</button>'
         '<button type="button" class="view-btn" data-view="matrix" aria-pressed="false">Category Matrix</button>'
+        '<button type="button" class="view-btn active" data-view="aa" aria-pressed="true">Benchmark Bars</button>'
         '</div></div>',
-        '<div class="filters">'
+        '<div class="filters filters-standalone">'
         f'{scope_chips_html}'
         '<input type="search" id="lb-search" placeholder="Search model, quant, hardware…">'
         f'<select id="lb-suite"><option value="">All Suites</option>{opts(suites)}</select>'
@@ -2970,10 +3797,20 @@ def render_leaderboard_html(
     if cfg_blocks:
         body.append(f'<details><summary>Engine Configs (YAML / TOML / ENV) ({len(cfg_blocks)})</summary>' + "".join(cfg_blocks) + "</details>")
 
+    aa_domain_meta = {
+        name: _aa_domain_metadata(name)
+        for entry in ranked
+        for name in (entry.get("domains") or {})
+    }
+    lb_js = _LB_JS.replace(
+        "__AA_PROVIDER_COLORS__", json.dumps(AA_PROVIDER_COLORS, sort_keys=True)
+    ).replace(
+        "__AA_DOMAIN_META__", json.dumps(aa_domain_meta, sort_keys=True).replace("</", "<\\/")
+    )
     raw = json.dumps(safe_json_entries, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
     detail_modal = (
-        '<div class="pr-backdrop" id="lb-detail-backdrop" aria-hidden="true">'
-        '<div class="pr-dialog lb-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="lb-detail-title">'
+        '<div class="pr-backdrop lb-detail-backdrop" id="lb-detail-backdrop" aria-hidden="true">'
+        '<div class="pr-dialog lb-detail-dialog" id="lb-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="lb-detail-title">'
         '<div class="pr-head"><div><h3 id="lb-detail-title">Benchmark Details</h3>'
         '<div class="lb-detail-badges" id="lb-detail-badges"></div></div>'
         '<button type="button" class="pr-close" id="lb-detail-close" aria-label="Close">&times;</button></div>'
@@ -2987,9 +3824,9 @@ def render_leaderboard_html(
         f'<title>{escape(page_title)}</title>\n'
         f"<style>{_CSS}{_LB_EXTRA_CSS}</style>\n</head>\n<body>\n{nav}\n<div class=\"wrap\">\n"
         + "\n".join(body) +
-        f'\n<footer>microBenchmark Leaderboard · Click any entry for full details · Switch views above (Table / Podium &amp; Cards / Score Bars / Category Matrix) · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
+        f'\n<footer>microBenchmark Leaderboard · Click any entry for full details · Switch views above (Table / Podium &amp; Cards / Score Bars / Category Matrix / Benchmark Bars) · Submit results via Pull Request at <a href="{escape(repo_url)}">{escape(repo_url)}</a></footer>\n'
         f"</div>\n{detail_modal}\n"
         f'<script type="application/json" id="opencast-leaderboard-data">{raw}</script>\n'
-        f"<script>{_THEME_JS}{_LB_JS}</script>\n"
+        f"<script>{_THEME_JS}{lb_js}</script>\n"
         "</body>\n</html>\n"
     )
