@@ -1,44 +1,44 @@
-# NemoChonk-Nano-95B-A7B-Preview KTQ-v1-m382 (100% lossless bf16 KV + f32 state +
-# ktqi.moe-h-a8: off) -- single-model extract from the 2x AMD Radeon AI PRO R9700 32GB
-# (TP2) server fleet config (Radiance 2.14.0 stock ABI 54 + pure upstream radiance-ktq
-# f57968c). Other fleet models, fleet-current pool, allow-host and groups removed.
+# NemoChonk-Nano-95B-A7B-Preview KTQ-v1-m382 (100% lossless f16 prefill + bf16 KV +
+# f32 linear state + f32 checkpoints + ktqi.moe-h-a8: off, tp-wire: exact) -- single-model
+# extract from 4x AMD Radeon AI PRO R9700 32GB (TP4) server fleet config
+# (Radiance 2.14.0 + ktq-2.14.0-r0.7.16; RADIANCE_KTQ_PREFILL unset -> lossless f16 prefill).
 # Note: nemochonk_ktq.mtp-kv-fp8 applies strictly to the speculative MTP draft head
 # (trunk verifies every draft against its lossless bf16 KV cache, output distribution unchanged).
 
 server:
   host: 0.0.0.0
-  port: 8001
+  port: 8000
 
 scheduler:
   warm-up: false
   swap-hold: 30s
-  load-timeout: 120s
+  load-timeout: 180s
   drain-timeout: 30s
   max-in-flight: 8
 
 memory:
   gpu-headroom-mib: 96
-  host-headroom-mib: 6144
+  host-headroom-mib: 8192
 
 defaults:
   grammar-mask-mib: 128
 
 models:
-  nemochonk-nano-TP2:
-    model: /models/nemochonk-nano-95b-a7b-preview-ktq-v1-m382.rad
+  nemochonk-nano-TP4:
+    model: /srv/models/nemochonk-nano-m382/nemochonk-nano-95b-a7b-preview-ktq-v1-m382.rad
     preload: false
     pin: false
     priority: 10
     park: {vram: none, ram: never, restore: auto}
-    tp: 2
+    tp: 4
     p2p: on
     tp-wire: exact
-    tp-wire-min-kb: 256
     plugin-options:
       ktqi:
         moe-h-a8: off
       nemochonk_ktq:
         mtp-kv-fp8: true
+        expert-split: experts
     placement: all_vram
     host-pool-mib: 0
     vision-tower-placement: disk
@@ -49,16 +49,16 @@ models:
     max-model-len: 524288
     max-num-seqs: 8
     max-num-batched-tokens: 4096
-    prefill-span: 8
+    prefill-span: 2
     prefill-span-pass: step
     prefill-span-first: on
     prefill-tail-snapshot: on
-    prefix-cache-mib: 16384
+    prefix-cache-mib: 65536
     prefix-cache-ttl: 0
     prefix-resume: nearest
     checkpoint-slots: 32
     checkpoint-policy: geometric-backoff
-    checkpoint-dtype: bf16
+    checkpoint-dtype: f32
     checkpoint-draft-window: true
     num-speculative-tokens: 3
     draft-coupling: on
