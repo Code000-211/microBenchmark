@@ -122,7 +122,7 @@ _AA_DOMAIN_DESCRIPTIONS = {
     "opt_int4_gemv_cpp": "Continuous 0–100 pt C++20 fused sliding-window + sink GQA (v0) and group-32 INT4 dual-matrix SwiGLU GEMV (v1) scored asymptotically by A/B speedup.",
     "opt_llm_quantizer": "Continuous 0–100 pt hardware-independent outlier-aware transformer weight quantizer (<=3.625 / <=3.125 bpw) scored by activation-weighted output SQNR gain in dB.",
     "opt_lossless_codec": "Continuous 0–100 pt pure-Python lossless compression codec (zlib/gzip/bz2/lzma forbidden) on structured JSON logs (v0) and binary sensor telemetry (v1).",
-    "opt_rust_graph_sat": "Continuous 0–100 pt safe-Rust (#![forbid(unsafe_code)]) overconstrained weighted Max-3SAT (v0) and 6-community balanced graph min-bisection (v1) scored asymptotically by unsatisfied-weight / cut reduction.",
+    "opt_rust_graph_sat": "Continuous 0–100 pt safe-Rust (#![forbid(unsafe_code)]) overconstrained weighted Max-3SAT (v0) and community-free sparse random weighted graph min-bisection (v1) scored asymptotically by error/cut reduction.",
     "opt_scientific_ml": "Continuous 0–100 pt unknown-DGP sparse non-linear outlier regression (v0, log-MSE/R² curve) and structural-break multi-harmonic forecasting (v1, log-NRMSE curve).",
     "opt_ts_ast_opt": "Continuous 0–100 pt TypeScript expression/let/if AST optimizer scored by exact dynamic weighted op-cost reduction across hidden integer environments.",
     "opt_vm_superopt": "Continuous 0–100 pt deterministic Python register-IR cycle superoptimizer scored by exact VM cycle speedup under strict output equivalence.",

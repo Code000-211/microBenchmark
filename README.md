@@ -22,7 +22,7 @@ Every task is generated deterministically in pure Python stdlib and evaluated in
      - `opt_scientific_ml` — 16D sparse non-linear outlier regression (`12%` outliers, `R²`, v0) & 2-break dual-frequency harmonic time-series forecasting (`NRMSE`, v1).
   3. **`algorithms` (400 pts, Python + Rust, `agent_repo`, 5 turns, 100% HW-independent):**
      - `opt_combinatorial` — Tight-window Capacitated VRPTW (`N=60`, above **Nearest-Neighbor Greedy**, v0) & 2-Node NVLink/IB Topology-Aware MoE Expert-to-GPU Placement (`E=80, G=8`, above **Greedy-LPT**, v1).
-     - `opt_rust_graph_sat` — Safe Rust (`#![forbid(unsafe_code)]`) overconstrained random Weighted Max-3SAT (`N=240, M=1680`, v0) & 6-community Balanced Graph Min-Bisection (`N=240`, v1).
+     - `opt_rust_graph_sat` — Safe Rust (`#![forbid(unsafe_code)]`) overconstrained random Weighted Max-3SAT (`N=240, M=1680`, v0) & community-free sparse random weighted Balanced Graph Min-Bisection (`N=280`, v1).
   4. **`compilers` (400 pts, Python + TypeScript, 1-turn, 100% HW-independent):**
      - `opt_vm_superopt` — Register IR exact cycle superoptimizer (`100·(1 - (orig_cycles/opt_cycles)^-0.65)`, 3 programs incl. non-linear bitwise loop recurrence).
      - `opt_ts_ast_opt` — Expression / shadowed `let` / `if` AST dynamic weighted op-cost optimizer (`div=8, mul=3, if=2`, `100·(1 - ratio^-0.75)`).

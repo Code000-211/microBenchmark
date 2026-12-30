@@ -497,7 +497,7 @@ _RUST_MAXSAT_STARTER = r'''#![forbid(unsafe_code)]
 ///   `n_vars`: number of Boolean variables (1-indexed literals: +v means x[v-1]=true, -v means x[v-1]=false).
 ///   `clauses`: slice of `(a, b, c, weight)` weighted 3-literal clauses.
 /// Return `Vec<bool>` of length `n_vars` minimizing the total weight of UNSATISFIED clauses.
-/// Starter (all false) = 0.0 pts; score = 100 * (1 - (unsat_base / max(1, unsat_cand))^(-0.65)).
+/// Starter (all false) = 0.0 pts; score = 100 * (1 - (unsat_base / max(1, unsat_cand))^(-0.45)).
 pub fn solve_maxsat(n_vars: usize, clauses: &[(i32, i32, i32, u64)]) -> Vec<bool> {
     let _ = clauses;
     vec![false; n_vars]
@@ -566,12 +566,12 @@ fn main() {{
 
 _RUST_MINCUT_STARTER = r'''#![forbid(unsafe_code)]
 
-/// Balanced Graph Min-Bisection (Hard Multi-Community + Bridge Weighted Graph):
+/// Balanced Graph Min-Bisection (Community-Free Sparse Weighted Spin-Glass Random Graph):
 ///   `n`: even number of vertices (0..n-1).
 ///   `edges`: weighted undirected edges `(u, v, weight)`.
 /// Return `Vec<bool>` of length `n` with EXACTLY `n / 2` `true` and `n / 2` `false`,
 /// minimizing the total weight of edges crossing between `true` and `false` partitions.
-/// Starter (alternating split) = 0.0 pts; score = 100 * (1 - (base_cut / max(1, cut))^(-1.15)).
+/// Starter (alternating split) = 0.0 pts; score = 100 * (1 - (base_cut / max(1, cut))^(-2.1)).
 pub fn min_bisection(n: usize, edges: &[(usize, usize, u64)]) -> Vec<bool> {
     let _ = edges;
     (0..n).map(|i| i % 2 == 0).collect()
@@ -590,32 +590,20 @@ fn main() {{
         st ^= st << 13; st ^= st >> 7; st ^= st << 17; st
     }};
     let n: usize = {n_verts};
-    let mut perm: Vec<usize> = (0..n).collect();
-    for i in (1..n).rev() {{
-        let j = (nxt() as usize) % (i + 1);
-        perm.swap(i, j);
-    }}
-    // 6 overlapping communities + inter-community bridges + random background edges (NO trivial 2-cluster cut!)
-    let mut comm = vec![0usize; n];
-    for i in 0..n {{ comm[perm[i]] = (i * 6) / n; }}
-
+    // Community-free sparse random weighted graph (p = 6.5%, Zipfian heavy-tailed weights -> rugged spin-glass landscape!)
     let mut edges: Vec<(usize, usize, u64)> = Vec::new();
     let mut base_cut: u64 = 0;
     for u in 0..n {{
         for v in (u + 1)..n {{
-            let cu = comm[u];
-            let cv = comm[v];
-            let p = nxt() % 1000;
-            let w_opt = if cu == cv && p < 220 {{
-                Some(5 + (nxt() % 16))
-            }} else if ((cu + 1) % 6 == cv || (cv + 1) % 6 == cu) && p < 85 {{
-                Some(3 + (nxt() % 10))
-            }} else if p < 28 {{
-                Some(1 + (nxt() % 6))
-            }} else {{
-                None
-            }};
-            if let Some(w) = w_opt {{
+            if (nxt() % 1000) < 65 {{
+                let r = nxt() % 100;
+                let w = if r < 10 {{
+                    30 + (nxt() % 31)
+                }} else if r < 35 {{
+                    10 + (nxt() % 20)
+                }} else {{
+                    1 + (nxt() % 9)
+                }};
                 edges.push((u, v, w));
                 if (u % 2 == 0) != (v % 2 == 0) {{ base_cut += w; }}
             }}
@@ -633,7 +621,7 @@ fn main() {{
     }}
     let ratio = (base_cut.max(1) as f64) / (cut.max(1) as f64);
     let score = if ratio > 1.01 {{
-        ((100.0 * (1.0 - ratio.powf(-0.90))) * 100.0).round() / 100.0
+        ((100.0 * (1.0 - ratio.powf(-2.1))) * 100.0).round() / 100.0
     }} else {{
         0.0
     }};
@@ -665,18 +653,18 @@ def _make_opt_rust(r, b, cal=False):
             "visible_tests": 2, "total_tests": 2, "forbid_unsafe": True, "max_agent_turns": 5,
         }
     else:
-        n_v = 216 if cal else 240
+        n_v = 260 if cal else 280
         prompt = (
             f"Continuous Optimization [0–100 pts] — Safe Rust Balanced Graph Min-Bisection (`opt.rs`, `#![forbid(unsafe_code)]`, {tag}, 100% HW-independent):\n"
             "Implement `pub fn min_bisection(n: usize, edges: &[(usize, usize, u64)]) -> Vec<bool>` in `opt.rs`.\n"
             "- **Hard gate:** Safe Rust (`-D warnings`), exact `n/2` true and `n/2` false vertices within `1.5s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * (1 - (base_cut / max(1, cut))^(-0.90))` on a hard 6-community overlapping weighted graph (starter = `0` pts, multi-level Kernighan-Lin / Fiduccia-Mattheyses / Tabu + SA pushes `65–82+` pts).\n"
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (base_cut / max(1, cut))^(-2.1))` on a community-free sparse heavy-tailed random weighted graph (`N=280`, rugged spin-glass local-minima landscape; starter = `0` pts, multi-start Kernighan-Lin / Fiduccia-Mattheyses / Tabu / Memetic SA pushes `60–82+` pts).\n"
             "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "rust", "scoring": "points", "solution_file": "opt.rs",
             "files": {"opt.rs": ("// [cal]\n" if cal else "") + _RUST_MINCUT_STARTER}, "editable": ["opt.rs"],
-            "visible_harness": _rust_mincut_harness(3320 if cal else 3310, 144),
+            "visible_harness": _rust_mincut_harness(3320 if cal else 3310, 160),
             "hidden_harness": _rust_mincut_harness(3420 if cal else 3410, n_v),
             "visible_tests": 2, "total_tests": 2, "forbid_unsafe": True, "max_agent_turns": 5,
         }
