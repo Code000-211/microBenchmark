@@ -53,24 +53,44 @@ import codec
 
 rng = random.Random({seed})
 if {kind} == 0:
-    # Structured JSON-lines telemetry log (~20 KB): repeating keys, monotonic timestamps, categorical tags
-    hosts = ["gpu-node-01", "gpu-node-02", "gpu-node-03", "gpu-node-04"]
-    svcs = ["radiance-decode", "radiance-prefill", "kv-router", "spec-draft"]
-    lvls = ["INFO", "INFO", "INFO", "WARN", "DEBUG"]
+    # Realistic heterogeneous JSON-lines telemetry log (~22 KB): mixed event schemas,
+    # hex trace IDs, varying float latencies, diverse error/metric payloads (not trivial 35x schema!)
+    hosts = ["gpu-01", "gpu-02", "gpu-03", "gpu-04", "gpu-05", "gpu-06"]
+    svcs = ["radiance-dec", "radiance-pf", "kv-router", "spec-draft", "sched-d", "metrics"]
+    lvls = ["INFO", "INFO", "WARN", "DEBUG", "ERROR"]
+    msgs = [
+        "batch_commit", "kv_evict_lru", "spec_reject_tree", "prefill_chunk_split",
+        "hip_graph_capture_ok", "hc_wire_sync", "queue_watermark_high", "cache_prefix_hit",
+    ]
+    hex_chars = "0123456789abcdef"
     lines = []
-    ts = 1798500000
-    for i in range(170):
-        ts += rng.randrange(1, 9)
+    ts = 1798500000123
+    for i in range(155):
+        ts += rng.randrange(3, 470)
+        rid = "".join(rng.choice(hex_chars) for _ in range(8))
+        ev_type = rng.randrange(4)
         rec = {{
             "ts": ts,
-            "host": rng.choice(hosts),
-            "service": rng.choice(svcs),
-            "level": rng.choice(lvls),
-            "batch": rng.choice([1, 2, 4, 8, 16]),
-            "tps": round(120.0 + (i % 17) * 1.5 + rng.choice([-0.5, 0.0, 0.5]), 1),
-            "kv_pct": 40 + (i // 4) % 45,
-            "ok": True,
+            "id": rid,
+            "h": rng.choice(hosts),
+            "s": rng.choice(svcs),
+            "l": rng.choice(lvls),
         }}
+        if ev_type == 0:
+            rec["tps"] = round(rng.uniform(42.0, 218.0), 2)
+            rec["lat_ms"] = round(rng.uniform(4.2, 88.9), 2)
+            rec["b"] = rng.choice([1, 2, 4, 6, 8, 12, 16, 24])
+        elif ev_type == 1:
+            rec["kv_pct"] = round(rng.uniform(12.0, 98.5), 1)
+            rec["evicted"] = rng.randrange(0, 512)
+            rec["msg"] = rng.choice(msgs)
+        elif ev_type == 2:
+            rec["acc_len"] = round(rng.uniform(1.1, 4.9), 2)
+            rec["draft_tok"] = rng.randrange(2, 16)
+            rec["tag"] = f"r{{rng.randrange(10,99)}}-c{{rng.randrange(1,9)}}"
+        else:
+            rec["code"] = rng.choice([200, 200, 429, 503, 504])
+            rec["msg"] = rng.choice(msgs) + ":" + "".join(rng.choice(hex_chars) for _ in range(4))
         lines.append(json.dumps(rec, separators=(",", ":")))
     data = ("\\n".join(lines) + "\\n").encode("utf-8")
 else:
@@ -97,7 +117,8 @@ if not isinstance(blob, (bytes, bytearray)) or out != data or dt > 2.5:
     print(json.dumps({{"ok": False, "score": 0.0, "passed": 0, "total": 2, "error": err}}))
 else:
     ratio = len(data) / max(1, len(blob))
-    score = round(100.0 * (1.0 - ratio ** (-0.75)), 2) if ratio > 1.01 else 0.0
+    exp_p = 0.55 if {kind} == 0 else 0.70
+    score = round(100.0 * (1.0 - ratio ** (-exp_p)), 2) if ratio > 1.01 else 0.0
     ok = score > 0.0
     print(json.dumps({{
         "ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
@@ -111,11 +132,12 @@ def _make_opt_codec(r, b, cal=False):
     tag = ("cal-" if cal else "") + ("json-telemetry" if b == 0 else "markov-bytes")
     vis_seed = (2120 if cal else 2110) + b
     hid_seed = (2220 if cal else 2210) + b
+    exp_txt = "0.55" if b == 0 else "0.70"
     prompt = (
         f"Continuous Optimization [0–100 pts] — Zero-Dependency Lossless Compression Codec (`codec.py`, {tag}, 100% HW-independent):\n"
         "Implement `compress(data: bytes) -> bytes` and `decompress(blob: bytes) -> bytes` in `codec.py` using pure Python stdlib (`zlib`, `gzip`, `bz2`, `lzma` are FORBIDDEN!).\n"
-        "- **Hard gate:** Exact lossless roundtrip `decompress(compress(data)) == data` on unseen hidden ~20 KB streams within `2.5s` (else `0.0` pts).\n"
-        "- **Continuous Score (0–100 pts):** `100 * (1 - ratio^(-0.75))` where `ratio = len(data) / len(blob)` (`1x=0`, `2x=41`, `5x=70`, `10x=82`, `20x=89` pts).\n"
+        "- **Hard gate:** Exact lossless roundtrip `decompress(compress(data)) == data` on unseen hidden ~20–22 KB streams within `2.5s` (else `0.0` pts).\n"
+        f"- **Continuous Score (0–100 pts):** `100 * (1 - ratio^(-{exp_txt}))` where `ratio = len(data) / len(blob)`.\n"
         "- High-scoring ideas: fast hash-table LZ77/LZSS + Huffman / canonical prefix coding or rANS/range coder, BWT+MTF+RLE, delta/context preprocessing.\n"
         "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
     )
@@ -145,7 +167,8 @@ def cal_opt_lossless_codec(r, b, d):
 # 6. NP-Hard Combinatorial Optimization (`algorithms`, Python, 100% HW-independent!)
 # =====================================================================
 
-_VRPTW_STARTER = r'''"""Starter naive 1-vehicle-per-customer VRPTW solver (scores 0.0 pts)."""
+_VRPTW_STARTER = r'''"""Starter nearest-neighbor greedy VRPTW solver (strong baseline -> scores 0.0 pts)."""
+import math
 
 def solve_vrptw(depot, customers, capacity, vehicle_cost):
     """Return list of routes, where each route is a list of customer indices (0..N-1).
@@ -153,15 +176,58 @@ def solve_vrptw(depot, customers, capacity, vehicle_cost):
     Travel time == Euclidean distance. Waiting is allowed if arriving before ready_time.
     Must arrive at every customer <= due_time and respect sum(demand) <= capacity per route.
     Objective: minimize len(routes) * vehicle_cost + sum(route Euclidean distances returning to depot)."""
-    return [[i] for i in range(len(customers))]
+    unvisited = set(range(len(customers)))
+    routes = []
+    while unvisited:
+        rt = []
+        pos = depot
+        t = 0.0
+        load = 0
+        while True:
+            best = None
+            best_score = 1e18
+            for i in unvisited:
+                x, y, dem, ready, due, svc = customers[i]
+                if load + dem > capacity:
+                    continue
+                d = math.hypot(pos[0] - x, pos[1] - y)
+                arr = max(t + d, ready)
+                if arr <= due + 1e-9:
+                    sc = d + 0.35 * max(0.0, ready - (t + d))
+                    if sc < best_score:
+                        best_score = sc
+                        best = (i, x, y, dem, arr + svc)
+            if best is None:
+                break
+            i, x, y, dem, nt = best
+            rt.append(i)
+            unvisited.remove(i)
+            pos = (x, y)
+            load += dem
+            t = nt
+        routes.append(rt)
+    return routes
 '''
 
-_MOE_PLACE_STARTER = r'''"""Starter round-robin MoE expert placement (scores 0.0 pts)."""
+_MOE_PLACE_STARTER = r'''"""Starter Greedy-LPT load-balanced MoE expert placement (scores 0.0 pts)."""
 
 def place_experts(affinity, loads, num_gpus):
     """Assign each expert i in 0..E-1 to a GPU in 0..num_gpus-1 with EXACTLY E // num_gpus experts per GPU.
-    Minimize: sum_{i<j, gpu[i]!=gpu[j]} affinity[i][j] + 2.0 * sum_g (gpu_load[g] - mean_load)^2 / mean_load."""
-    return [i % num_gpus for i in range(len(loads))]
+    Two-node GPU topology: GPUs 0..(G/2-1) on Node 0, GPUs (G/2)..(G-1) on Node 1.
+      inter_mult(g1, g2) = 0.0 if g1 == g2 else (1.0 if same node else 2.5).
+    Minimize: sum_{i<j} inter_mult(gpu[i], gpu[j]) * affinity[i][j]
+            + 2.0 * sum_g (gpu_load[g] - mean_load)^2 / mean_load."""
+    E = len(loads)
+    per_gpu = E // num_gpus
+    counts = [0] * num_gpus
+    gloads = [0.0] * num_gpus
+    assign = [0] * E
+    for i in sorted(range(E), key=lambda k: (-loads[k], k)):
+        g = min((x for x in range(num_gpus) if counts[x] < per_gpu), key=lambda x: (gloads[x], x))
+        assign[i] = g
+        counts[g] += 1
+        gloads[g] += loads[i]
+    return assign
 '''
 
 
@@ -172,19 +238,22 @@ import solver
 rng = random.Random({seed})
 N = {N}
 depot = (50.0, 50.0)
-capacity = 60
-vehicle_cost = 45.0
-# Clustered customers with feasible time windows
-centers = [(rng.uniform(12, 88), rng.uniform(12, 88)) for _ in range(6)]
+capacity = 65
+vehicle_cost = 55.0
+# Harder mixed clustered + scattered customers with tighter time windows
+centers = [(rng.uniform(10, 90), rng.uniform(10, 90)) for _ in range(7)]
 customers = []
 for i in range(N):
-    cx, cy = centers[i % len(centers)]
-    x = max(0.0, min(100.0, cx + rng.gauss(0.0, 8.5)))
-    y = max(0.0, min(100.0, cy + rng.gauss(0.0, 8.5)))
-    dem = rng.randrange(6, 17)
+    if i % 4 == 0:
+        x, y = rng.uniform(4, 96), rng.uniform(4, 96)
+    else:
+        cx, cy = centers[i % len(centers)]
+        x = max(0.0, min(100.0, cx + rng.gauss(0.0, 9.0)))
+        y = max(0.0, min(100.0, cy + rng.gauss(0.0, 9.0)))
+    dem = rng.randrange(6, 18)
     d0 = math.hypot(x - depot[0], y - depot[1])
-    ready = round(d0 + rng.uniform(0.0, 140.0), 2)
-    due = round(ready + rng.uniform(35.0, 90.0), 2)
+    ready = round(d0 + rng.uniform(0.0, 155.0), 2)
+    due = round(ready + rng.uniform(24.0, 65.0), 2)
     svc = 8.0
     customers.append((round(x, 2), round(y, 2), dem, ready, due, svc))
 
@@ -223,8 +292,40 @@ def eval_routes(routes):
         return None
     return total
 
-cost_starter = eval_routes([[i] for i in range(N)])
-# Strict mathematical lower bound: min vehicles * vehicle_cost + half-sum of nearest-neighbor edges
+def greedy_baseline():
+    unvisited = set(range(N))
+    routes = []
+    while unvisited:
+        rt = []
+        pos = depot
+        t = 0.0
+        load = 0
+        while True:
+            best = None
+            best_score = 1e18
+            for i in unvisited:
+                x, y, dem, ready, due, svc = customers[i]
+                if load + dem > capacity:
+                    continue
+                d = dist(pos, (x, y))
+                arr = max(t + d, ready)
+                if arr <= due + 1e-9:
+                    sc = d + 0.35 * max(0.0, ready - (t + d))
+                    if sc < best_score:
+                        best_score = sc
+                        best = (i, x, y, dem, arr + svc)
+            if best is None:
+                break
+            i, x, y, dem, nt = best
+            rt.append(i)
+            unvisited.remove(i)
+            pos = (x, y)
+            load += dem
+            t = nt
+        routes.append(rt)
+    return routes
+
+cost_starter = eval_routes(greedy_baseline())
 min_veh = math.ceil(sum(c[2] for c in customers) / capacity)
 pts = [depot] + [(c[0], c[1]) for c in customers]
 nn_lb = 0.0
@@ -240,12 +341,12 @@ cost = eval_routes(routes) if dt <= 2.0 else None
 if cost is None:
     print(json.dumps({{"ok": False, "score": 0.0, "passed": 0, "total": 2, "error": f"infeasible_or_timeout: sec={{round(dt,3)}}"}}))
 else:
-    frac = max(0.0, min(1.0, (cost_starter - cost) / max(1e-6, cost_starter - cost_lb)))
-    score = round(100.0 * frac, 2) if cost < cost_starter - 1e-6 else 0.0
+    ratio = cost_starter / max(1e-6, cost)
+    score = round(100.0 * (1.0 - ratio ** (-4.0)), 2) if ratio > 1.002 else 0.0
     ok = score > 0.0
     print(json.dumps({{
         "ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
-        "cost": round(cost, 2), "starter_cost": round(cost_starter, 2), "lb": round(cost_lb, 2),
+        "cost": round(cost, 2), "starter_cost": round(cost_starter, 2), "ratio": round(ratio, 3),
         "vehicles": len(routes), "sec": round(dt, 3), "metric_name": "vrptw_cost", "metric_value": round(cost, 2),
     }}))
 """
@@ -258,23 +359,28 @@ import solver
 rng = random.Random({seed})
 E, G = {E}, {G}
 per_gpu = E // G
-# Hidden planted 8-cluster co-activation structure (shuffled expert IDs!) + Zipfian expert loads
+half_g = G // 2
+# Hard overlapping 5-community co-activation affinity + 2-node NVLink (1.0x) vs InfiniBand (2.5x) penalty!
+# No trivial 1-to-1 planted GPU clusters!
 perm = list(range(E))
 rng.shuffle(perm)
-cluster = {{}}
-for idx, exp_id in enumerate(perm):
-    cluster[exp_id] = idx // per_gpu
+c1 = {{exp_id: (idx * 5) // E for idx, exp_id in enumerate(perm)}}
+perm2 = list(range(E))
+rng.shuffle(perm2)
+c2 = {{exp_id: (idx * 4) // E for idx, exp_id in enumerate(perm2)}}
 affinity = [[0.0] * E for _ in range(E)]
-noise_cut = 0.0
 for i in range(E):
     for j in range(i + 1, E):
-        if cluster[i] == cluster[j]:
-            w = round(rng.uniform(14.0, 28.0), 2)
-        else:
-            w = round(rng.uniform(0.5, 2.5), 2) if rng.random() < 0.25 else 0.0
-            noise_cut += w
+        w = 0.0
+        if c1[i] == c1[j] and rng.random() < 0.55:
+            w += rng.uniform(8.0, 18.0)
+        if c2[i] == c2[j] and rng.random() < 0.35:
+            w += rng.uniform(4.0, 10.0)
+        if rng.random() < 0.14:
+            w += rng.uniform(1.0, 4.0)
+        w = round(w, 2)
         affinity[i][j] = affinity[j][i] = w
-loads = [round(rng.uniform(40.0, 180.0), 2) for _ in range(E)]
+loads = [round(30.0 + (rng.random() ** 2.2) * 240.0, 2) for _ in range(E)]
 mean_load = sum(loads) / G
 
 def eval_assign(assign):
@@ -292,15 +398,27 @@ def eval_assign(assign):
     comm = 0.0
     for i in range(E):
         gi = assign[i]
+        ni = gi // half_g
         row = affinity[i]
         for j in range(i + 1, E):
-            if gi != assign[j]:
-                comm += row[j]
+            gj = assign[j]
+            if gi != gj:
+                w = row[j]
+                if w > 0.0:
+                    comm += w * (1.0 if ni == (gj // half_g) else 2.5)
     imb = sum((gl - mean_load) ** 2 for gl in gloads) / mean_load
     return comm + 2.0 * imb
 
-cost_starter = eval_assign([i % G for i in range(E)])
-cost_lb = noise_cut * 0.85  # strict optimistic lower bound below true optimum
+# Strong Greedy-LPT load-balanced baseline (matches starter -> 0.0 pts!)
+counts_b = [0] * G
+gloads_b = [0.0] * G
+base_assign = [0] * E
+for i in sorted(range(E), key=lambda k: (-loads[k], k)):
+    g = min((x for x in range(G) if counts_b[x] < per_gpu), key=lambda x: (gloads_b[x], x))
+    base_assign[i] = g
+    counts_b[g] += 1
+    gloads_b[g] += loads[i]
+cost_starter = eval_assign(base_assign)
 
 t0 = time.monotonic()
 assign = solver.place_experts([row[:] for row in affinity], list(loads), G)
@@ -309,49 +427,50 @@ cost = eval_assign(assign) if dt <= 2.0 else None
 if cost is None:
     print(json.dumps({{"ok": False, "score": 0.0, "passed": 0, "total": 2, "error": f"invalid_or_timeout: sec={{round(dt,3)}}"}}))
 else:
-    frac = max(0.0, min(1.0, (cost_starter - cost) / max(1e-6, cost_starter - cost_lb)))
-    score = round(100.0 * frac, 2) if cost < cost_starter - 1e-6 else 0.0
+    ratio = cost_starter / max(1e-6, cost)
+    score = round(100.0 * (1.0 - ratio ** (-1.6)), 2) if ratio > 1.005 else 0.0
     ok = score > 0.0
     print(json.dumps({{
         "ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
-        "cost": round(cost, 2), "starter_cost": round(cost_starter, 2), "lb": round(cost_lb, 2),
+        "cost": round(cost, 2), "starter_cost": round(cost_starter, 2), "ratio": round(ratio, 3),
         "sec": round(dt, 3), "metric_name": "moe_cost", "metric_value": round(cost, 2),
     }}))
 """
 
 
 def _make_opt_combinatorial(r, b, cal=False):
-    tag = ("cal-" if cal else "") + ("vrptw-40" if b == 0 else "moe-gpu-place")
+    tag = ("cal-" if cal else "") + ("vrptw-60" if b == 0 else "moe-2node-80")
     if b == 0:
-        N = 36 if cal else 40
+        N = 54 if cal else 60
         prompt = (
             f"Continuous Optimization [0–100 pts] — Capacitated Vehicle Routing with Time Windows (`solver.py`, {tag}, 100% HW-independent):\n"
-            "Implement `solve_vrptw(depot, customers, capacity, vehicle_cost) -> list[list[int]]` in `solver.py` (pure Python stdlib).\n"
+            f"Implement `solve_vrptw(depot, customers, capacity, vehicle_cost) -> list[list[int]]` in `solver.py` for `{N}` mixed clustered/scattered customers with tight time windows (pure Python stdlib).\n"
             "- **Hard gate:** Visit every customer exactly once, respect capacity & `arrival <= due_time` (waiting allowed before `ready_time`), runtime `<= 2.0s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * (cost_starter - cost) / (cost_starter - cost_LB)` (starter 1-veh/customer = `0` pts; greedy ~55; savings + 2-opt/relocate/or-opt/ALNS ~85–95 pts).\n"
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (cost_greedy / cost)^(-4.0))` above the **Nearest-Neighbor Greedy starter** (`0.0` pts; relocate/2-opt/swap ~40–58; ALNS / Ruin-and-Recreate / Or-opt / Guided Local Search ~65–82 pts).\n"
             "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "python", "mode": "ml_eval", "scoring": "points", "solution_file": "solver.py",
             "files": {"solver.py": ("# [cal]\n" if cal else "") + _VRPTW_STARTER}, "editable": ["solver.py"],
-            "visible_harness": _vrptw_harness(2320 if cal else 2310, 28),
+            "visible_harness": _vrptw_harness(2320 if cal else 2310, 40),
             "hidden_harness": _vrptw_harness(2420 if cal else 2410, N),
             "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
         }
     else:
-        E, G = (40, 8) if cal else (48, 8)
+        E, G = (72, 8) if cal else (80, 8)
         prompt = (
-            f"Continuous Optimization [0–100 pts] — LLM MoE Expert-to-GPU Placement (`solver.py`, {tag}, 100% HW-independent):\n"
-            f"Implement `place_experts(affinity, loads, num_gpus) -> list[int]` in `solver.py` assigning `{E}` experts evenly across `{G}` GPUs (`{E//G}`/GPU).\n"
-            "- Minimize `cross_gpu_affinity_cut + 2.0 * sum_g (gpu_load[g] - mean_load)^2 / mean_load`.\n"
+            f"Continuous Optimization [0–100 pts] — 2-Node Topology-Aware LLM MoE Expert-to-GPU Placement (`solver.py`, {tag}, 100% HW-independent):\n"
+            f"Implement `place_experts(affinity, loads, num_gpus) -> list[int]` in `solver.py` assigning `{E}` experts evenly across `{G}` GPUs (`{E//G}`/GPU) arranged as **2 nodes of `{G//2}` GPUs**.\n"
+            "- **2-Node Communication Cost:** Intra-node cross-GPU traffic (`g1 // (G/2) == g2 // (G/2)`) costs `1.0 × affinity[i][j]`; **inter-node** traffic costs **`2.5 × affinity[i][j]`**!\n"
+            "- Minimize `topology_comm_cost + 2.0 * sum_g (gpu_load[g] - mean_load)^2 / mean_load`.\n"
             "- **Hard gate:** Exact balanced partition within `2.0s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * (cost_starter - cost) / (cost_starter - cost_LB)` (round-robin starter = `0` pts; multi-start Kernighan-Lin / simulated annealing swap search ~88–98 pts).\n"
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (cost_LPT / cost)^(-1.6))` above the **Greedy-LPT starter** (`0.0` pts; hierarchical node-then-GPU Kernighan-Lin / Tabu / SA / 3-cycle swaps push `65–82+` pts).\n"
             "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "python", "mode": "ml_eval", "scoring": "points", "solution_file": "solver.py",
             "files": {"solver.py": ("# [cal]\n" if cal else "") + _MOE_PLACE_STARTER}, "editable": ["solver.py"],
-            "visible_harness": _moe_place_harness(2520 if cal else 2510, 32, 8),
+            "visible_harness": _moe_place_harness(2520 if cal else 2510, 48, 8),
             "hidden_harness": _moe_place_harness(2620 if cal else 2610, E, G),
             "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
         }
@@ -432,7 +551,7 @@ fn main() {{
     }}
     let ratio = (base_unsat.max(1) as f64) / (unsat_w.max(1) as f64);
     let score = if ratio > 1.01 {{
-        ((100.0 * (1.0 - ratio.powf(-0.65))) * 100.0).round() / 100.0
+        ((100.0 * (1.0 - ratio.powf(-0.45))) * 100.0).round() / 100.0
     }} else {{
         0.0
     }};
@@ -514,7 +633,7 @@ fn main() {{
     }}
     let ratio = (base_cut.max(1) as f64) / (cut.max(1) as f64);
     let score = if ratio > 1.01 {{
-        ((100.0 * (1.0 - ratio.powf(-1.15))) * 100.0).round() / 100.0
+        ((100.0 * (1.0 - ratio.powf(-0.90))) * 100.0).round() / 100.0
     }} else {{
         0.0
     }};
@@ -530,18 +649,18 @@ fn main() {{
 def _make_opt_rust(r, b, cal=False):
     tag = ("cal-" if cal else "") + ("max-3sat" if b == 0 else "min-bisection")
     if b == 0:
-        n_v, n_c = (180, 1260) if cal else (200, 1400)
+        n_v, n_c = (216, 1512) if cal else (240, 1680)
         prompt = (
             f"Continuous Optimization [0–100 pts] — Safe Rust Weighted Max-3SAT (`opt.rs`, `#![forbid(unsafe_code)]`, {tag}, 100% HW-independent):\n"
             "Implement `pub fn solve_maxsat(n_vars: usize, clauses: &[(i32, i32, i32, u64)]) -> Vec<bool>` in `opt.rs`.\n"
             "- **Hard gate:** Safe Rust (`-D warnings`), returns `len == n_vars` within `1.5s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * (1 - (unsat_base / max(1, unsat_cand))^(-0.65))` on a hard overconstrained random 3-SAT instance (`M/N = 7.0`, skewed clause weights; starter = `0` pts, ProbSAT / dynamic-clause-weighting / breakout Tabu pushes `65–88+` pts).\n"
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (unsat_base / max(1, unsat_cand))^(-0.45))` on a hard overconstrained random 3-SAT instance (`M/N = 7.0`, skewed clause weights; starter = `0` pts, ProbSAT / dynamic-clause-weighting / breakout Tabu pushes `65–82+` pts).\n"
             "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "rust", "scoring": "points", "solution_file": "opt.rs",
             "files": {"opt.rs": ("// [cal]\n" if cal else "") + _RUST_MAXSAT_STARTER}, "editable": ["opt.rs"],
-            "visible_harness": _rust_maxsat_harness(3120 if cal else 3110, 120, 840),
+            "visible_harness": _rust_maxsat_harness(3120 if cal else 3110, 140, 980),
             "hidden_harness": _rust_maxsat_harness(3220 if cal else 3210, n_v, n_c),
             "visible_tests": 2, "total_tests": 2, "forbid_unsafe": True, "max_agent_turns": 5,
         }
@@ -551,7 +670,7 @@ def _make_opt_rust(r, b, cal=False):
             f"Continuous Optimization [0–100 pts] — Safe Rust Balanced Graph Min-Bisection (`opt.rs`, `#![forbid(unsafe_code)]`, {tag}, 100% HW-independent):\n"
             "Implement `pub fn min_bisection(n: usize, edges: &[(usize, usize, u64)]) -> Vec<bool>` in `opt.rs`.\n"
             "- **Hard gate:** Safe Rust (`-D warnings`), exact `n/2` true and `n/2` false vertices within `1.5s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * (1 - (base_cut / max(1, cut))^(-1.15))` on a hard 6-community overlapping weighted graph (starter = `0` pts, multi-level Kernighan-Lin / Fiduccia-Mattheyses / Tabu + SA pushes `65–88+` pts).\n"
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (base_cut / max(1, cut))^(-0.90))` on a hard 6-community overlapping weighted graph (starter = `0` pts, multi-level Kernighan-Lin / Fiduccia-Mattheyses / Tabu + SA pushes `65–82+` pts).\n"
             "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
@@ -608,11 +727,22 @@ type Config struct {
 //     and all prefill-complete requests advance 1 decode tick in parallel, freeing their unique KV blocks on finish.
 //
 // Objective: minimize weighted sum of (FinishTick - ArrivalTick) * Weight!
-// Starter returns arrival order (FCFS -> 0.0 pts).
+// Starter uses Smith's Rule WSPT (strong baseline -> scores 0.0 pts!).
 func Schedule(reqs []Request, cfg Config) []int {
 	_ = cfg
-	out := make([]int, len(reqs))
-	for i, r := range reqs {
+	cp := make([]Request, len(reqs))
+	copy(cp, reqs)
+	for i := 0; i < len(cp); i++ {
+		for j := i + 1; j < len(cp); j++ {
+			si := float64(cp[i].Weight) / float64(cp[i].UniqueBlocks+cp[i].DecodeTicks+1)
+			sj := float64(cp[j].Weight) / float64(cp[j].UniqueBlocks+cp[j].DecodeTicks+1)
+			if sj > si || (sj == si && cp[j].ID < cp[i].ID) {
+				cp[i], cp[j] = cp[j], cp[i]
+			}
+		}
+	}
+	out := make([]int, len(cp))
+	for i, r := range cp {
 		out[i] = r.ID
 	}
 	return out
@@ -621,9 +751,9 @@ func Schedule(reqs []Request, cfg Config) []int {
 
 
 def _go_sched_harness(seed: int, n_reqs: int, prefix_heavy: bool) -> str:
-    kv_cap = 96 if prefix_heavy else 80
+    kv_cap = 84 if prefix_heavy else 72
     max_pf = 18 if prefix_heavy else 24
-    cache_slots = 2 if prefix_heavy else 3
+    cache_slots = 2
     return rf'''package schedsim
 
 import (
@@ -777,11 +907,22 @@ func TestOptScheduler(t *testing.T) {{
 			}}
 		}}
 	}}
-	fcfsOrder := make([]int, len(reqs))
-	for i, r := range reqs {{
-		fcfsOrder[i] = r.ID
+	// Strong WSPT (Smith's Rule) starter baseline -> 0.0 pts!
+	wspt := append([]Request(nil), reqs...)
+	for i := 0; i < len(wspt); i++ {{
+		for j := i + 1; j < len(wspt); j++ {{
+			si := float64(wspt[i].Weight) / float64(wspt[i].UniqueBlocks+wspt[i].DecodeTicks+1)
+			sj := float64(wspt[j].Weight) / float64(wspt[j].UniqueBlocks+wspt[j].DecodeTicks+1)
+			if sj > si || (sj == si && wspt[j].ID < wspt[i].ID) {{
+				wspt[i], wspt[j] = wspt[j], wspt[i]
+			}}
+		}}
 	}}
-	baseCost, _ := simOrder(reqs, fcfsOrder, cfg)
+	wsptOrder := make([]int, len(wspt))
+	for i, r := range wspt {{
+		wsptOrder[i] = r.ID
+	}}
+	baseCost, _ := simOrder(reqs, wsptOrder, cfg)
 	// Tight theoretical lower bound: every request runs standalone with 100% cache hit
 	lbCost := 0.0
 	for _, r := range reqs {{
@@ -815,20 +956,20 @@ func TestOptScheduler(t *testing.T) {{
 
 def _make_opt_go_sched(r, b, cal=False):
     tag = ("cal-" if cal else "") + ("weighted-srpt" if b == 0 else "prefix-affinity")
-    n_req = (52 if cal else 60)
+    n_req = (72 if cal else 80)
     prompt = (
         f"Continuous Optimization [0–100 pts] — Go LLM Continuous-Batching & Prefix-Cache Scheduler (`sched.go`, {tag}, 100% HW-independent):\n"
         "Optimize `Schedule(reqs []Request, cfg Config) []int` in `sched.go` (pure Go stdlib).\n"
-        "- The deterministic discrete-event simulator admits requests in your returned order (subject to `ArrivalTick` and `KVCapacity`), applies LRU KV Prefix Caching (`CacheSlots`), allocates `MaxPrefillBlocks`/tick, and decodes in parallel.\n"
+        "- The deterministic discrete-event simulator admits requests in your returned order (subject to `ArrivalTick` and `KVCapacity`), applies LRU KV Prefix Caching (`CacheSlots=2`), allocates `MaxPrefillBlocks`/tick, and decodes in parallel.\n"
         "- **Hard gate:** Valid permutation of all request IDs completing all requests.\n"
-        "- **Continuous Score (0–100 pts):** `100 * (cost_FCFS - cost) / (cost_FCFS - cost_LB)` minimizing weighted Job Completion Time `sum((finish - arrival) * Weight)` (FCFS starter = `0` pts).\n"
-        "- High-scoring ideas: Smith's rule (`Weight / duration`), prefix-grouped batching to maximize KV cache hits, local-search / simulated annealing over exact internal simulation!\n"
+        "- **Continuous Score (0–100 pts):** `100 * (cost_WSPT - cost) / (cost_WSPT - cost_LB)` minimizing weighted Job Completion Time `sum((finish - arrival) * Weight)` above the **Smith's Rule (WSPT) starter** (`0.0` pts!).\n"
+        "- High-scoring ideas: prefix-wave batching to keep LRU cache hot, arrival-aware packing to avoid head-of-line KV blocking, exact internal discrete-event simulation + Simulated Annealing / swap/insert local search!\n"
         "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
     )
     spec = {
         "lang": "go", "scoring": "points", "solution_file": "sched.go",
         "files": {"sched.go": ("// [cal]\n" if cal else "") + _GO_SCHED_STARTER}, "editable": ["sched.go"],
-        "visible_harness": _go_sched_harness(4120 if cal else 4110, 36, prefix_heavy=(b == 1)),
+        "visible_harness": _go_sched_harness(4120 if cal else 4110, 48, prefix_heavy=(b == 1)),
         "hidden_harness": _go_sched_harness(4220 if cal else 4210, n_req, prefix_heavy=(b == 1)),
         "visible_tests": 2, "total_tests": 2, "race": False, "max_agent_turns": 5,
     }
@@ -978,13 +1119,40 @@ if {variant} == 0:
         ["ADD", "res", "r3", "m3"],
         ["RET", "res"],
     ]
-    progs = [p1, p2]
+    # Program 3: Non-linear bitwise/arithmetic loop recurrence (cannot collapse to O(1) closed form!)
+    p3 = [
+        ["ARG", "n", 0], ["ARG", "x", 1], ["ARG", "y", 2],
+        ["CONST", "acc", 7], ["CONST", "i", 0],
+        ["CONST", "k1", 1], ["CONST", "k4", 4], ["CONST", "k8", 8],
+        ["CONST", "km", 255], ["CONST", "kc", c1],
+        ["CMP_LT", "cond", "i", "n"],
+        ["JZ", "cond", 28],
+        ["MUL", "inv1", "x", "k8"],
+        ["DIV", "inv2", "inv1", "k4"],
+        ["MUL", "inv3", "y", "kc"],
+        ["ADD", "inv4", "inv2", "inv3"],
+        ["MUL", "dead1", "x", "y"],
+        ["DIV", "dead2", "dead1", "k4"],
+        ["MUL", "m1", "i", "k4"],
+        ["ADD", "mix1", "acc", "m1"],
+        ["XOR", "mix2", "mix1", "inv4"],
+        ["AND", "mix3", "mix2", "km"],
+        ["MUL", "dup1", "x", "k8"],
+        ["DIV", "dup2", "dup1", "k4"],
+        ["ADD", "step", "mix3", "dup2"],
+        ["ADD", "acc", "acc", "step"],
+        ["ADD", "i", "i", "k1"],
+        ["JMP", 10],
+        ["RET", "acc"],
+    ]
+    progs = [p1, p2, p3]
     inputs_list = [
         [(rng.randrange(8, 22), rng.randrange(4, 40), rng.randrange(4, 40)) for _ in range(12)],
         [(rng.randrange(1, 50), rng.randrange(1, 50), rng.randrange(1, 50)) for _ in range(12)],
+        [(rng.randrange(12, 28), rng.randrange(4, 40), rng.randrange(4, 40)) for _ in range(12)],
     ]
 else:
-    # Variant 1: Branchy constant-predicated dead branches + loop invariant + div/mul by pow2
+    # Variant 1: Branchy constant-predicated dead branches + loop invariant + div/mul by pow2 + non-linear recurrence
     p1 = [
         ["ARG", "n", 0], ["ARG", "a", 1], ["ARG", "b", 2],
         ["CONST", "k0", 0], ["CONST", "k1", 1], ["CONST", "k2", 2], ["CONST", "k4", 4], ["CONST", "k8", 8],
@@ -1034,10 +1202,36 @@ else:
         ["ADD", "out", "s3", "z2"],
         ["RET", "out"],
     ]
-    progs = [p1, p2]
+    p3 = [
+        ["ARG", "n", 0], ["ARG", "x", 1], ["ARG", "y", 2],
+        ["CONST", "acc", 11], ["CONST", "i", 0],
+        ["CONST", "k1", 1], ["CONST", "k4", 4], ["CONST", "k8", 8],
+        ["CONST", "km", 127], ["CONST", "kc", c2 + 2],
+        ["CMP_LT", "cond", "i", "n"],
+        ["JZ", "cond", 28],
+        ["MUL", "inv1", "x", "k8"],
+        ["DIV", "inv2", "inv1", "k4"],
+        ["MUL", "inv3", "y", "kc"],
+        ["ADD", "inv4", "inv2", "inv3"],
+        ["MUL", "dead1", "x", "y"],
+        ["DIV", "dead2", "dead1", "k4"],
+        ["MUL", "m1", "i", "k4"],
+        ["ADD", "mix1", "acc", "m1"],
+        ["XOR", "mix2", "mix1", "inv4"],
+        ["AND", "mix3", "mix2", "km"],
+        ["MUL", "dup1", "x", "k8"],
+        ["DIV", "dup2", "dup1", "k4"],
+        ["ADD", "step", "mix3", "dup2"],
+        ["ADD", "acc", "acc", "step"],
+        ["ADD", "i", "i", "k1"],
+        ["JMP", 10],
+        ["RET", "acc"],
+    ]
+    progs = [p1, p2, p3]
     inputs_list = [
         [(rng.randrange(8, 22), rng.randrange(2, 40), rng.randrange(2, 40)) for _ in range(12)],
         [(rng.randrange(2, 50), rng.randrange(2, 50), rng.randrange(2, 50)) for _ in range(12)],
+        [(rng.randrange(12, 28), rng.randrange(2, 40), rng.randrange(2, 40)) for _ in range(12)],
     ]
 
 t0 = time.monotonic()
@@ -1063,7 +1257,7 @@ if not ok_all or dt > 2.0 or opt_cycles <= 0:
     print(json.dumps({{"ok": False, "score": 0.0, "passed": 0, "total": 2, "error": err_msg or "timeout"}}))
 else:
     ratio = orig_cycles / float(opt_cycles)
-    score = round(100.0 * (1.0 - ratio ** (-1.1)), 2) if ratio > 1.01 else 0.0
+    score = round(100.0 * (1.0 - ratio ** (-0.65)), 2) if ratio > 1.01 else 0.0
     ok = score > 0.0
     print(json.dumps({{
         "ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
@@ -1086,7 +1280,7 @@ def _make_opt_vm_superopt(r, b, cal=False):
         "- `['MUL', dst, a, b]` (5 cycles), `['DIV', dst, a, b]` (12 cycles, trunc toward 0), `['RET', reg]` (1)\n"
         "- NOTE: Inputs are non-negative integers in hidden tests (for `SHR`, shifting positive integers matches exact integer division by `2^k`; watch signedness if general!).\n"
         "- **Hard gate:** Semantically identical `RET` value on ALL hidden test inputs (with valid jump targets after any instruction removal/reordering!).\n"
-        "- **Continuous Score (0–100 pts):** `100 * (1 - (orig_cycles / opt_cycles)^(-1.1))` (identity = `0` pts; constant folding + DCE + copy prop + CSE + strength reduction (`*2^k -> SHL`, `/2^k -> SHR` on non-neg) + LICM + dead-branch elimination + closed-form loop reduction pushes `75–96` pts!).\n\n"
+        "- **Continuous Score (0–100 pts):** `100 * (1 - (orig_cycles / opt_cycles)^(-0.65))` (identity = `0` pts; constant folding + DCE + copy prop + CSE + strength reduction (`*2^k -> SHL`, `/2^k -> SHR` on non-neg) + LICM + dead-branch elimination + loop optimization pushes `65–84` pts!).\n\n"
         "Return ONLY a single ```python code block defining `optimize(ir)`."
     )
     spec = {
@@ -1195,6 +1389,14 @@ const asts: AstNode[] = {variant} === 0 ? [
     Div(Mul(V("x"), V("y")), V("z")),
     Add(Add(Mul(V("x"), V("y")), Mul(V("x"), V("z"))), Mul(V("x"), N(c1)))
   ),
+  // AST 3: Shadowed let + dynamic branch sharing expensive subexpression
+  Let("x", Add(V("x"), N(1)),
+    If(
+      Sub(V("x"), V("y")),
+      Add(Mul(heavySub(), N(3)), Add(heavySub(), Mul(V("y"), V("z")))),
+      Sub(Mul(heavySub(), N(2)), Mul(V("z"), V("y")))
+    )
+  ),
 ] : [
   // AST 1: Nested let propagation + dead let + repeated expensive subexpr
   Let("unused", Div(Mul(V("x"), V("y")), Add(V("z"), N(1))),
@@ -1211,6 +1413,14 @@ const asts: AstNode[] = {variant} === 0 ? [
        Add(Mul(Add(V("x"), V("y")), V("z")), Mul(Add(V("x"), V("y")), N(c2))),
        Div(V("x"), V("y"))),
     Sub(Mul(V("z"), V("y")), Mul(V("y"), V("z")))
+  ),
+  // AST 3: Shadowed variable inside nested let + repeated subexpr under non-trivial if
+  Let("y", Add(V("y"), N(2)),
+    If(
+      Sub(V("z"), N(c2)),
+      Add(Mul(heavySub(), V("x")), Mul(heavySub(), V("z"))),
+      Add(heavySub(), Mul(V("x"), N(0)))
+    )
   ),
 ];
 
@@ -1256,7 +1466,7 @@ let score = 0.0;
 let ratio = 1.0;
 if (okAll && optCost > 0) {{
   ratio = origCost / optCost;
-  if (ratio > 1.01) score = Math.round(10000 * (1 - Math.pow(ratio, -1.1))) / 100;
+  if (ratio > 1.01) score = Math.round(10000 * (1 - Math.pow(ratio, -0.75))) / 100;
 }}
 const ok = okAll && score > 0;
 console.log(JSON.stringify({{ ok: ok, score, passed: ok ? 2 : (okAll ? 1 : 0), total: 2, origCost, optCost, ratio: Number(ratio.toFixed(3)), metric_name: "ast_cost_x", metric_value: Number(ratio.toFixed(3)), error: errMsg }}));
@@ -1282,7 +1492,7 @@ def _make_opt_ts_ast(r, b, cal=False):
         "Exact dynamic evaluation cost model (summed across 20 hidden integer environments):\n"
         "- `num`, `var`: `0`; `add`, `sub`, `neg`, `let`: `1`; `if`: `2` (+ taken branch only); `mul`: `3`; `div` (`Math.trunc(l / r)`): `8`.\n"
         "- **Hard gate:** Exact identical integer result on all hidden environments (no div-by-zero, no unbound vars).\n"
-        "- **Continuous Score (0–100 pts):** `100 * (1 - (origCost / optCost)^(-1.1))` (identity = `0` pts; constant folding + dead `let`/branch pruning + algebraic identities (`x*0`, `x*1`, `x-x`, `a*b - b*a`) + distributive factoring (`a*b + a*c -> a*(b+c)`) + CSE hoisting via `let` pushes `75–96` pts!).\n\n"
+        "- **Continuous Score (0–100 pts):** `100 * (1 - (origCost / optCost)^(-0.75))` (identity = `0` pts; constant folding + dead `let`/branch pruning + scope-safe CSE hoisting + algebraic identities (`x*0`, `x*1`, `x-x`, `a*b - b*a`) + distributive factoring (`a*b + a*c -> a*(b+c)`) pushes `60–82` pts!).\n\n"
         "Return ONLY a single ```typescript code block exporting `AstNode` and `optimizeAst`."
     )
     spec = {

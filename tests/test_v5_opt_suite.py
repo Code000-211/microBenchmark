@@ -295,87 +295,86 @@ inline void int4_swiglu_fwd(
 _REF_QUANTIZER = r'''import math, struct
 
 def quantize(W, X, max_bytes: int) -> bytes:
-    """Mixed-precision outlier-channel (8-bit) + per-row symmetric quantizer (pure Python stdlib)."""
+    """Budget-adaptive outlier-channel mixed-precision quantizer (pure Python stdlib)."""
     R, C = len(W), len(W[0])
     M = len(X)
     col_e = [sum(X[m][j] * X[m][j] for m in range(M)) for j in range(C)]
-    n_hi = 6
-    hi_cols = sorted(sorted(range(C), key=lambda j: -col_e[j])[:n_hi])
-    hi_set = set(hi_cols)
-    lo_cols = [j for j in range(C) if j not in hi_set]
-    # Header (6B) + hi_cols (n_hi) + per-row fp16 (hsc, lsc) = R*4B + hi 8-bit (R*n_hi) + lo bits_lo
-    # For R=64, C=64, n_hi=6: 6 + 6 + 256 + 384 = 652B.
-    # 2-bit lo: 64*58*2/8 = 928B -> 1580B <= 1600B!
-    # 3-bit lo: 64*58*3/8 = 1392B -> 2044B. With n_hi=6 at 6-bit (288B) + 2-bit lo: 1484B.
-    # Check if we can afford more 8-bit outlier columns within max_bytes at bits_lo=2:
-    while n_hi < 12:
-        cand_hi = n_hi + 1
-        cand_bytes = 6 + cand_hi + R * 4 + R * cand_hi + (R * (C - cand_hi) * 2 + 7) // 8
-        if cand_bytes <= max_bytes:
-            n_hi = cand_hi
-        else:
+    # Pick highest-SNR (n_hi, hi_bits, lo_bits) fitting strictly inside max_bytes!
+    # Bytes = 7 + n_hi + R*4 + ceil((R*n_hi*hi_bits + R*(C-n_hi)*lo_bits)/8)
+    best_cfg = None
+    for n_hi, hb, lb in ((10, 4, 2), (8, 4, 2), (12, 5, 1), (10, 5, 1), (8, 4, 1)):
+        nb = 7 + n_hi + R * 4 + (R * n_hi * hb + R * (C - n_hi) * lb + 7) // 8
+        if nb <= max_bytes:
+            best_cfg = (n_hi, hb, lb)
             break
+    n_hi, hi_bits, lo_bits = best_cfg
     hi_cols = sorted(sorted(range(C), key=lambda j: -col_e[j])[:n_hi])
     hi_set = set(hi_cols)
     lo_cols = [j for j in range(C) if j not in hi_set]
-    bits_lo = 2
-    header = bytearray(struct.pack("<HHBB", R, C, n_hi, bits_lo))
+    header = bytearray(struct.pack("<HHBBB", R, C, n_hi, hi_bits, lo_bits))
     for j in hi_cols:
         header.append(j)
     row_meta = bytearray()
-    hi_bytes = bytearray()
     acc = 0
     shift = 0
+    h_max_q = (1 << hi_bits) - 1
+    h_half = 0.5 * h_max_q
+    l_max_q = (1 << lo_bits) - 1
+    l_half = 0.5 * l_max_q
     for i in range(R):
         row = W[i]
-        hmax = max(abs(row[j]) for j in hi_cols)
-        hsc = hmax / 127.0 if hmax > 0 else 1.0
+        hvals = sorted(abs(row[j]) for j in hi_cols)
+        hmax = hvals[-1]
+        hsc = hmax / h_half if hmax > 0 else 1.0
         lvals = sorted(abs(row[j]) for j in lo_cols)
-        lmax = lvals[max(0, len(lvals) - 2)]
-        lsc = lmax / 1.5 if lmax > 0 else 1.0
+        lmax = lvals[max(0, int(0.88 * len(lvals)) - 1)] if lo_bits >= 2 else (sum(lvals) / max(1, len(lvals)))
+        lsc = lmax / l_half if lmax > 0 else 1.0
         row_meta.extend(struct.pack("<ee", hsc, lsc))
         hsc_f, lsc_f = struct.unpack("<ee", row_meta[-4:])
         inv_h = 1.0 / hsc_f if hsc_f > 1e-12 else 0.0
         inv_l = 1.0 / lsc_f if lsc_f > 1e-12 else 0.0
         for j in hi_cols:
-            q = int(round(row[j] * inv_h))
-            q = -127 if q < -127 else (127 if q > 127 else q)
-            hi_bytes.append(q + 128)
-        for j in lo_cols:
-            # 2-bit symmetric levels: {-1.5, -0.5, +0.5, +1.5} * lsc
-            q = int(round(row[j] * inv_l + 1.5))
-            q = 0 if q < 0 else (3 if q > 3 else q)
+            q = int(round(row[j] * inv_h + h_half))
+            q = 0 if q < 0 else (h_max_q if q > h_max_q else q)
             acc |= (q << shift)
-            shift += 2
-    nlo = (shift + 7) // 8
-    return bytes(header) + bytes(row_meta) + bytes(hi_bytes) + acc.to_bytes(nlo, "little")
+            shift += hi_bits
+        for j in lo_cols:
+            if lo_bits == 1:
+                q = 1 if row[j] >= 0.0 else 0
+            else:
+                q = int(round(row[j] * inv_l + l_half))
+                q = 0 if q < 0 else (l_max_q if q > l_max_q else q)
+            acc |= (q << shift)
+            shift += lo_bits
+    n_pack = (shift + 7) // 8
+    return bytes(header) + bytes(row_meta) + acc.to_bytes(n_pack, "little")
 
 def dequantize(blob: bytes):
-    R, C, n_hi, bits_lo = struct.unpack_from("<HHBB", blob, 0)
-    off = 6
+    R, C, n_hi, hi_bits, lo_bits = struct.unpack_from("<HHBBB", blob, 0)
+    off = 7
     hi_cols = list(blob[off:off + n_hi])
     off += n_hi
     hi_set = set(hi_cols)
     lo_cols = [j for j in range(C) if j not in hi_set]
-    meta = []
-    for _ in range(R):
-        meta.append(struct.unpack_from("<ee", blob, off))
-        off += 4
-    hi_raw = blob[off:off + R * n_hi]
-    off += R * n_hi
+    meta = [struct.unpack_from("<ee", blob, off + 4 * i) for i in range(R)]
+    off += 4 * R
     acc = int.from_bytes(blob[off:], "little")
+    h_mask = (1 << hi_bits) - 1
+    h_half = 0.5 * h_mask
+    l_mask = (1 << lo_bits) - 1
+    l_half = 0.5 * l_mask
     out = [[0.0] * C for _ in range(R)]
-    hidx = 0
     for i in range(R):
         hsc, lsc = meta[i]
         row = out[i]
         for j in hi_cols:
-            row[j] = (hi_raw[hidx] - 128) * hsc
-            hidx += 1
+            q = acc & h_mask
+            acc >>= hi_bits
+            row[j] = (q - h_half) * hsc
         for j in lo_cols:
-            q = acc & 3
-            acc >>= 2
-            row[j] = (q - 1.5) * lsc
+            q = acc & l_mask
+            acc >>= lo_bits
+            row[j] = (q - l_half) * lsc
     return out
 '''
 
@@ -497,9 +496,31 @@ def solve_vrptw(depot, customers, capacity, vehicle_cost):
             pos = (x, y)
         return dsum + dist(pos, depot) + vehicle_cost
 
-    # Sequential greedy insertion ordered by due_time
+    # Start from best of Nearest-Neighbor greedy and due-time insertion
+    def build_nn():
+        unv = set(range(N))
+        rts = []
+        while unv:
+            rt, pos, t, load = [], depot, 0.0, 0
+            while True:
+                best, bsc = None, 1e18
+                for i in unv:
+                    x, y, dem, ready, due, svc = customers[i]
+                    if load + dem > capacity: continue
+                    d = dist(pos, (x, y))
+                    arr = max(t + d, ready)
+                    if arr <= due + 1e-9:
+                        sc = d + 0.35 * max(0.0, ready - (t + d))
+                        if sc < bsc:
+                            bsc, best = sc, (i, x, y, dem, arr + svc)
+                if best is None: break
+                i, x, y, dem, nt = best
+                rt.append(i); unv.remove(i); pos = (x, y); load += dem; t = nt
+            rts.append(rt)
+        return rts
+
     unvisited = set(range(N))
-    routes = []
+    routes_ins = []
     while unvisited:
         seed = min(unvisited, key=lambda i: customers[i][4])
         rt = [seed]
@@ -521,12 +542,15 @@ def solve_vrptw(depot, customers, capacity, vehicle_cost):
                 break
             idx, rt = best_cand
             unvisited.remove(idx)
-        routes.append(rt)
+        routes_ins.append(rt)
+    routes_nn = build_nn()
+    routes = routes_nn if sum(route_cost(r) for r in routes_nn) < sum(route_cost(r) for r in routes_ins) else routes_ins
 
-    # Inter-route relocate local search
-    improved = True
-    while improved:
+    # Relocate + 2-opt + inter-route swap local search
+    for _ in range(120):
         improved = False
+        # 1. Try dissolving smallest route completely
+        routes.sort(key=len)
         for a in range(len(routes)):
             for i in range(len(routes[a])):
                 node = routes[a][i]
@@ -535,6 +559,8 @@ def solve_vrptw(depot, customers, capacity, vehicle_cost):
                 ca_new = route_cost(ra_new)
                 if ca_new is None:
                     continue
+                best_move = None
+                best_d = -1e-6
                 for b in range(len(routes)):
                     if b == a:
                         continue
@@ -542,10 +568,58 @@ def solve_vrptw(depot, customers, capacity, vehicle_cost):
                     for j in range(len(routes[b]) + 1):
                         rb_new = routes[b][:j] + [node] + routes[b][j:]
                         cb_new = route_cost(rb_new)
-                        if cb_new is not None and (ca_new + cb_new) < (ca_old + cb_old) - 1e-6:
-                            routes[a] = ra_new
-                            routes[b] = rb_new
-                            routes = [rt for rt in routes if rt]
+                        if cb_new is not None:
+                            d = (ca_new + cb_new) - (ca_old + cb_old)
+                            if d < best_d:
+                                best_d = d
+                                best_move = (b, rb_new)
+                if best_move is not None:
+                    b, rb_new = best_move
+                    routes[a] = ra_new
+                    routes[b] = rb_new
+                    routes = [rt for rt in routes if rt]
+                    improved = True
+                    break
+            if improved:
+                break
+        if improved:
+            continue
+        # 2. Intra-route 2-opt
+        for a in range(len(routes)):
+            rt = routes[a]
+            m = len(rt)
+            if m < 3:
+                continue
+            c0 = route_cost(rt)
+            for i in range(m - 1):
+                for j in range(i + 1, m):
+                    cand = rt[:i] + rt[i:j + 1][::-1] + rt[j + 1:]
+                    cc = route_cost(cand)
+                    if cc is not None and cc < c0 - 1e-6:
+                        routes[a] = cand
+                        improved = True
+                        break
+                if improved:
+                    break
+            if improved:
+                break
+        if improved:
+            continue
+        # 3. Inter-route 1-1 swap
+        for a in range(len(routes)):
+            ca0 = route_cost(routes[a])
+            for b in range(a + 1, len(routes)):
+                cb0 = route_cost(routes[b])
+                for i in range(len(routes[a])):
+                    for j in range(len(routes[b])):
+                        ra2 = routes[a][:i] + [routes[b][j]] + routes[a][i + 1:]
+                        rb2 = routes[b][:j] + [routes[a][i]] + routes[b][j + 1:]
+                        ca2 = route_cost(ra2)
+                        if ca2 is None:
+                            continue
+                        cb2 = route_cost(rb2)
+                        if cb2 is not None and ca2 + cb2 < ca0 + cb0 - 1e-6:
+                            routes[a], routes[b] = ra2, rb2
                             improved = True
                             break
                     if improved:
@@ -554,69 +628,89 @@ def solve_vrptw(depot, customers, capacity, vehicle_cost):
                     break
             if improved:
                 break
+        if not improved:
+            break
     return routes
 '''
 
 _REF_MOE_PLACE = r'''import random
 
 def place_experts(affinity, loads, num_gpus):
+    """Fast O(E^2) incremental topology-aware (2-node NVLink 1.0x / IB 2.5x) multi-start swap solver."""
     E = len(loads)
     per_gpu = E // num_gpus
+    half_g = num_gpus // 2
     mean_load = sum(loads) / num_gpus
+    inv_mean = 2.0 / mean_load
     rng = random.Random(42)
 
-    def eval_cost(assign):
+    # Prebuild sparse adjacency lists for fast incremental updates
+    adj = [[] for _ in range(E)]
+    for i in range(E):
+        row = affinity[i]
+        for j in range(E):
+            if j != i and row[j] > 0.0:
+                adj[i].append((j, row[j]))
+
+    # Cost multiplier between GPU g1 and g2
+    mult = [[0.0 if a == b else (1.0 if (a // half_g) == (b // half_g) else 2.5)
+             for b in range(num_gpus)] for a in range(num_gpus)]
+
+    def eval_full(assign):
         gloads = [0.0] * num_gpus
         for i, g in enumerate(assign):
             gloads[g] += loads[i]
         comm = 0.0
         for i in range(E):
             gi = assign[i]
-            row = affinity[i]
-            for j in range(i + 1, E):
-                if gi != assign[j]:
-                    comm += row[j]
-        imb = sum((gl - mean_load) ** 2 for gl in gloads) / mean_load
-        return comm + 2.0 * imb
+            mi = mult[gi]
+            for j, w in adj[i]:
+                if j > i:
+                    comm += w * mi[assign[j]]
+        imb = sum((gl - mean_load) ** 2 for gl in gloads) * inv_mean
+        return comm + imb
 
-    best_assign = [i % num_gpus for i in range(E)]
-    best_cost = eval_cost(best_assign)
-    for restart in range(6):
+    best_assign = None
+    best_cost = 1e30
+    for restart in range(5):
         assign = [i // per_gpu for i in range(E)]
         rng.shuffle(assign)
         gloads = [0.0] * num_gpus
         for i, g in enumerate(assign):
             gloads[g] += loads[i]
-        # Greedy steep-descent pairwise swaps
-        for _ in range(180):
-            improved = False
+        # S[i][g] = sum_{k != i} affinity[i][k] * mult[g][assign[k]] (comm cost if i were on GPU g)
+        S = [[0.0] * num_gpus for _ in range(E)]
+        for i in range(E):
+            si = S[i]
+            for k, w in adj[i]:
+                mk = mult[assign[k]]
+                for g in range(num_gpus):
+                    si[g] += w * mk[g]
+        for _ in range(90):
             best_d = -1e-6
             best_pair = None
             for i in range(E):
                 gi = assign[i]
                 li = loads[i]
+                si = S[i]
                 row_i = affinity[i]
                 for j in range(i + 1, E):
                     gj = assign[j]
                     if gi == gj:
                         continue
                     lj = loads[j]
-                    row_j = affinity[j]
-                    # Delta comm when swapping i (gi->gj) and j (gj->gi)
-                    dc = 0.0
-                    for k in range(E):
-                        if k == i or k == j:
-                            continue
-                        gk = assign[k]
-                        if gk == gi:
-                            dc += row_i[k] - row_j[k]
-                        elif gk == gj:
-                            dc += row_j[k] - row_i[k]
-                    old_imb = ((gloads[gi] - mean_load) ** 2 + (gloads[gj] - mean_load) ** 2)
+                    sj = S[j]
+                    # Exact swap delta in O(1) using S!
+                    dc = (si[gj] - si[gi]) + (sj[gi] - sj[gj])
+                    wij = row_i[j]
+                    if wij > 0.0:
+                        # Remove double-counted i-j cross-interaction (same mult[gi][gj] before & after!)
+                        dc += 2.0 * wij * mult[gi][gj]
+                    old_imb = (gloads[gi] - mean_load) ** 2 + (gloads[gj] - mean_load) ** 2
                     ni = gloads[gi] - li + lj
                     nj = gloads[gj] - lj + li
-                    new_imb = ((ni - mean_load) ** 2 + (nj - mean_load) ** 2)
-                    delta = dc + 2.0 * (new_imb - old_imb) / mean_load
+                    new_imb = (ni - mean_load) ** 2 + (nj - mean_load) ** 2
+                    delta = dc + (new_imb - old_imb) * inv_mean
                     if delta < best_d:
                         best_d = delta
                         best_pair = (i, j)
@@ -627,7 +721,17 @@ def place_experts(affinity, loads, num_gpus):
             assign[i], assign[j] = gj, gi
             gloads[gi] += loads[j] - loads[i]
             gloads[gj] += loads[i] - loads[j]
-        c = eval_cost(assign)
+            # Incrementally update S for neighbors of i and j in O(deg)
+            mgi, mgj = mult[gi], mult[gj]
+            for k, w in adj[i]:
+                sk = S[k]
+                for g in range(num_gpus):
+                    sk[g] += w * (mgj[g] - mgi[g])
+            for k, w in adj[j]:
+                sk = S[k]
+                for g in range(num_gpus):
+                    sk[g] += w * (mgi[g] - mgj[g])
+        c = eval_full(assign)
         if c < best_cost:
             best_cost = c
             best_assign = assign[:]
@@ -1502,22 +1606,22 @@ class TestV5ContinuousOptSuite(unittest.TestCase):
     def test_v5_all_starters_score_zero_and_references_score_high(self):
         ext = list(generate("extreme", seed=42, pairs=1))
         agent_refs = {
-            ("opt_flash_attn_cpp", 0): ("attn.hpp", _REF_FLASH_ATTN, 45.0),
-            ("opt_flash_attn_cpp", 1): ("attn.hpp", _REF_FLASH_ATTN, 45.0),
-            ("opt_int4_gemv_cpp", 0): ("kernel.hpp", _REF_GQA, 45.0),
+            ("opt_flash_attn_cpp", 0): ("attn.hpp", _REF_FLASH_ATTN, 35.0),
+            ("opt_flash_attn_cpp", 1): ("attn.hpp", _REF_FLASH_ATTN, 35.0),
+            ("opt_int4_gemv_cpp", 0): ("kernel.hpp", _REF_GQA, 40.0),
             ("opt_int4_gemv_cpp", 1): ("kernel.hpp", _REF_INT4_SWIGLU, 45.0),
-            ("opt_llm_quantizer", 0): ("quantizer.py", _REF_QUANTIZER, 50.0),
-            ("opt_llm_quantizer", 1): ("quantizer.py", _REF_QUANTIZER, 45.0),
-            ("opt_scientific_ml", 0): ("opt.py", _REF_SCI_V0, 55.0),
-            ("opt_scientific_ml", 1): ("opt.py", _REF_SCI_V1, 65.0),
-            ("opt_lossless_codec", 0): ("codec.py", _REF_CODEC, 55.0),
+            ("opt_llm_quantizer", 0): ("quantizer.py", _REF_QUANTIZER, 35.0),
+            ("opt_llm_quantizer", 1): ("quantizer.py", _REF_QUANTIZER, 35.0),
+            ("opt_scientific_ml", 0): ("opt.py", _REF_SCI_V0, 40.0),
+            ("opt_scientific_ml", 1): ("opt.py", _REF_SCI_V1, 35.0),
+            ("opt_lossless_codec", 0): ("codec.py", _REF_CODEC, 35.0),
             ("opt_lossless_codec", 1): ("codec.py", _REF_CODEC, 25.0),
-            ("opt_combinatorial", 0): ("solver.py", _REF_VRPTW, 55.0),
-            ("opt_combinatorial", 1): ("solver.py", _REF_MOE_PLACE, 65.0),
+            ("opt_combinatorial", 0): ("solver.py", _REF_VRPTW, 25.0),
+            ("opt_combinatorial", 1): ("solver.py", _REF_MOE_PLACE, 40.0),
             ("opt_rust_graph_sat", 0): ("opt.rs", _REF_RUST_MAXSAT, 55.0),
             ("opt_rust_graph_sat", 1): ("opt.rs", _REF_RUST_MINCUT, 50.0),
-            ("opt_go_scheduler", 0): ("sched.go", _REF_GO_SCHED, 30.0),
-            ("opt_go_scheduler", 1): ("sched.go", _REF_GO_SCHED, 35.0),
+            ("opt_go_scheduler", 0): ("sched.go", _REF_GO_SCHED, 35.0),
+            ("opt_go_scheduler", 1): ("sched.go", _REF_GO_SCHED, 40.0),
         }
         for (dom, var), (fname, code, min_pts) in agent_refs.items():
             case = [c for c in ext if c["domain"] == dom and c["variant"] == var][0]
@@ -1541,8 +1645,8 @@ class TestV5ContinuousOptSuite(unittest.TestCase):
         for dom, var, ref, min_pts in (
             ("opt_vm_superopt", 0, _REF_VM_SUPEROPT, 55.0),
             ("opt_vm_superopt", 1, _REF_VM_SUPEROPT, 50.0),
-            ("opt_ts_ast_opt", 0, _REF_TS_AST, 55.0),
-            ("opt_ts_ast_opt", 1, _REF_TS_AST, 55.0),
+            ("opt_ts_ast_opt", 0, _REF_TS_AST, 35.0),
+            ("opt_ts_ast_opt", 1, _REF_TS_AST, 45.0),
         ):
             case = [c for c in ext if c["domain"] == dom and c["variant"] == var][0]
             res = evaluate_code(case, ref)

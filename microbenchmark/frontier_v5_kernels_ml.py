@@ -45,24 +45,27 @@ _FLASH_STARTER = r'''#pragma once
 //   O:       row-major [N, D] output floats
 //   RoPE applied to Q[i] (pos=i) and K[j] (pos=j) with theta_k = 10000^(-2k/D) for k in [0, D/2).
 //
-// Starter baseline ALREADY pre-rotates Q & K in O(N*D) -> scores 0.0 pts.
-// Score (if max_abs_err < 1e-3): 100 * (1 - speedup^(-0.60)) for speedup > 1.0 (2x->34, 5x->62, 15x->80, 40x->89).
+// Starter baseline ALREADY pre-computes RoPE cos/sin & reuses score buffer -> scores 0.0 pts.
+// Score (if max_abs_err < 1e-3, speedup > 1.25): 100 * (1 - (speedup/1.25)^(-0.42)).
 inline void causal_flash_attention(const float* Q, const float* K, const float* V, float* O, int N, int D) {
     const float scale = 1.0f / std::sqrt(static_cast<float>(D));
     const int half = D / 2;
-    std::vector<float> Qr(N * D), Kr(N * D);
+    std::vector<float> Qr(N * D), Kr(N * D), scores(N);
     for (int k = 0; k < half; ++k) {
         float freq = std::pow(10000.0f, -2.0f * k / static_cast<float>(D));
+        float dc = std::cos(freq), ds = std::sin(freq);
+        float c = 1.0f, s = 0.0f;
         for (int i = 0; i < N; ++i) {
-            float c = std::cos(i * freq), s = std::sin(i * freq);
             float q0 = Q[i * D + 2 * k], q1 = Q[i * D + 2 * k + 1];
             float k0 = K[i * D + 2 * k], k1 = K[i * D + 2 * k + 1];
             Qr[i * D + 2 * k] = q0 * c - q1 * s; Qr[i * D + 2 * k + 1] = q0 * s + q1 * c;
             Kr[i * D + 2 * k] = k0 * c - k1 * s; Kr[i * D + 2 * k + 1] = k0 * s + k1 * c;
+            float nc = c * dc - s * ds;
+            float ns = s * dc + c * ds;
+            c = nc; s = ns;
         }
     }
     for (int i = 0; i < N; ++i) {
-        std::vector<float> scores(i + 1, 0.0f);
         float mx = -1e30f;
         for (int j = 0; j <= i; ++j) {
             float s = 0.0f;
@@ -136,19 +139,22 @@ __attribute__((noinline))
 static void baseline_attn(const float* Q, const float* K, const float* V, float* O, int N, int D) {{
     const float scale = 1.0f / std::sqrt(static_cast<float>(D));
     const int half = D / 2;
-    std::vector<float> Qr(N * D), Kr(N * D);
+    std::vector<float> Qr(N * D), Kr(N * D), scores(N);
     for (int k = 0; k < half; ++k) {{
         float freq = std::pow(10000.0f, -2.0f * k / static_cast<float>(D));
+        float dc = std::cos(freq), ds = std::sin(freq);
+        float c = 1.0f, s = 0.0f;
         for (int i = 0; i < N; ++i) {{
-            float c = std::cos(i * freq), s = std::sin(i * freq);
             float q0 = Q[i * D + 2 * k], q1 = Q[i * D + 2 * k + 1];
             float k0 = K[i * D + 2 * k], k1 = K[i * D + 2 * k + 1];
             Qr[i * D + 2 * k] = q0 * c - q1 * s; Qr[i * D + 2 * k + 1] = q0 * s + q1 * c;
             Kr[i * D + 2 * k] = k0 * c - k1 * s; Kr[i * D + 2 * k + 1] = k0 * s + k1 * c;
+            float nc = c * dc - s * ds;
+            float ns = s * dc + c * ds;
+            c = nc; s = ns;
         }}
     }}
     for (int i = 0; i < N; ++i) {{
-        std::vector<float> scores(i + 1, 0.0f);
         float mx = -1e30f;
         for (int j = 0; j <= i; ++j) {{
             float s = 0.0f;
@@ -225,7 +231,7 @@ int main() {{
         std::sort(c_times.begin(), c_times.end());
         speedup = b_times[2] / std::max(1e-6, c_times[2]);
         if (speedup > 1.25) {{
-            score = 100.0 * (1.0 - std::pow(speedup / 1.25, -0.60));
+            score = 100.0 * (1.0 - std::pow(speedup / 1.25, -0.42));
         }}
     }}
     bool ok = acc_ok && score > 0.0;
@@ -252,7 +258,7 @@ def _make_opt_flash_attn(r, b, cal=False):
         f"Continuous Optimization [0–100 pts] — C++20 Causal RoPE FlashAttention (`attn.hpp`, {tag}, D=64):\n"
         "Optimize `causal_flash_attention(Q, K, V, O, N, D)` in `attn.hpp`.\n"
         "- **Hard correctness gate:** Match FP64 causal RoPE attention within `max_abs_err < 1e-3` (otherwise `0.0` pts).\n"
-        "- **Continuous Score (0–100 pts):** `100 * (1 - speedup^(-0.60))` measured interleaved A/B at identical `-O2` flags against the already-pre-rotated starter (`1x=0`, `5x=62`, `15x=80`, `40x=89` pts).\n"
+        "- **Continuous Score (0–100 pts):** `100 * (1 - (speedup / 1.25)^(-0.42))` measured symmetric ABBA median at `-O2` against a clean recurrence-RoPE pre-allocated baseline (`5x=44`, `10x=58`, `20x=69`, `40x=77`, `100x=84` pts).\n"
         "- Techniques that push score highest: `__attribute__((target(\"avx2,fma\")))` SIMD/FMA 4x-unrolled Q×K^T tiling, fast polynomial `expf`, AVX2 row-major `V` accumulation, zero per-row heap allocations, recurrence RoPE.\n"
         "Use `list_files`, `read_file`, `write_file`, `run_check` (shows live score & speedup), and `submit` (max 5 turns)."
     )
@@ -670,39 +676,41 @@ def cal_opt_int4_gemv_cpp(r, b, d):
 # 3. Low-Bit Outlier-Aware LLM Weight Quantizer (`ml_opt`, Python, 100% HW-independent!)
 # =====================================================================
 
-_QUANT_STARTER = r'''"""Starter naive global 3-bit RTN quantizer (scores 0.0 pts baseline)."""
+_QUANT_STARTER = r'''"""Starter per-row 2-bit symmetric RTN quantizer (scores 0.0 pts baseline)."""
 import struct
 
 def quantize(W, X, max_bytes: int) -> bytes:
     """Compress R x C float matrix W into <= max_bytes bytes using calibration activations X (M x C).
     Must be reconstructible by `dequantize(blob)` WITHOUT access to W or X. Pure Python stdlib (no zlib)."""
     R, C = len(W), len(W[0])
-    lo = min(min(row) for row in W)
-    hi = max(max(row) for row in W)
-    scale = (hi - lo) / 7.0 if hi > lo else 1.0
-    inv = 1.0 / scale
-    # Pack 3-bit indices into a big integer
+    meta = bytearray(struct.pack("<HH", R, C))
     acc = 0
     shift = 0
     for row in W:
+        rmax = max(abs(v) for v in row)
+        sc = rmax / 1.5 if rmax > 0 else 1.0
+        meta.extend(struct.pack("<e", sc))
+        (sc_f,) = struct.unpack("<e", meta[-2:])
+        inv = 1.0 / sc_f if sc_f > 1e-12 else 0.0
         for v in row:
-            q = int(round((v - lo) * inv))
-            q = 0 if q < 0 else (7 if q > 7 else q)
+            q = int(round(v * inv + 1.5))
+            q = 0 if q < 0 else (3 if q > 3 else q)
             acc |= (q << shift)
-            shift += 3
+            shift += 2
     nbytes = (shift + 7) // 8
-    header = struct.pack("<HHff", R, C, lo, scale)
-    return header + acc.to_bytes(nbytes, "little")
+    return bytes(meta) + acc.to_bytes(nbytes, "little")
 
 def dequantize(blob: bytes):
-    R, C, lo, scale = struct.unpack_from("<HHff", blob, 0)
-    acc = int.from_bytes(blob[12:], "little")
+    R, C = struct.unpack_from("<HH", blob, 0)
+    scales = [struct.unpack_from("<e", blob, 4 + 2 * i)[0] for i in range(R)]
+    acc = int.from_bytes(blob[4 + 2 * R:], "little")
     out = []
-    for _ in range(R):
+    for i in range(R):
+        sc = scales[i]
         row = []
         for _ in range(C):
-            row.append(lo + (acc & 7) * scale)
-            acc >>= 3
+            row.append(((acc & 3) - 1.5) * sc)
+            acc >>= 2
         out.append(row)
     return out
 '''
@@ -714,25 +722,29 @@ import quantizer
 
 rng = random.Random({seed})
 R, C, M = {R}, {C}, {M}
-# Realistic transformer projection: 6 heavy activation-outlier input channels + row-scale variation + low-rank structure
-outliers = set(rng.sample(range(C), 6))
-col_std = [rng.uniform(8.0, 14.0) if j in outliers else rng.uniform(0.35, 0.85) for j in range(C)]
-X = [[rng.gauss(0.0, col_std[j]) for j in range(C)] for _ in range(M)]
-# Weight matrix with per-row scales and heavier tail on outlier columns
-row_scales = [rng.uniform(0.2, 2.2) for _ in range(R)]
+# Hard realistic transformer projection:
+# 12 power-law activation-outlier channels + 6 correlated latent activation factors (non-diagonal Hessian X^T X!)
+out_order = rng.sample(range(C), 12)
+col_std = [rng.uniform(0.4, 0.9) for _ in range(C)]
+for rank_i, j in enumerate(out_order):
+    col_std[j] = 14.0 / (1.0 + 0.35 * rank_i)
+factors = [[rng.gauss(0.0, 0.55) for _ in range(C)] for _ in range(6)]
+X = []
+for _ in range(M):
+    z = [rng.gauss(0.0, 1.0) for _ in range(6)]
+    row = [col_std[j] * (rng.gauss(0.0, 0.72) + sum(z[k] * factors[k][j] for k in range(6))) for j in range(C)]
+    X.append(row)
+# Full-rank weights (NO cheap low-rank SVD shortcut!) with heavy row-scale spread & Student-t tails in v1
+row_scales = [rng.uniform(0.15, 2.8) for _ in range(R)]
 if {str(heavy)}:
-    u_lr = [[rng.gauss(0.0, 1.0) for _ in range(4)] for _ in range(R)]
-    v_lr = [[rng.gauss(0.0, 1.0) for _ in range(C)] for _ in range(4)]
-    W = [[row_scales[i] * (0.45 * sum(u_lr[i][k] * v_lr[k][j] for k in range(4)) + rng.gauss(0.0, 0.45))
+    W = [[row_scales[i] * (rng.gauss(0.0, 0.65) / (0.45 + abs(rng.gauss(0.0, 0.55))))
           for j in range(C)] for i in range(R)]
 else:
-    W = [[row_scales[i] * rng.gauss(0.0, 0.65) for j in range(C)] for i in range(R)]
-# Inject a few weight spikes
-for _ in range(18):
-    W[rng.randrange(R)][rng.randrange(C)] *= rng.uniform(4.0, 7.0)
+    W = [[row_scales[i] * rng.gauss(0.0, 0.70) for j in range(C)] for i in range(R)]
+for _ in range(36):
+    W[rng.randrange(R)][rng.randrange(C)] *= rng.uniform(3.5, 6.5)
 
 def matmul_err_sqnr(W_hat):
-    # Compute ||X @ W^T||_F^2 / ||X @ (W - W_hat)^T||_F^2
     sig = 0.0
     err = 0.0
     for x in X:
@@ -749,11 +761,13 @@ def matmul_err_sqnr(W_hat):
             err += de * de
     return 10.0 * math.log10(max(1e-18, sig) / max(1e-18, err))
 
-# Compute deterministic starter global 3-bit RTN baseline SQNR
-lo = min(min(row) for row in W)
-hi = max(max(row) for row in W)
-sc_b = (hi - lo) / 7.0 if hi > lo else 1.0
-W_base = [[lo + max(0, min(7, int(round((v - lo) / sc_b)))) * sc_b for v in row] for row in W]
+# Strong deterministic baseline: Per-row 2-bit symmetric RTN (matches starter exactly -> 0.0 pts!)
+W_base = []
+for row in W:
+    rmax = max(abs(v) for v in row)
+    sc = struct.unpack("<e", struct.pack("<e", rmax / 1.5 if rmax > 0 else 1.0))[0]
+    inv = 1.0 / sc if sc > 1e-12 else 0.0
+    W_base.append([(max(0, min(3, int(round(v * inv + 1.5)))) - 1.5) * sc for v in row])
 sqnr_base = matmul_err_sqnr(W_base)
 
 t0 = time.monotonic()
@@ -774,7 +788,7 @@ if not valid:
 else:
     sqnr = matmul_err_sqnr(W_hat)
     gain = max(0.0, sqnr - sqnr_base)
-    score = round(100.0 * (1.0 - math.exp(-gain / 16.0)), 2) if gain > 0.05 else 0.0
+    score = round(100.0 * (1.0 - math.exp(-gain / 14.0)), 2) if gain > 0.05 else 0.0
     ok = score > 0.0
     print(json.dumps({{
         "ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
@@ -786,19 +800,19 @@ else:
 
 
 def _make_opt_quantizer(r, b, cal=False):
-    bpw = 3.5 if b == 0 else 3.0
+    bpw = 2.875 if b == 0 else 2.375
     R, C, M = 64, 64, 32
-    max_bytes = 1856 if b == 0 else 1600  # 3.625 bpw / 3.125 bpw incl. all headers, scales & codebooks
+    max_bytes = 1472 if b == 0 else 1216  # 2.875 bpw / 2.375 bpw incl. ALL headers, scales & codebooks!
     vis_seed = (1520 if cal else 1510) + b
     hid_seed = (1620 if cal else 1610) + b
-    tag = ("cal-" if cal else "") + f"{bpw:.1f}bpw"
+    tag = ("cal-" if cal else "") + f"{bpw:.3f}bpw"
     prompt = (
-        f"Continuous Optimization [0–100 pts] — Low-Bit Outlier-Aware LLM Weight Quantizer (`quantizer.py`, {tag}, 100% HW-independent):\n"
+        f"Continuous Optimization [0–100 pts] — Ultra-Low-Bit Outlier-Aware LLM Weight Quantizer (`quantizer.py`, {tag}, 100% HW-independent):\n"
         f"Implement `quantize(W, X, max_bytes) -> bytes` and `dequantize(blob) -> list[list[float]]` in `quantizer.py` (pure Python stdlib, `zlib` forbidden).\n"
-        f"- `W` is a `{R}×{C}` transformer weight matrix and `X` is a `{M}×{C}` calibration matrix with heavy activation-outlier input channels.\n"
+        f"- `W` is a full-rank `{R}×{C}` transformer weight matrix (heavy-tailed with spikes in v1) and `X` is a `{M}×{C}` correlated calibration matrix with 12 power-law activation-outlier input channels.\n"
         f"- **Hard gate:** `len(blob) <= {max_bytes}` bytes (`<= {max_bytes * 8 / (R * C):.3f}` bits/weight INCLUDING all headers/scales/codebooks!), exact `{R}×{C}` finite output from `dequantize(blob)` alone, runtime `<= 2.5s`.\n"
-        "- **Continuous Score (0–100 pts):** `100 * (1 - exp(-max(0, SQNR - SQNR_base) / 16))` where `SQNR` is activation-weighted output `10*log10(||XW^T||^2 / ||X(W - W_hat)^T||^2)` in dB (starter global 3-bit RTN = `0.0` pts).\n"
-        "- High-scoring ideas: preserve outlier columns at higher precision (mixed-bit allocation!), per-row/per-group asymmetric quantization, AWQ/Hessian-weighted clipping, Walsh-Hadamard rotation, non-uniform Lloyd-Max codebooks, or low-rank + residual split.\n"
+        "- **Continuous Score (0–100 pts):** `100 * (1 - exp(-max(0, SQNR - SQNR_base) / 14))` above the **per-row 2-bit symmetric RTN** starter (`0.0` pts).\n"
+        "- High-scoring ideas: GPTQ/OBQ Hessian error diffusion (`H = X^T X + λI`), Walsh-Hadamard incoherent rotation, mixed-precision outlier-channel bit allocation, AWQ channel scaling + clipping, non-uniform Lloyd-Max / vector codebooks.\n"
         "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
     )
     spec = {
@@ -845,26 +859,28 @@ def _sci_ml_harness_v0(seed: int) -> str:
 import opt
 
 rng = random.Random({seed})
-N_tr, N_te, D = 240, 120, 10
-idx = rng.sample(range(D), 8)
-a, b, c, d, e, f, g, h = idx
+N_tr, N_te, D = 260, 140, 16
+idx = rng.sample(range(D), 10)
+a, b, c, d, e, f, g, h, p1, p2 = idx
 w1 = rng.choice([-1.0, 1.0]) * rng.uniform(2.2, 3.4)
 w2 = rng.choice([-1.0, 1.0]) * rng.uniform(2.0, 3.2)
 w3 = rng.choice([-1.0, 1.0]) * rng.uniform(1.8, 2.8)
-w4 = rng.choice([-1.0, 1.0]) * rng.uniform(1.0, 1.8)
+w4 = rng.choice([-1.0, 1.0]) * rng.uniform(1.4, 2.4)
 w5 = rng.choice([-1.0, 1.0]) * rng.uniform(1.0, 1.8)
+w6 = rng.choice([-1.0, 1.0]) * rng.uniform(1.0, 1.8)
 bias = rng.uniform(-1.5, 1.5)
 
 def dgp(x):
     return (bias + w1 * math.sin(2.0 * x[a]) * x[b]
             + w2 * abs(x[c] - x[d])
             + w3 * max(0.0, x[e]) * x[f]
-            + w4 * x[g] + w5 * x[h])
+            + w4 * math.cos(2.0 * x[p1]) * math.exp(-0.35 * x[p2] * x[p2])
+            + w5 * x[g] + w6 * x[h])
 
 X_tr = [[rng.uniform(-1.8, 1.8) for _ in range(D)] for _ in range(N_tr)]
-y_tr = [dgp(x) + rng.gauss(0.0, 0.14) for x in X_tr]
-for oi in rng.sample(range(N_tr), int(0.08 * N_tr)):
-    y_tr[oi] += rng.choice([-1.0, 1.0]) * rng.uniform(18.0, 40.0)
+y_tr = [dgp(x) + rng.gauss(0.0, 0.22) for x in X_tr]
+for oi in rng.sample(range(N_tr), int(0.12 * N_tr)):
+    y_tr[oi] += rng.choice([-1.0, 1.0]) * rng.uniform(18.0, 45.0)
 X_te = [[rng.uniform(-1.8, 1.8) for _ in range(D)] for _ in range(N_te)]
 y_te = [dgp(x) for x in X_te]
 
@@ -881,7 +897,7 @@ else:
     ss_res = sum((y - float(p)) ** 2 for y, p in zip(y_te, preds))
     r2 = 1.0 - ss_res / max(1e-12, ss_tot)
     r2_c = max(0.0, min(0.999999, r2))
-    score = round(100.0 * (1.0 - (1.0 - r2_c) ** 0.35), 2) if r2 > 0.02 else 0.0
+    score = round(100.0 * (1.0 - (1.0 - r2_c) ** 0.22), 2) if r2 > 0.02 else 0.0
     ok = score > 0.0
     print(json.dumps({{"ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
                       "r2": round(r2, 5), "sec": round(dt, 3), "metric_name": "r2", "metric_value": round(r2, 5)}}))
@@ -893,30 +909,41 @@ def _sci_ml_harness_v1(seed: int) -> str:
 import opt
 
 rng = random.Random({seed})
-T_hist, H = 180, 30
-cp = rng.randrange(80, 118)
+T_hist, H = 200, 36
+cp1 = rng.randrange(45, 72)
+cp2 = rng.randrange(110, 140)
 w_pre = rng.uniform(0.18, 0.30)
 amp_pre = rng.uniform(2.0, 4.0)
 lvl = rng.uniform(-4.0, 4.0)
-slope = rng.choice([-1.0, 1.0]) * rng.uniform(0.03, 0.07)
-w_post = rng.uniform(0.32, 0.52)
-amp1 = rng.uniform(2.5, 4.5)
+slope = rng.choice([-1.0, 1.0]) * rng.uniform(0.03, 0.08)
+# Two INCOMMENSURABLE frequencies + 2nd harmonic in final regime!
+w1 = rng.uniform(0.28, 0.44)
+w2 = rng.uniform(0.62, 0.88)
+amp1 = rng.uniform(2.6, 4.4)
 phi1 = rng.uniform(0.0, 6.28)
-amp2 = rng.uniform(0.8, 1.6)
+amp2 = rng.uniform(1.4, 2.4)
 phi2 = rng.uniform(0.0, 6.28)
+amp3 = rng.uniform(0.7, 1.3)
+phi3 = rng.uniform(0.0, 6.28)
 
 y_clean = []
 for t in range(T_hist + H):
-    if t < cp:
-        v = 1.5 + 0.02 * t + amp_pre * math.sin(w_pre * t) + rng.gauss(0.0, 0.12)
+    if t < cp1:
+        v = 1.5 + 0.02 * t + amp_pre * math.sin(w_pre * t) + rng.gauss(0.0, 0.14)
+    elif t < cp2:
+        v = -2.0 - 0.03 * (t - cp1) + 2.8 * math.cos(0.48 * (t - cp1)) + rng.gauss(0.0, 0.14)
     else:
-        dt_t = t - cp
-        v = lvl + slope * dt_t + amp1 * math.sin(w_post * dt_t + phi1) + amp2 * math.cos(2.0 * w_post * dt_t + phi2) + rng.gauss(0.0, 0.08)
+        dt_t = t - cp2
+        v = (lvl + slope * dt_t
+             + amp1 * math.sin(w1 * dt_t + phi1)
+             + amp2 * math.sin(w2 * dt_t + phi2)
+             + amp3 * math.cos(2.0 * w1 * dt_t + phi3)
+             + rng.gauss(0.0, 0.12))
     y_clean.append(v)
 
 y_hist = list(y_clean[:T_hist])
-for si in rng.sample(range(T_hist), 9):
-    y_hist[si] += rng.choice([-1.0, 1.0]) * rng.uniform(14.0, 28.0)
+for si in rng.sample(range(T_hist), 12):
+    y_hist[si] += rng.choice([-1.0, 1.0]) * rng.uniform(14.0, 30.0)
 y_true = y_clean[T_hist:]
 
 std = math.sqrt(sum((a - sum(y_true) / H) ** 2 for a in y_true) / H)
@@ -937,7 +964,7 @@ else:
         score = 0.0
     else:
         gain = math.log(nrmse_base / max(1e-6, nrmse))
-        score = round(100.0 * (1.0 - math.exp(-gain / 1.4)), 2)
+        score = round(100.0 * (1.0 - math.exp(-gain / 2.2)), 2)
     ok = score > 0.0
     print(json.dumps({{"ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
                       "nrmse": round(nrmse, 5), "base_nrmse": round(nrmse_base, 4), "sec": round(dt, 3),
@@ -951,9 +978,9 @@ def _make_opt_sci_ml(r, b, cal=False):
         prompt = (
             f"Continuous Optimization [0–100 pts] — Unknown Sparse Non-Linear Outlier Regression (`opt.py`, {tag}, pure Python stdlib):\n"
             "Implement `fit_and_predict(X_train, y_train, X_test) -> list[float]` in `opt.py`.\n"
-            "- `X_train` is `240×10`; `y_train` comes from an unknown sparse non-linear DGP (linear, pairwise products, periodic `sin`, `abs`, hinge) corrupted by ~8% heavy outliers.\n"
+            "- `X_train` is `260×16` (with irrelevant distractor features); `y_train` comes from an unknown sparse non-linear DGP (periodic `sin`/`cos`, Gaussian-damped interaction, `abs`, hinge, linear) corrupted by ~12% heavy outliers.\n"
             "- **Hard gate:** Finite predictions of length `len(X_test)` within `2.5s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * (1 - (1 - max(0, R^2))^0.35)` (`R^2=0.90→55`, `0.96→68`, `0.99→80`, `0.998→89` pts).\n"
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (1 - max(0, R^2))^0.22)` (`R^2=0.90→40`, `0.98→58`, `0.995→69`, `0.999→78` pts).\n"
             "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
@@ -965,11 +992,11 @@ def _make_opt_sci_ml(r, b, cal=False):
         }
     else:
         prompt = (
-            f"Continuous Optimization [0–100 pts] — Structural-Break Multi-Harmonic Forecasting (`opt.py`, {tag}, pure Python stdlib):\n"
-            "Implement `forecast(y_hist, horizon=30) -> list[float]` in `opt.py`.\n"
-            "- `y_hist` (length 180) has an unknown structural break + ~5% isolated impulse spikes + post-break trend and multi-harmonic oscillation.\n"
+            f"Continuous Optimization [0–100 pts] — Multi-Break Dual-Frequency Harmonic Forecasting (`opt.py`, {tag}, pure Python stdlib):\n"
+            "Implement `forecast(y_hist, horizon=36) -> list[float]` in `opt.py`.\n"
+            "- `y_hist` (length 200) has TWO unknown structural breaks + ~6% isolated impulse spikes; the latest post-break regime has a linear trend plus TWO incommensurable oscillation frequencies and harmonics.\n"
             "- **Hard gate:** Finite predictions of length `horizon` within `2.5s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * (1 - exp(-ln(NRMSE_base / NRMSE) / 1.4))` (`NRMSE=0.20→75`, `0.08→88`, `0.03→94` pts).\n"
+            "- **Continuous Score (0–100 pts):** `100 * (1 - exp(-ln(NRMSE_base / NRMSE) / 2.2))` (`NRMSE=0.20→57`, `0.08→72`, `0.04→79` pts).\n"
             "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
