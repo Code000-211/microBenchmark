@@ -743,6 +743,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
   position: relative; min-width: 0; padding: 15px 14px 8px; background: var(--card);
   border: 1px solid var(--border); border-radius: 10px; box-shadow: none;
 }
+.aa-chart-card.aa-chart-featured { border-top: 2px solid var(--fg); }
 .aa-chart-head { min-height: 42px; padding: 0 3px; }
 .aa-chart-card.aa-has-overflow .aa-chart-head { padding-right: 38px; }
 .aa-chart-title { margin: 0; font-size: 13.5px; font-weight: 750; line-height: 1.3; letter-spacing: -0.01em; }
@@ -890,7 +891,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 </div>
 <div class="lb-pareto-head"><h2>Pareto Frontier · Score vs. Mean Tokens (Log Scale)</h2><div class="lb-pareto-ctrl"><label><input type="checkbox" id="lb-pareto-zoom"> Zoom top cluster</label></div></div>
 <div class="chart-card" id="lb-pareto-box"><svg viewBox="0 0 960 400" class="pareto-svg" style="max-width:1040px;width:100%" role="img" aria-label="Leaderboard Pareto Frontier"><line x1="64" y1="346.0" x2="912" y2="346.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="350.0" font-size="11.5" text-anchor="end" fill="var(--muted)">50</text><line x1="64" y1="268.0" x2="912" y2="268.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="272.0" font-size="11.5" text-anchor="end" fill="var(--muted)">55</text><line x1="64" y1="190.0" x2="912" y2="190.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="194.0" font-size="11.5" text-anchor="end" fill="var(--muted)">60</text><line x1="64" y1="112.0" x2="912" y2="112.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="116.0" font-size="11.5" text-anchor="end" fill="var(--muted)">65</text><line x1="64" y1="34.0" x2="912" y2="34.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="38.0" font-size="11.5" text-anchor="end" fill="var(--muted)">70</text><line x1="64.0" y1="34" x2="64.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="64.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">0</text><line x1="276.0" y1="34" x2="276.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="276.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">25000</text><line x1="488.0" y1="34" x2="488.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="488.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">50000</text><line x1="700.0" y1="34" x2="700.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="700.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">75000</text><line x1="912.0" y1="34" x2="912.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="912.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">100000</text><line x1="64" y1="346" x2="912" y2="346" stroke="var(--border)" stroke-width="1.6"/><line x1="64" y1="34" x2="64" y2="346" stroke="var(--border)" stroke-width="1.6"/><path d="M165.1,346.0 L165.1,217.3 L335.3,217.3 L335.3,81.1 L912.0,81.1" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round" opacity="0.9"/><path d="M165.1,217.3 L335.3,81.1" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.55"/><path d="M165.1,346.0 L165.1,217.3 L335.3,217.3 L335.3,81.1 L912.0,81.1 L912.0,346.0 Z" fill="var(--accent)" opacity="0.06"/><g class="lb-click" data-idx="0"><title>Gemini Helium (Medium) (Antigravity) (API) · antigravity-medium | extreme | Score 66.98 | Eff 2.08 | 31996.5 tok</title><circle cx="335.3" cy="81.1" r="16" fill="var(--accent)" opacity="0.20"/><line x1="335.3" y1="81.1" x2="345.3" y2="64.1" stroke="var(--muted)" stroke-width="1" opacity="0.55"/><circle cx="335.3" cy="81.1" r="8.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2.2"/><text x="349.3" y="68.1" font-size="11.5" font-weight="720" text-anchor="start" fill="var(--fg)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">Gemini Helium (Medium… (API)</text></g><g class="lb-click" data-idx="1"><title>Gemini Helium (Low) (Antigravity) (API) · antigravity-low | extreme | Score 58.25 | Eff 4.61 | 11926.8 tok</title><circle cx="165.1" cy="217.3" r="16" fill="var(--accent)" opacity="0.20"/><line x1="165.1" y1="217.3" x2="175.1" y2="200.3" stroke="var(--muted)" stroke-width="1" opacity="0.55"/><circle cx="165.1" cy="217.3" r="8.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2.2"/><text x="179.1" y="204.3" font-size="11.5" font-weight="720" text-anchor="start" fill="var(--fg)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">Gemini Helium (Low) (… (API)</text></g><g class="lb-click" data-idx="2"><title>Gemini Helium (High) (Antigravity) (API) · antigravity-high | extreme | Score 56.60 | Eff 0.70 | 81388.9 tok</title><circle cx="754.2" cy="243.0" r="6.0" fill="var(--neu)" stroke="var(--card)" stroke-width="2.2"/><text x="740.2" y="247.0" font-size="11.5" font-weight="560" text-anchor="end" fill="var(--muted)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">Gemini Helium (High) … (API)</text></g><text x="488.0" y="388" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text><text x="18" y="190.0" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 190.0)">Overall Score (↑ better)</text></svg><div class="legend"><span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>extreme frontier</span><span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span><span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span></div></div>
-<div class="lb-toolbar-head"><h2>Leaderboard Rankings</h2><div class="view-bar" role="group" aria-label="Display layout"><button type="button" class="view-btn" data-view="table" aria-pressed="false">Table</button><button type="button" class="view-btn" data-view="cards" aria-pressed="false">Podium &amp; Cards</button><button type="button" class="view-btn" data-view="bars" aria-pressed="false">Score Bars</button><button type="button" class="view-btn" data-view="matrix" aria-pressed="false">Category Matrix</button><button type="button" class="view-btn active" data-view="aa" aria-pressed="true">Benchmark Bars</button></div></div>
+<div class="lb-toolbar-head"><h2>Leaderboard Rankings</h2><div class="view-bar" role="group" aria-label="Display layout"><button type="button" class="view-btn active" data-view="aa" aria-pressed="true">Benchmark Bars</button><button type="button" class="view-btn" data-view="table" aria-pressed="false">Table</button></div></div>
 <div class="filters filters-standalone"><input type="search" id="lb-search" placeholder="Search model, quant, hardware…"><select id="lb-suite"><option value="">All Suites</option><option value="extreme">extreme</option></select><select id="lb-quant"><option value="">All Quants</option><option value="API">API</option></select><select id="lb-backend"><option value="">All Backends</option><option value="antigravity">antigravity</option></select><select id="lb-config"><option value="">All Configs</option><option value="with">With Config</option><option value="lossless">Lossless</option><option value="lossy">Lossy flags</option><option value="unknown">Unclassified Config</option><option value="missing">No config</option></select><select id="lb-sort"><option value="score:-1">Sort: Total Points ↓</option><option value="kernel:-1">Sort: Kernel Speedup ↓</option><option value="eff:-1">Sort: Token-Efficiency ↓</option><option value="fmt:-1">Sort: Format Accuracy ↓</option><option value="tok:1">Sort: Mean Tokens ↑</option><option value="cut:1">Sort: Cutoffs ↑</option><option value="date:-1">Sort: Newest ↓</option></select><label><input type="checkbox" id="lb-pareto"> Pareto only</label></div>
 <div class="lb-tbl-panel" id="lb-panel-table"><div class="table-wrap"><table id="lb-table"><thead><tr><th>#</th><th class="left">Model &amp; Config</th><th class="sortable" data-sort="score">Total Points</th><th class="sortable" data-sort="kernel">Kernel ×</th><th class="hc sortable" data-sort="lang_cpp" title="Click to sort by C++">C++</th><th class="hc sortable" data-sort="lang_python" title="Click to sort by Py">Py</th><th class="hc sortable" data-sort="lang_rust" title="Click to sort by Rs">Rs</th><th class="hc sortable" data-sort="lang_go" title="Click to sort by Go">Go</th><th class="hc sortable" data-sort="lang_typescript" title="Click to sort by TS">TS</th><th class="sortable" data-sort="fmt">Format</th><th class="sortable" data-sort="eff">Eff.</th><th class="sortable" data-sort="tok">Ø Tok</th><th class="sortable" data-sort="cut">Cutoffs</th><th>Config</th><th>Pareto</th><th class="sortable" data-sort="date">Date</th></tr></thead><tbody>
 <tr class="lb-row-click" data-idx="0" tabindex="0" data-search="gemini helium (medium) (antigravity) api antigravity-medium antigravity google cloud api extreme v5.0 " data-suite="extreme" data-quant="API" data-backend="antigravity" data-cfg="missing" data-hascfg="0" data-local="0" data-pareto="1" data-oc="0" data-model="gemini helium (medium) (antigravity)" data-score="66.98" data-noref="66.98" data-allscore="66.98" data-text="66.98" data-vision="-1" data-kernel="38.427" data-eff="2.08" data-fmt="0.8" data-tok="31996.45" data-cut="0" data-date="2026-12-30" data-lang-cpp="0.778" data-lang-python="0.616" data-lang-rust="0.755" data-lang-go="0.7659999999999999" data-lang-typescript="0.5415"><td><span class="rank-badge rank-1">1</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>Gemini Helium (Medium) (Antigravity)</strong></div><div class="lb-model-sub"><span class="quant-tag">API</span><span>antigravity · Google Cloud API</span><span>· extreme [v5.0] (131072)</span></div></div></td><td><div class="lb-score-col"><strong>1,339.7</strong> <span class="muted">/ 2,000</span><span class="lb-score-bar"><span style="width:67.0%"></span></span></div></td><td><div class="lb-score-col"><span class="lb-kval">38.43×</span><span class="lb-score-bar kern"><span style="width:96.1%"></span></span></div></td><td class="hm-td hm-3">78</td><td class="hm-td hm-2">62</td><td class="hm-td hm-3">76</td><td class="hm-td hm-3">77</td><td class="hm-td hm-2">54</td><td>80.00%</td><td><span class="eff-chip">2.08</span></td><td title="31996.5 tokens">32.0k</td><td>0/20</td><td><span class="muted">no cfg</span></td><td><span class="pill accent">PARETO</span></td><td>2026-12-30</td></tr>
@@ -899,7 +900,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 </tbody></table></div></div>
 <div class="lb-dyn-panel hidden" id="lb-panel-dyn"></div>
 <div id="lb-chart" style="display:none"></div>
-<footer>microBenchmark Leaderboard · Click any entry for full details · Switch views above (Table / Podium &amp; Cards / Score Bars / Category Matrix / Benchmark Bars) · Submit results via Pull Request at <a href="https://github.com/Code000-211/microBenchmark">https://github.com/Code000-211/microBenchmark</a></footer>
+<footer>microBenchmark Leaderboard · Click any entry for full details · Switch views above (Benchmark Bars / Table) · Submit results via Pull Request at <a href="https://github.com/Code000-211/microBenchmark">https://github.com/Code000-211/microBenchmark</a></footer>
 </div>
 <div class="pr-backdrop lb-detail-backdrop" id="lb-detail-backdrop" aria-hidden="true"><div class="pr-dialog lb-detail-dialog" id="lb-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="lb-detail-title"><div class="pr-head"><div><h3 id="lb-detail-title">Benchmark Details</h3><div class="lb-detail-badges" id="lb-detail-badges"></div></div><button type="button" class="pr-close" id="lb-detail-close" aria-label="Close">&times;</button></div><div id="lb-detail-body"></div></div></div>
 <script type="application/json" id="opencast-leaderboard-data">[{"_config_info": {"claimed_lossless": null, "engine": "unknown", "flags": [], "has_config": false, "inferred_model": null, "inferred_quantization": null, "lines": 0, "notes": [], "path": null, "sha256": null, "status": "missing"}, "_file": "code000-211__gemini-helium-medium-antigravity__api__extreme__antigravity-medium__2026-12-30.json", "_idx": 0, "_noref_score": 66.98, "_oc": {"base_quant": "API", "base_score": null, "is_oc": false, "score_delta": null, "tag": "", "tok_pct": null}, "_pareto": true, "_text_score": 66.98, "_txt_refusals": 0, "_vision_score": null, "backend": "antigravity", "categories": {"algorithms": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 65.85, "n": 4, "test_pass_rate": 1.0, "total_points": 263.4}, "compilers": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 400, "mean_points": 58.98, "n": 4, "test_pass_rate": 1.0, "total_points": 235.9}, "llm_kernels": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_kernel_speedup": 38.427, "mean_points": 77.8, "n": 4, "test_pass_rate": 1.0, "total_points": 311.2}, "ml_opt": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 65.72, "n": 4, "test_pass_rate": 1.0, "total_points": 262.9}, "systems": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 66.58, "n": 4, "test_pass_rate": 1.0, "total_points": 266.3}}, "date": "2026-12-30", "domains": {"opt_combinatorial": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 56.2, "n": 2, "test_pass_rate": 1.0, "total_points": 112.4}, "opt_flash_attn_cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_kernel_speedup": 41.807, "mean_points": 77.0, "n": 2, "test_pass_rate": 1.0, "total_points": 154.0}, "opt_go_scheduler": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 76.6, "n": 2, "test_pass_rate": 1.0, "total_points": 153.2}, "opt_int4_gemv_cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_kernel_speedup": 35.047, "mean_points": 78.6, "n": 2, "test_pass_rate": 1.0, "total_points": 157.2}, "opt_llm_quantizer": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 83.65, "n": 2, "test_pass_rate": 1.0, "total_points": 167.3}, "opt_lossless_codec": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 56.55, "n": 2, "test_pass_rate": 1.0, "total_points": 113.1}, "opt_rust_graph_sat": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 75.5, "n": 2, "test_pass_rate": 1.0, "total_points": 151.0}, "opt_scientific_ml": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 47.8, "n": 2, "test_pass_rate": 1.0, "total_points": 95.6}, "opt_ts_ast_opt": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 54.15, "n": 2, "test_pass_rate": 1.0, "total_points": 108.3}, "opt_vm_superopt": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 63.8, "n": 2, "test_pass_rate": 1.0, "total_points": 127.6}}, "hardware": "Google Cloud API", "label": "antigravity-medium", "languages": {"cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_kernel_speedup": 38.427, "mean_points": 77.8, "n": 4, "test_pass_rate": 1.0, "total_points": 311.2}, "go": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 76.6, "n": 2, "test_pass_rate": 1.0, "total_points": 153.2}, "python": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.8, "max_points": 1000, "mean_points": 61.6, "n": 10, "test_pass_rate": 1.0, "total_points": 616.0}, "rust": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 75.5, "n": 2, "test_pass_rate": 1.0, "total_points": 151.0}, "typescript": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 54.15, "n": 2, "test_pass_rate": 1.0, "total_points": 108.3}}, "max_tokens": 131072, "model": "Gemini Helium (Medium) (Antigravity)", "notes": "Hardened v5.0 (846ddb5), Antigravity workflow harness, seed=42.", "overall": {"accuracy": 1.0, "completed_accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.8, "max_points": 2000, "mean_completion_tokens": 31996.45, "mean_kernel_speedup": 38.427, "mean_points": 66.98, "mean_wall_s": 104.139, "n": 20, "overall_score": 66.98, "pair_accuracy": 1.0, "scoring_mode": "points", "test_pass_rate": 1.0, "token_efficiency_score": 2.08, "total_points": 1339.7}, "quantization": "API", "schema_version": 1, "submitter": "Code000-211", "suite": "extreme", "suite_version": "v5.0"}, {"_config_info": {"claimed_lossless": null, "engine": "unknown", "flags": [], "has_config": false, "inferred_model": null, "inferred_quantization": null, "lines": 0, "notes": [], "path": null, "sha256": null, "status": "missing"}, "_file": "code000-211__gemini-helium-low-antigravity__api__extreme__antigravity-low__2026-12-30.json", "_idx": 1, "_noref_score": 58.25, "_oc": {"base_quant": "API", "base_score": null, "is_oc": false, "score_delta": null, "tag": "", "tok_pct": null}, "_pareto": true, "_text_score": 58.25, "_txt_refusals": 0, "_vision_score": null, "backend": "antigravity", "categories": {"algorithms": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 65.9, "n": 4, "test_pass_rate": 1.0, "total_points": 263.6}, "compilers": {"accuracy": 0.75, "content_accuracy": 0.75, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 400, "mean_points": 34.12, "n": 4, "test_pass_rate": 0.75, "total_points": 136.5}, "llm_kernels": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_kernel_speedup": 27.963, "mean_points": 72.12, "n": 4, "test_pass_rate": 1.0, "total_points": 288.5}, "ml_opt": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 58.45, "n": 4, "test_pass_rate": 1.0, "total_points": 233.8}, "systems": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 60.65, "n": 4, "test_pass_rate": 1.0, "total_points": 242.6}}, "date": "2026-12-30", "domains": {"opt_combinatorial": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 56.75, "n": 2, "test_pass_rate": 1.0, "total_points": 113.5}, "opt_flash_attn_cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_kernel_speedup": 31.689, "mean_points": 74.25, "n": 2, "test_pass_rate": 1.0, "total_points": 148.5}, "opt_go_scheduler": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 72.6, "n": 2, "test_pass_rate": 1.0, "total_points": 145.2}, "opt_int4_gemv_cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_kernel_speedup": 24.236, "mean_points": 70.0, "n": 2, "test_pass_rate": 1.0, "total_points": 140.0}, "opt_llm_quantizer": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 70.35, "n": 2, "test_pass_rate": 1.0, "total_points": 140.7}, "opt_lossless_codec": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 48.7, "n": 2, "test_pass_rate": 1.0, "total_points": 97.4}, "opt_rust_graph_sat": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 75.1, "n": 2, "test_pass_rate": 1.0, "total_points": 150.2}, "opt_scientific_ml": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 46.6, "n": 2, "test_pass_rate": 1.0, "total_points": 93.2}, "opt_ts_ast_opt": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 53.35, "n": 2, "test_pass_rate": 1.0, "total_points": 106.7}, "opt_vm_superopt": {"accuracy": 0.5, "content_accuracy": 0.5, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 14.9, "n": 2, "test_pass_rate": 0.5, "total_points": 29.8}}, "hardware": "Google Cloud API", "label": "antigravity-low", "languages": {"cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_kernel_speedup": 27.963, "mean_points": 72.12, "n": 4, "test_pass_rate": 1.0, "total_points": 288.5}, "go": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 72.6, "n": 2, "test_pass_rate": 1.0, "total_points": 145.2}, "python": {"accuracy": 0.9, "content_accuracy": 0.9, "cutoffs": 0, "format_accuracy": 0.8, "max_points": 1000, "mean_points": 47.44, "n": 10, "test_pass_rate": 0.9, "total_points": 474.4}, "rust": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 75.1, "n": 2, "test_pass_rate": 1.0, "total_points": 150.2}, "typescript": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 53.35, "n": 2, "test_pass_rate": 1.0, "total_points": 106.7}}, "max_tokens": 131072, "model": "Gemini Helium (Low) (Antigravity)", "notes": "Hardened v5.0 (846ddb5), Antigravity workflow harness, seed=42.", "overall": {"accuracy": 0.95, "completed_accuracy": 0.95, "content_accuracy": 0.95, "cutoffs": 0, "format_accuracy": 0.8, "max_points": 2000, "mean_completion_tokens": 11926.8, "mean_kernel_speedup": 27.963, "mean_points": 58.25, "mean_wall_s": 44.562, "n": 20, "overall_score": 58.25, "pair_accuracy": 0.888889, "scoring_mode": "points", "test_pass_rate": 0.95, "token_efficiency_score": 4.61, "total_points": 1165.0}, "quantization": "API", "schema_version": 1, "submitter": "Code000-211", "suite": "extreme", "suite_version": "v5.0"}, {"_config_info": {"claimed_lossless": null, "engine": "unknown", "flags": [], "has_config": false, "inferred_model": null, "inferred_quantization": null, "lines": 0, "notes": [], "path": null, "sha256": null, "status": "missing"}, "_file": "code000-211__gemini-helium-high-antigravity__api__extreme__antigravity-high__2026-12-30.json", "_idx": 2, "_noref_score": 56.6, "_oc": {"base_quant": "API", "base_score": null, "is_oc": false, "score_delta": null, "tag": "", "tok_pct": null}, "_pareto": false, "_text_score": 56.6, "_txt_refusals": 0, "_vision_score": null, "backend": "antigravity", "categories": {"algorithms": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 66.47, "n": 4, "test_pass_rate": 1.0, "total_points": 265.9}, "compilers": {"accuracy": 0.25, "content_accuracy": 0.25, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 400, "mean_points": 14.03, "n": 4, "test_pass_rate": 0.25, "total_points": 56.1}, "llm_kernels": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_kernel_speedup": 39.989, "mean_points": 77.72, "n": 4, "test_pass_rate": 1.0, "total_points": 310.9}, "ml_opt": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_points": 74.72, "n": 4, "test_pass_rate": 1.0, "total_points": 298.9}, "systems": {"accuracy": 0.75, "content_accuracy": 0.75, "cutoffs": 0, "format_accuracy": 0.75, "max_points": 400, "mean_points": 50.02, "n": 4, "test_pass_rate": 0.75, "total_points": 200.1}}, "date": "2026-12-30", "domains": {"opt_combinatorial": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 57.3, "n": 2, "test_pass_rate": 1.0, "total_points": 114.6}, "opt_flash_attn_cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_kernel_speedup": 46.625, "mean_points": 78.1, "n": 2, "test_pass_rate": 1.0, "total_points": 156.2}, "opt_go_scheduler": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 71.0, "n": 2, "test_pass_rate": 1.0, "total_points": 142.0}, "opt_int4_gemv_cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_kernel_speedup": 33.352, "mean_points": 77.35, "n": 2, "test_pass_rate": 1.0, "total_points": 154.7}, "opt_llm_quantizer": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 90.05, "n": 2, "test_pass_rate": 1.0, "total_points": 180.1}, "opt_lossless_codec": {"accuracy": 0.5, "content_accuracy": 0.5, "cutoffs": 0, "format_accuracy": 0.5, "max_points": 200, "mean_points": 29.05, "n": 2, "test_pass_rate": 0.5, "total_points": 58.1}, "opt_rust_graph_sat": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 75.6, "n": 2, "test_pass_rate": 1.0, "total_points": 151.2}, "opt_scientific_ml": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 59.4, "n": 2, "test_pass_rate": 1.0, "total_points": 118.8}, "opt_ts_ast_opt": {"accuracy": 0.5, "content_accuracy": 0.5, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 28.05, "n": 2, "test_pass_rate": 0.5, "total_points": 56.1}, "opt_vm_superopt": {"accuracy": 0.0, "content_accuracy": 0.0, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 0.0, "n": 2, "test_pass_rate": 0.0, "total_points": 0.0}}, "hardware": "Google Cloud API", "label": "antigravity-high", "languages": {"cpp": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 400, "mean_kernel_speedup": 39.989, "mean_points": 77.72, "n": 4, "test_pass_rate": 1.0, "total_points": 310.9}, "go": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 71.0, "n": 2, "test_pass_rate": 1.0, "total_points": 142.0}, "python": {"accuracy": 0.7, "content_accuracy": 0.7, "cutoffs": 0, "format_accuracy": 0.7, "max_points": 1000, "mean_points": 47.17, "n": 10, "test_pass_rate": 0.7, "total_points": 471.7}, "rust": {"accuracy": 1.0, "content_accuracy": 1.0, "cutoffs": 0, "format_accuracy": 1.0, "max_points": 200, "mean_points": 75.6, "n": 2, "test_pass_rate": 1.0, "total_points": 151.2}, "typescript": {"accuracy": 0.5, "content_accuracy": 0.5, "cutoffs": 0, "format_accuracy": 0.0, "max_points": 200, "mean_points": 28.05, "n": 2, "test_pass_rate": 0.5, "total_points": 56.1}}, "max_tokens": 131072, "model": "Gemini Helium (High) (Antigravity)", "notes": "Hardened v5.0 (846ddb5), Antigravity workflow harness, seed=42.", "overall": {"accuracy": 0.8, "completed_accuracy": 0.8, "content_accuracy": 0.8, "cutoffs": 0, "format_accuracy": 0.75, "max_points": 2000, "mean_completion_tokens": 81388.85, "mean_kernel_speedup": 39.989, "mean_points": 56.6, "mean_wall_s": 257.652, "n": 20, "overall_score": 56.6, "pair_accuracy": 0.7, "scoring_mode": "points", "test_pass_rate": 0.8, "token_efficiency_score": 0.7, "total_points": 1132.0}, "quantization": "API", "schema_version": 1, "submitter": "Code000-211", "suite": "extreme", "suite_version": "v5.0"}]</script>
@@ -987,6 +988,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     if (qp && VALID_VIEWS.includes(qp)) currentView = qp;
     else if (saved && VALID_VIEWS.includes(saved)) currentView = saved;
   } catch (e) {}
+  if (isPointsSuite && currentView !== 'aa' && currentView !== 'table') currentView = 'aa';
 
   // Default zoom ON automatically when low outlier stretches Y-axis heavily
   if (fZoom && allData.length >= 4) {
@@ -1052,7 +1054,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 
   const CAT_LABELS = {
     agentic_tools: 'Tools', coding_exec: 'Coding', coding: 'Coding', ml_kernels: 'ML & Kernels',
-    llm_kernels: 'LLM Kernels', ml_opt: 'ML Opt', algorithms: 'Algorithms', compilers: 'Compilers', systems: 'Systems',
+    llm_kernels: 'LLM Kernels', ml_opt: 'ML Optimization', algorithms: 'Algorithms', compilers: 'Compilers', systems: 'Systems',
     math_science: 'Math', grounding: 'Grounding', language: 'Language', reasoning: 'Reasoning',
     multimodal: 'Vision', safety: 'Safety', multilingual: 'Multiling.', creative: 'Creative',
   };
@@ -1502,6 +1504,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     const benchmarks = [{
       key: '__overall__', kind: 'overall', group: 'Overall',
       label: isPointsSuite ? 'Total Points' : (hasVisionSuite ? 'Overall (No Vision)' : 'Overall Score'),
+      featured: isPointsSuite,
     }];
     const hasTokenEfficiency = items.some(e => {
       const value = (e.overall || {}).token_efficiency_score;
@@ -1515,6 +1518,52 @@ td.hm-na { color: var(--muted); font-weight: 400; }
       const value = (e.overall || {}).mean_kernel_speedup;
       return typeof value === 'number' && isFinite(value) && value >= 0;
     });
+    if (isPointsSuite) {
+      // Clean aggregate Benchmark Bars for v5.0: NO per-task chart clutter!
+      // Row 1: Total Points | Token Efficiency
+      // Row 2: LLM Kernels | SIMD Kernel Speedup
+      // Row 3: ML Optimization | Algorithms
+      // Row 4: Compilers | Systems
+      const catOrder = ['llm_kernels', 'ml_opt', 'algorithms', 'compilers', 'systems'];
+      const catKeys = new Set();
+      items.forEach(e => Object.keys(e.categories || {}).forEach(k => catKeys.add(k)));
+      const orderedCats = Array.from(catKeys).sort((a, b) => {
+        const ia = catOrder.indexOf(a), ib = catOrder.indexOf(b);
+        return ((ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)) || a.localeCompare(b);
+      });
+      orderedCats.forEach(key => {
+        const maxPts = Math.max(100, ...items.map(e => Number(((e.categories || {})[key] || {}).max_points || (((e.categories || {})[key] || {}).n || 4) * 100)));
+        benchmarks.push({
+          key, kind: 'category', group: 'Categories', label: catShort(key), maxPts,
+        });
+        if (key === 'llm_kernels' && hasKernelSpeedup) {
+          benchmarks.push({
+            key: '__kernel_speedup__', kind: 'kernel', group: 'Categories',
+            label: 'SIMD Kernel Speedup',
+          });
+        }
+      });
+      if (!orderedCats.includes('llm_kernels') && hasKernelSpeedup) {
+        benchmarks.push({
+          key: '__kernel_speedup__', kind: 'kernel', group: 'Categories',
+          label: 'SIMD Kernel Speedup',
+        });
+      }
+      const langNames = { cpp: 'C++20', python: 'Python', rust: 'Rust', go: 'Go', typescript: 'TypeScript', sql: 'SQL' };
+      const langOrder = ['cpp', 'python', 'rust', 'go', 'typescript', 'sql'];
+      const langKeys = new Set();
+      items.forEach(e => Object.keys(e.languages || {}).forEach(k => langKeys.add(k)));
+      Array.from(langKeys).sort((a, b) => {
+        const ia = langOrder.indexOf(a), ib = langOrder.indexOf(b);
+        return ((ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)) || a.localeCompare(b);
+      }).forEach(key => {
+        benchmarks.push({
+          key: 'lang:' + key, langKey: key, kind: 'language', group: 'Languages',
+          label: langNames[key] || key, maxPts: 100,
+        });
+      });
+      return benchmarks;
+    }
     if (hasKernelSpeedup) benchmarks.push({
       key: '__kernel_speedup__', kind: 'kernel', group: 'ML & Kernels',
       label: 'SIMD Kernel Speedup',
@@ -1559,6 +1608,16 @@ td.hm-na { color: var(--muted); font-weight: 400; }
         raw = hasVisionSuite && e._text_score != null ? e._text_score : e.overall.overall_score;
       }
       n = e.overall.n;
+    } else if (bench.kind === 'language') {
+      const metric = (e.languages || {})[bench.langKey];
+      raw = metric && metric.mean_points != null ? metric.mean_points : (metric && metric.accuracy != null ? metric.accuracy * 100 : null);
+      n = metric && metric.n;
+    } else if (bench.kind === 'category' && isPointsSuite) {
+      const metric = (e.categories || {})[bench.key];
+      raw = metric && typeof metric.total_points === 'number'
+        ? metric.total_points
+        : (metric && metric.mean_points != null ? metric.mean_points * (metric.n || 4) : null);
+      n = metric && metric.n;
     } else {
       const source = bench.kind === 'domain' ? (e.domains || {}) : (e.categories || {});
       const metric = source[bench.key];
@@ -1602,6 +1661,9 @@ td.hm-na { color: var(--muted); font-weight: 400; }
         best.set(base, e);
       }
     });
+    if (isPointsSuite && best.size < 3 && items.length <= 12) {
+      return new Set(items.map(e => String(e._idx)));
+    }
     return new Set(Array.from(best.values()).map(e => String(e._idx)));
   }
 
@@ -1626,6 +1688,8 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     if (bench.kind === 'kernel') return 'Absolute mean C++20 SIMD A/B result';
     if (isPointsSuite) {
       if (bench.kind === 'overall') return 'Sum of continuous 0–100 task points (max ' + maxPointsSuite.toLocaleString('en-US') + ')';
+      if (bench.kind === 'category') return 'Category points (max ' + (bench.maxPts || 400) + ' pts · 4 tasks)';
+      if (bench.kind === 'language') return 'Mean continuous score across ' + bench.label + ' tasks (0–100 pts)';
       return (bench.kind === 'category' ? 'Category' : bench.group) + ' · continuous 0–100 pts';
     }
     if (bench.kind === 'overall') return 'Strict accuracy' + (hasVisionSuite ? ' · vision excluded' : '');
@@ -1634,6 +1698,34 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 
   function aaBenchmarkSummary(bench) {
     const meta = AA_DOMAIN_META[bench.key] || {};
+    if (isPointsSuite && bench.kind === 'overall') {
+      return {
+        description: 'Sum of continuous 0–100 quality points across all 20 optimization tasks in the v5.0 suite. Click any bar to inspect all 10 individual task families.',
+        metric: 'Total Points (max ' + maxPointsSuite.toLocaleString('en-US') + ')',
+        scoring: 'Each task scores 0.0–100.0 points above its deterministic starter baseline (0.0 on failure/timeout/cutoff). Higher is better.',
+      };
+    }
+    if (isPointsSuite && bench.kind === 'category') {
+      const catDescs = {
+        llm_kernels: 'C++20 LLM inference kernels: Causal RoPE FlashAttention, Sliding-Window + Sink GQA, and Group-32 INT4 SwiGLU GEMV.',
+        ml_opt: 'Hardware-independent ML optimization: Ultra-low-bit outlier-aware LLM weight quantization (<=2.875/2.375 bpw) and Scientific ML discovery.',
+        algorithms: 'NP-hard combinatorial & graph optimization: Tight-window VRPTW, 2-Node MoE GPU placement, safe-Rust Max-3SAT & Spin-Glass Min-Bisection.',
+        compilers: 'Exact compiler optimization: Deterministic Register-IR cycle superoptimization (Python) and weighted Expression/Let/If AST optimization (TypeScript).',
+        systems: 'Systems engineering: Pure-Python lossless compression (no zlib) and Go discrete-event LLM continuous-batching & LRU prefix-cache scheduling.',
+      };
+      return {
+        description: catDescs[bench.key] || ('Aggregates continuous 0–100 task points for ' + bench.label + '.'),
+        metric: 'Category Total Points (max ' + (bench.maxPts || 400) + ' pts)',
+        scoring: 'Sum of continuous 0–100 scores across the 4 tasks (2 families × 2 variants) in this category. Click any bar to see individual tasks.',
+      };
+    }
+    if (isPointsSuite && bench.kind === 'language') {
+      return {
+        description: 'Mean continuous quality score (0–100 pts) across all tasks implemented in ' + bench.label + '.',
+        metric: 'Mean Points · 0–100',
+        scoring: 'Average continuous 0–100 score across every ' + bench.label + ' task in the suite. Higher is better.',
+      };
+    }
     if (bench.kind === 'overall') {
       return {
         description: hasVisionSuite
@@ -1700,7 +1792,9 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     // Keep absolute-metric scales stable across run toggles within active filters.
     const hasAbsoluteScale = bench.kind === 'kernel' || bench.kind === 'efficiency';
     const scaleMax = hasAbsoluteScale ? aaAbsoluteScaleMax(allItems || items, bench) : 100;
-    const effScaleMax = (isPointsSuite && bench.kind === 'overall') ? maxPointsSuite : scaleMax;
+    const effScaleMax = isPointsSuite
+      ? (bench.kind === 'overall' ? maxPointsSuite : (bench.kind === 'category' ? (bench.maxPts || 400) : scaleMax))
+      : scaleMax;
     const unit = bench.kind === 'kernel' ? '×' : (bench.kind === 'efficiency' ? ' pts' : '%');
     const unitLabel = unit.trim();
     const effUnit = (isPointsSuite && bench.kind !== 'kernel') ? ' pts' : unit;
@@ -1732,7 +1826,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
       const provider = getAAProvider(row.e);
       const tipVal = isPointsSuite ? (aaFormatValue(row.value) + effUnit) : (aaFormatValue(row.value) + unit);
       const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + tipVal + (row.n ? ' · n=' + row.n : '');
-      const barTxt = (isPointsSuite && bench.kind === 'overall') ? String(Math.round(displayValue)) : displayValue.toFixed(1);
+      const barTxt = (isPointsSuite && (bench.kind === 'overall' || bench.kind === 'category')) ? String(Math.round(displayValue)) : displayValue.toFixed(1);
       const labelY = baseline + 13;
       svg += '<g class="aa-bar lb-click" data-idx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (x - slot / 2) + '" y="' + top + '" width="' + slot + '" height="' + (baseline - top + 8) + '" fill="transparent"/>' +
@@ -1741,7 +1835,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
         '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(aaRunLabel(row.e, true)) + '</text></g>';
     });
     svg += '</svg>';
-    return '<section class="aa-chart-card">' + head + '<div class="aa-chart-scroll">' + svg + '</div></section>';
+    return '<section class="aa-chart-card' + (bench.featured ? ' aa-chart-featured' : '') + '">' + head + '<div class="aa-chart-scroll">' + svg + '</div></section>';
   }
 
   function renderAARunGroups(items, selectedIds) {
@@ -1792,7 +1886,12 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     const groups = ['Overall'];
     benchmarks.slice(1).forEach(b => { if (!groups.includes(b.group)) groups.push(b.group); });
     if (!groups.includes(aaActiveGroup)) aaActiveGroup = 'All';
-    const visibleBenchmarks = aaActiveGroup === 'All' ? benchmarks : benchmarks.filter(b => b.group === aaActiveGroup);
+    const visibleBenchmarks = aaActiveGroup === 'All'
+      ? (isPointsSuite ? benchmarks.filter(b => b.group !== 'Languages') : benchmarks)
+      : benchmarks.filter(b => b.group === aaActiveGroup);
+    const totalCountForBadge = isPointsSuite && aaActiveGroup === 'All'
+      ? benchmarks.filter(b => b.group !== 'Languages').length
+      : benchmarks.length;
     const selectedIds = aaSelectionIds(items);
     const visibleItems = items.filter(e => selectedIds.has(String(e._idx)));
     const pills = ['All'].concat(groups).map(group =>
@@ -1800,8 +1899,10 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     ).join('');
     const charts = visibleBenchmarks.map(b => renderAAChart(b, visibleItems, items)).join('');
     return '<div class="aa-eval-view">' +
-      '<div class="aa-eval-head"><div><h3>Evaluations</h3><p class="aa-eval-sub">Best overall run per model by default</p></div>' +
-      '<span class="aa-eval-count">' + visibleBenchmarks.length + ' of ' + benchmarks.length + ' evaluations</span></div>' +
+      '<div class="aa-eval-head"><div><h3>Evaluations</h3>' +
+      (isPointsSuite ? '<p class="aa-eval-sub">Summary &amp; category points · click any bar for all 10 task families</p>' : '<p class="aa-eval-sub">Best overall run per model by default</p>') +
+      '</div>' +
+      '<span class="aa-eval-count">' + visibleBenchmarks.length + ' of ' + totalCountForBadge + ' charts</span></div>' +
       '<div class="aa-group-pills" role="group" aria-label="Filter evaluations">' + pills + '</div>' +
       '<div class="aa-eval-layout"><div class="aa-chart-grid">' + charts + '</div>' +
       '<aside class="aa-run-panel" aria-label="Run visibility">' +
@@ -1953,9 +2054,10 @@ td.hm-na { color: var(--muted); font-weight: 400; }
       const c2 = hasVisionSuite
         ? '<div class="card sky-card"><div class="label">Top Score (Excl. Refusals)</div><div class="value">' + (topNr._noref_score ?? topNr.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topNr.model) + (topNr._txt_refusals ? (' · ' + topNr._txt_refusals + ' refused') : ' · 0 refusals') + '</div></div>'
         : '<div class="card sky-card"><div class="label">Top Token-Efficiency</div><div class="value">' + topEff.overall.token_efficiency_score.toFixed(2) + '</div><div class="meta">' + esc(topEff.model + ' · ' + topEff.quantization) + '</div></div>';
+      const paretoN = items.filter(e => e._pareto).length;
       const c3 = topLoc
         ? '<div class="card gold-card"><div class="label">' + (isPointsSuite ? 'Top Local Model' : (hasVisionSuite ? 'Top Local Quant (No Vision)' : 'Top Local Quant #1')) + '</div><div class="value">' + (isPointsSuite ? fmtPts(topLoc.overall.total_points ?? (topLoc.overall.overall_score / 100 * maxPointsSuite), maxPointsSuite) : ((hasVisionSuite ? topLoc._text_score : topLoc.overall.overall_score).toFixed(2) + '%')) + '</div><div class="meta">' + esc(topLoc.model + ' (' + topLoc.quantization + ')') + '</div></div>'
-        : '<div class="card gold-card"><div class="label">Top Token-Efficiency</div><div class="value">' + topEff.overall.token_efficiency_score.toFixed(2) + '</div><div class="meta">' + esc(topEff.model + ' · ' + topEff.quantization) + '</div></div>';
+        : '<div class="card gold-card"><div class="label">Pareto-Optimal Runs</div><div class="value">' + paretoN + '</div><div class="meta">of ' + items.length + ' verified runs</div></div>';
       const c4 = topK
         ? '<div class="card rose-card"><div class="label">Fastest C++20 SIMD Kernel</div><div class="value">' + topK.overall.mean_kernel_speedup.toFixed(2) + '×</div><div class="meta">' + esc(topK.model) + ' · A/B verified</div></div>'
         : '<div class="card rose-card"><div class="label">Matching Runs</div><div class="value">' + items.length + '</div><div class="meta">of ' + allData.length + ' verified runs</div></div>';
@@ -2204,15 +2306,19 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     const langs = e.languages && typeof e.languages === 'object' ? Object.entries(e.languages) : [];
     if (langs.length) {
       const langNames = {cpp:'C++20', rust:'Rust', go:'Go', typescript:'TypeScript', python:'Python', sql:'SQL'};
-      langs.sort((a, b) => (b[1].accuracy - a[1].accuracy) || a[0].localeCompare(b[0]));
+      langs.sort((a, b) => isPointsSuite
+        ? (((b[1].mean_points || 0) - (a[1].mean_points || 0)) || a[0].localeCompare(b[0]))
+        : ((b[1].accuracy - a[1].accuracy) || a[0].localeCompare(b[0])));
       html += '<div class="lb-detail-h">Coding by Language (' + langs.length + ')</div><div class="lb-cat-list">' + langs.map(([name, l]) => {
-        const p = Math.max(0, Math.min(100, (l.accuracy || 0) * 100));
+        const p = Math.max(0, Math.min(100, isPointsSuite && l.mean_points != null ? l.mean_points : (l.accuracy || 0) * 100));
         const sub = [];
         if (l.n != null) sub.push('n=' + l.n);
-        if (l.test_pass_rate != null) sub.push('tests ' + pctStr(l.test_pass_rate));
+        if (isPointsSuite && l.total_points != null) sub.push(fmtPts(l.total_points, l.max_points));
+        else if (l.test_pass_rate != null) sub.push('tests ' + pctStr(l.test_pass_rate));
         if (l.cutoffs != null) sub.push('cut ' + l.cutoffs);
         const disp = Object.prototype.hasOwnProperty.call(langNames, name) ? langNames[name] : name;
-        return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(disp) + '</span><span>' + esc(pctStr(l.accuracy)) + '</span></div>' +
+        const valTxt = isPointsSuite && l.mean_points != null ? (numStr(l.mean_points, 1) + ' pts') : pctStr(l.accuracy);
+        return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(disp) + '</span><span>' + esc(valTxt) + '</span></div>' +
           '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
           (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
       }).join('') + '</div>';
@@ -2220,16 +2326,22 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 
     const cats = e.categories && typeof e.categories === 'object' ? Object.entries(e.categories) : [];
     if (cats.length) {
-      cats.sort((a, b) => (a[1].accuracy - b[1].accuracy) || a[0].localeCompare(b[0]));
+      cats.sort((a, b) => isPointsSuite
+        ? (((b[1].total_points || 0) - (a[1].total_points || 0)) || a[0].localeCompare(b[0]))
+        : ((a[1].accuracy - b[1].accuracy) || a[0].localeCompare(b[0])));
       html += '<div class="lb-detail-h">Categories (' + cats.length + ')</div><div class="lb-cat-list">' + cats.map(([name, c]) => {
-        const p = Math.max(0, Math.min(100, (c.accuracy || 0) * 100));
+        const p = Math.max(0, Math.min(100, isPointsSuite && c.mean_points != null ? c.mean_points : (c.accuracy || 0) * 100));
         const sub = [];
         if (c.n != null) sub.push('n=' + c.n);
-        if (c.content_accuracy != null) sub.push('content ' + pctStr(c.content_accuracy));
-        if (c.format_accuracy != null) sub.push('fmt ' + pctStr(c.format_accuracy));
+        if (isPointsSuite && c.mean_points != null) sub.push('avg ' + numStr(c.mean_points, 1) + '/100');
+        else {
+          if (c.content_accuracy != null) sub.push('content ' + pctStr(c.content_accuracy));
+          if (c.format_accuracy != null) sub.push('fmt ' + pctStr(c.format_accuracy));
+        }
         if (c.cutoffs != null) sub.push('cut ' + c.cutoffs);
         if (c.refusals != null && c.refusals > 0) sub.push('refused ' + c.refusals);
-        return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(name) + '</span><span>' + esc(pctStr(c.accuracy)) + '</span></div>' +
+        const valTxt = isPointsSuite && c.total_points != null ? fmtPts(c.total_points, c.max_points || (c.n * 100)) : pctStr(c.accuracy);
+        return '<div class="lb-cat-item"><div class="lb-cat-top"><span>' + esc(catShort(name)) + '</span><span>' + esc(valTxt) + '</span></div>' +
           '<div class="lb-cat-track"><div class="lb-cat-fill" style="width:' + p.toFixed(1) + '%"></div></div>' +
           (sub.length ? '<div class="lb-cat-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>';
       }).join('') + '</div>';
@@ -2237,16 +2349,24 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 
     const doms = e.domains && typeof e.domains === 'object' ? Object.entries(e.domains) : [];
     if (doms.length) {
-      doms.sort((a, b) => (a[1].accuracy - b[1].accuracy) || a[0].localeCompare(b[0]));
-      const hasContent = doms.some(([, d]) => d.content_accuracy != null);
-      html += '<div class="lb-detail-h">Tasks / Domains (' + doms.length + ')</div><div class="lb-dom-wrap"><table><thead><tr>' +
-        '<th class="left">Task</th><th>n</th><th>Accuracy</th>' + (hasContent ? '<th>Content</th>' : '') + '<th>Cutoffs</th></tr></thead><tbody>' +
-        doms.map(([name, d]) =>
-          '<tr><td class="left"><code>' + esc(name) + '</code></td><td>' + esc(d.n != null ? d.n : '—') + '</td>' +
-          '<td><strong>' + esc(pctStr(d.accuracy)) + '</strong>' + (d.refusals ? ' <span class="pill warn" title="Blocked by safety filter or refused">' + esc(d.refusals + ' refused') + '</span>' : '') + '</td>' +
-          (hasContent ? '<td>' + esc(pctStr(d.content_accuracy)) + '</td>' : '') +
-          '<td>' + esc(d.cutoffs != null ? d.cutoffs : '—') + '</td></tr>'
-        ).join('') + '</tbody></table></div>';
+      doms.sort((a, b) => isPointsSuite
+        ? (((b[1].mean_points || 0) - (a[1].mean_points || 0)) || a[0].localeCompare(b[0]))
+        : ((a[1].accuracy - b[1].accuracy) || a[0].localeCompare(b[0])));
+      const hasContent = !isPointsSuite && doms.some(([, d]) => d.content_accuracy != null);
+      html += '<div class="lb-detail-h">Tasks / Families (' + doms.length + ')</div><div class="lb-dom-wrap"><table><thead><tr>' +
+        '<th class="left">Task</th><th>n</th><th>' + (isPointsSuite ? 'Points' : 'Accuracy') + '</th>' +
+        (isPointsSuite ? '<th>Avg / 100</th>' : (hasContent ? '<th>Content</th>' : '')) + '<th>Cutoffs</th></tr></thead><tbody>' +
+        doms.map(([name, d]) => {
+          const mainCell = isPointsSuite && d.total_points != null
+            ? fmtPts(d.total_points, d.max_points || (d.n * 100))
+            : pctStr(d.accuracy);
+          const secCell = isPointsSuite
+            ? ('<td>' + esc(d.mean_points != null ? numStr(d.mean_points, 1) : '—') + '</td>')
+            : (hasContent ? ('<td>' + esc(pctStr(d.content_accuracy)) + '</td>') : '');
+          return '<tr><td class="left"><code>' + esc(name) + '</code></td><td>' + esc(d.n != null ? d.n : '—') + '</td>' +
+            '<td><strong>' + esc(mainCell) + '</strong>' + (d.refusals ? ' <span class="pill warn" title="Blocked by safety filter or refused">' + esc(d.refusals + ' refused') + '</span>' : '') + '</td>' +
+            secCell + '<td>' + esc(d.cutoffs != null ? d.cutoffs : '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
     }
 
     if (ci && ci.has_config) {
