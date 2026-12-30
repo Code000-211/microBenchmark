@@ -1,6 +1,5 @@
-"""Validate all PR submissions in results/ and build docs/ (Leaderboard + sample Report)."""
+"""Validate all PR submissions in results/ and build docs/ (Live v5 + Live v4.0 Leaderboards, Legacy archives & sample Report)."""
 from pathlib import Path
-import json
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -9,6 +8,8 @@ sys.path.insert(0, str(ROOT))
 from microbenchmark.html_report import render_report_html
 from microbenchmark.leaderboard import (
     CURRENT_SUITE_VERSION,
+    LIVE_V4_VERSION,
+    is_v5_entry,
     load_legacy_v1_results,
     load_legacy_v2_results,
     load_legacy_v31_results,
@@ -24,18 +25,17 @@ def main():
     docs_dir = ROOT / "docs"
     docs_dir.mkdir(exist_ok=True)
     all_entries = load_results(results_dir)
-    entries = [
-        e for e in all_entries
-        if (e.get("suite_version") or CURRENT_SUITE_VERSION) == CURRENT_SUITE_VERSION
-    ]
+    v5_entries = [e for e in all_entries if is_v5_entry(e)]
+    v4_entries = [e for e in all_entries if not is_v5_entry(e)]
     legacy_v32 = load_legacy_v32_results(results_dir)
     legacy_v31 = load_legacy_v31_results(results_dir)
     legacy_v3 = load_legacy_v3_results(results_dir)
     legacy_v2 = load_legacy_v2_results(results_dir)
     legacy_v1 = load_legacy_v1_results(results_dir)
     print(
-        f"Validated {len(entries)} current {CURRENT_SUITE_VERSION} submission(s) "
-        f"(of {len(all_entries)} in {results_dir}), "
+        f"Validated {len(v5_entries)} live {CURRENT_SUITE_VERSION} submission(s), "
+        f"{len(v4_entries)} live {LIVE_V4_VERSION} submission(s) "
+        f"(total {len(all_entries)} in {results_dir}), "
         f"{len(legacy_v32)} legacy-v3.2 submission(s), "
         f"{len(legacy_v31)} legacy-v3.1 submission(s), "
         f"{len(legacy_v3)} legacy-v3.0 submission(s), "
@@ -43,15 +43,20 @@ def main():
         f"{len(legacy_v1)} legacy-v1 submission(s) from {results_dir}"
     )
 
+    # Dual live leaderboards side-by-side:
+    # - docs/index.html -> live v4.0 (64 tasks, 50+ community runs)
+    # - docs/v5.html    -> live v5.0 (30 continuous-quality tasks, 3,000 pts)
     nav_kw = dict(
         report_href="report.html",
-        current_href="index.html",
+        current_href="v5.html",
+        current_count=len(v5_entries),
+        v4_href="index.html",
+        v4_count=len(v4_entries),
         legacy_v32_href="legacy-v3.2.html",
         legacy_v31_href="legacy-v3.1.html",
         legacy_v3_href="legacy-v3.html",
         legacy_v2_href="legacy-v2.html",
         legacy_v1_href="legacy-v1.html",
-        current_count=len(entries),
         legacy_v32_count=len(legacy_v32),
         legacy_v31_count=len(legacy_v31),
         legacy_v3_count=len(legacy_v3),
@@ -59,9 +64,13 @@ def main():
         legacy_v1_count=len(legacy_v1),
     )
 
-    # Current v4.0 Leaderboard (docs/index.html)
+    # Live v4.0 Leaderboard (docs/index.html) & Live v5.0 Leaderboard (docs/v5.html)
     (docs_dir / "index.html").write_text(
-        render_leaderboard_html(entries, is_legacy=False, active_tab="v3", **nav_kw),
+        render_leaderboard_html(v4_entries, is_legacy=False, active_tab="v4", **nav_kw),
+        encoding="utf-8",
+    )
+    (docs_dir / "v5.html").write_text(
+        render_leaderboard_html(v5_entries, is_legacy=False, active_tab="v5", **nav_kw),
         encoding="utf-8",
     )
 
@@ -87,6 +96,16 @@ def main():
         encoding="utf-8",
     )
 
+    # Redirect legacy-v4.0.html & v4.html cleanly to live v4.0 (index.html)
+    v4_redirect = (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta http-equiv='refresh' content='0; url=index.html'>"
+        "<title>microBenchmark v4.0 Leaderboard</title></head>"
+        "<body><p>Redirecting to <a href='index.html'>live v4.0 Leaderboard</a>…</p></body></html>\n"
+    )
+    (docs_dir / "legacy-v4.0.html").write_text(v4_redirect, encoding="utf-8")
+    (docs_dir / "v4.html").write_text(v4_redirect, encoding="utf-8")
+
     # Keep docs/legacy.html as a backwards-compatible redirect to legacy-v3.2.html with links to all archives
     legacy_redirect = (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
@@ -95,30 +114,31 @@ def main():
         "<title>microBenchmark — Legacy Archives</title>"
         "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
         "background:#0d1117;color:#e6edf3;font-family:system-ui,-apple-system,sans-serif;padding:24px}"
-        ".card{max-width:600px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:28px 32px;text-align:center}"
+        ".card{max-width:640px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:28px 32px;text-align:center}"
         "h1{margin:0 0 10px;font-size:20px}p{margin:0 0 18px;color:#8b949e;line-height:1.5}"
         ".btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}"
         "a{display:inline-block;padding:9px 16px;border-radius:8px;background:#238636;color:#fff;text-decoration:none;font-weight:600;font-size:14px}"
         "a.sec{background:#21262d;border:1px solid #30363d}"
         "</style></head><body><div class='card'>"
         "<h1>Legacy Leaderboards Split by Version</h1>"
-        "<p>Legacy submissions are separated into apples-to-apples archives for <code>v3.2</code> (64 tasks), <code>v3.1</code> (100 tasks), <code>v3.0</code> (100 tasks), <code>v2</code> (64 tasks), and <code>v1</code> (52 tasks).</p>"
-        f"<div class='btns'><a href='legacy-v3.2.html'>Legacy v3.2 ({len(legacy_v32)})</a>"
+        "<p>Live benchmarks: <code>v5.0</code> (30 continuous-quality tasks, 3,000 pts) and <code>v4.0</code> (64 frontier tasks). Archived legacy snapshots: <code>v3.2</code>, <code>v3.1</code>, <code>v3.0</code>, <code>v2</code>, and <code>v1</code>.</p>"
+        f"<div class='btns'><a href='v5.html'>Live {CURRENT_SUITE_VERSION} ({len(v5_entries)})</a>"
+        f"<a href='index.html'>Live {LIVE_V4_VERSION} ({len(v4_entries)})</a>"
+        f"<a class='sec' href='legacy-v3.2.html'>Legacy v3.2 ({len(legacy_v32)})</a>"
         f"<a class='sec' href='legacy-v3.1.html'>Legacy v3.1 ({len(legacy_v31)})</a>"
         f"<a class='sec' href='legacy-v3.html'>Legacy v3.0 ({len(legacy_v3)})</a>"
         f"<a class='sec' href='legacy-v2.html'>Legacy v2 ({len(legacy_v2)})</a>"
-        f"<a class='sec' href='legacy-v1.html'>Legacy v1 ({len(legacy_v1)})</a>"
-        f"<a class='sec' href='index.html'>Current {CURRENT_SUITE_VERSION} ({len(entries)})</a></div>"
+        f"<a class='sec' href='legacy-v1.html'>Legacy v1 ({len(legacy_v1)})</a></div>"
         "</div></body></html>\n"
     )
     (docs_dir / "legacy.html").write_text(legacy_redirect, encoding="utf-8")
 
     # Page 1: Latest featured run report (docs/report.html)
-    if entries:
+    featured_pool = v5_entries or v4_entries
+    if featured_pool:
         top = max(
-            entries,
+            featured_pool,
             key=lambda e: (
-                1 if e["suite"] == "extreme" else 0,
                 e["overall"]["n"],
                 e["overall"]["overall_score"],
                 -e["overall"]["mean_completion_tokens"],
@@ -149,6 +169,11 @@ def main():
                 "test_pass_rate": top["overall"].get("test_pass_rate"),
                 "mean_kernel_speedup": top["overall"].get("mean_kernel_speedup"),
                 "loop_guards": top["overall"].get("loop_guards"),
+                "refusals": top["overall"].get("refusals"),
+                "scoring_mode": top["overall"].get("scoring_mode"),
+                "total_points": top["overall"].get("total_points"),
+                "max_points": top["overall"].get("max_points"),
+                "mean_points": top["overall"].get("mean_points"),
                 "mean_wall_s": top["overall"].get("mean_wall_s"),
                 "tool_metrics": top["overall"].get("tool_metrics"),
             },
@@ -173,7 +198,7 @@ def main():
                 rep_data,
                 model=top["model"],
                 quantization=top["quantization"],
-                leaderboard_href="index.html",
+                leaderboard_href="v5.html" if is_v5_entry(top) else "index.html",
                 meta=meta,
                 config_info=top.get("_config_info"),
                 config_text=top.get("_config_yaml"),
@@ -183,28 +208,14 @@ def main():
     else:
         empty_html = (
             "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-            "<title>microBenchmark — Latest Report</title>"
-            "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
-            "background:#0d1117;color:#e6edf3;font-family:system-ui,-apple-system,sans-serif;padding:24px}"
-            ".card{max-width:520px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:28px 32px;text-align:center}"
-            "h1{margin:0 0 10px;font-size:20px}p{margin:0 0 18px;color:#8b949e;line-height:1.5}"
-            "a{display:inline-block;padding:9px 16px;border-radius:8px;background:#238636;color:#fff;text-decoration:none;font-weight:600;font-size:14px}"
-            "</style></head><body><div class='card'>"
-            "<h1>No reports yet</h1>"
-            "<p>The leaderboard was reset for the 64-task Frontier <code>v4.0</code> <code>extreme</code> suite. "
-            "Submit a PR with a summary JSON in <code>results/</code> to appear here "
-            "(<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v3.2.html'>Legacy v3.2</a> · "
-            "<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v3.1.html'>Legacy v3.1</a> · "
-            "<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v3.html'>Legacy v3.0</a> · "
-            "<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v2.html'>Legacy v2</a> · "
-            "<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v1.html'>Legacy v1</a>).</p>"
-            "<a href='index.html'>Back to Leaderboard</a>"
-            "</div></body></html>"
+            "<title>microBenchmark — Latest Report</title></head>"
+            "<body><p>No submissions yet. See <a href='index.html'>v4.0 Leaderboard</a> or <a href='v5.html'>v5.0 Leaderboard</a>.</p></body></html>\n"
         )
         (docs_dir / "report.html").write_text(empty_html, encoding="utf-8")
+
     print(
-        f"Built {docs_dir / 'index.html'}, {docs_dir / 'legacy-v3.2.html'}, {docs_dir / 'legacy-v3.1.html'}, {docs_dir / 'legacy-v3.html'}, "
+        f"Built {docs_dir / 'index.html'} (live v4.0), {docs_dir / 'v5.html'} (live v5.0), "
+        f"{docs_dir / 'legacy-v3.2.html'}, {docs_dir / 'legacy-v3.1.html'}, {docs_dir / 'legacy-v3.html'}, "
         f"{docs_dir / 'legacy-v2.html'}, {docs_dir / 'legacy-v1.html'}, {docs_dir / 'legacy.html'}, and {docs_dir / 'report.html'}"
     )
 

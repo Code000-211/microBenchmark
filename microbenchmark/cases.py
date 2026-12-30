@@ -349,7 +349,7 @@ def grade_dag_tool_turn(chain_steps, completed, text, calls=None, tools=None, st
 
 
 # A domain is a reporting stratum. Families, including their two variants, belong to one split only.
-BANK = {s: {} for s in ("eval", "train", "calibration", "holdout", "transfer", "comprehensive", "hard", "extreme", "extreme_cal")}
+BANK = {s: {} for s in ("eval", "train", "calibration", "holdout", "transfer", "comprehensive", "hard", "extreme", "extreme_cal", "v5", "v5_cal")}
 
 
 def family(domain, route, split="eval"):

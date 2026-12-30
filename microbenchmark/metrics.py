@@ -48,6 +48,38 @@ def reliability(rows):
                 mixed_ids=sorted(key for key, c in hits.items() if 0 < c < n))
 
 
+def _row_points(r):
+    """Return continuous 0..100 points for a single evaluated task row."""
+    if r.get("cutoff") or r.get("error"):
+        return 0.0
+    raw = r.get("score")
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool) and isfinite(raw):
+        return max(0.0, min(100.0, float(raw)))
+    for s in reversed(r.get("steps") or ()):
+        ex = s.get("exec")
+        if isinstance(ex, dict):
+            es = ex.get("score")
+            if isinstance(es, (int, float)) and not isinstance(es, bool) and isfinite(es):
+                return max(0.0, min(100.0, float(es)))
+            break
+    return 100.0 if r.get("ok") else 0.0
+
+
+def _has_continuous_scores(rows):
+    for r in rows:
+        raw = r.get("score")
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool) and isfinite(raw):
+            return True
+        for s in reversed(r.get("steps") or ()):
+            ex = s.get("exec")
+            if isinstance(ex, dict):
+                es = ex.get("score")
+                if isinstance(es, (int, float)) and not isinstance(es, bool) and isfinite(es):
+                    return True
+                break
+    return False
+
+
 def scores(rows):
     twins = groups(rows, lambda r: (r["pair"], r["sample_seed"]))
     pairs = [all(r["ok"] for r in twin) for twin in twins.values()
@@ -156,6 +188,16 @@ def scores(rows):
         summary["test_pass_rate"] = rate(exec_fracs)
     if kernel_speedups:
         summary["mean_kernel_speedup"] = round(mean(kernel_speedups), 3)
+    if rows and _has_continuous_scores(rows):
+        by_id = groups(rows, lambda r: r["id"])
+        per_task_pts = [mean(_row_points(r) for r in grp) for grp in by_id.values()]
+        total_pts = round(sum(per_task_pts), 1)
+        max_pts = len(by_id) * 100
+        mean_pts = round(total_pts / max(1, len(by_id)), 2)
+        summary["scoring_mode"] = "points"
+        summary["total_points"] = total_pts
+        summary["max_points"] = max_pts
+        summary["mean_points"] = mean_pts
     lg_aborts = sum(1 for r in rows if any(s.get("finish") == "loop_guard" for s in r.get("steps", [])))
     if lg_aborts:
         summary["loop_guards"] = lg_aborts
@@ -198,11 +240,18 @@ def pareto_relation(base_score, base_tok, cand_score, cand_tok):
 
 def _attach_composite_scores(summary, rows):
     """Compute task-weighted Overall Score (0..100) and Token Efficiency Score."""
+    is_pts = summary.get("scoring_mode") == "points"
     if any("category" in r for r in rows):
         buckets = groups(rows, lambda r: r.get("category", "core"))
-        summary["category_macro"] = rate(mean(r["ok"] for r in grp) for grp in buckets.values())
-    acc = float(summary.get("accuracy") or 0.0)
-    overall_score = round(100.0 * acc, 2)
+        if is_pts:
+            summary["category_macro"] = rate(mean(_row_points(r) / 100.0 for r in grp) for grp in buckets.values())
+        else:
+            summary["category_macro"] = rate(mean(r["ok"] for r in grp) for grp in buckets.values())
+    if is_pts and summary.get("mean_points") is not None:
+        overall_score = round(float(summary["mean_points"]), 2)
+    else:
+        acc = float(summary.get("accuracy") or 0.0)
+        overall_score = round(100.0 * acc, 2)
     summary["overall_score"] = overall_score
     total_tok = summary.get("completion_tokens")
     if isinstance(total_tok, int) and summary["n"] > 0:

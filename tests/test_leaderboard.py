@@ -162,7 +162,7 @@ class TestLeaderboard(unittest.TestCase):
         html = render_leaderboard_html([_sample()], repo_url=repo_url)
         self.assertIn(f'<a class="brand" href="{repo_url}" aria-label="microBenchmark on GitHub">', html)
         self.assertIn('<span class="nav-label-full">Latest Report</span><span class="nav-label-short">Report</span>', html)
-        self.assertIn('<span class="nav-label-full">Leaderboard</span><span class="nav-label-short">v4.0</span>', html)
+        self.assertIn('<span class="nav-label-full">Leaderboard</span><span class="nav-label-short">v5.0</span>', html)
         self.assertIn("let currentView = 'aa';", html)
         self.assertIn('<button type="button" class="view-btn active" data-view="aa" aria-pressed="true">Benchmark Bars</button>', html)
         self.assertIn('<button type="button" class="view-btn" data-view="table" aria-pressed="false">Table</button>', html)
@@ -212,7 +212,7 @@ class TestLeaderboard(unittest.TestCase):
         self.assertNotIn('<span class="pill">Evaluation summary</span>', html)
         meta = _aa_domain_metadata("aa_briefcase_audit")
         self.assertEqual(meta["label"], "AA-Briefcase")
-        self.assertIn("18", meta["description"])
+        self.assertIn("36", meta["description"])
         cal_meta = _aa_domain_metadata("cal_aa_briefcase_audit")
         self.assertEqual(cal_meta["label"], "Cal · AA-Briefcase")
         self.assertIn("disjoint", cal_meta["description"])
@@ -246,8 +246,9 @@ class TestLeaderboard(unittest.TestCase):
         self.assertNotIn('<span class="pill">Expanded chart</span>', html)
 
     def test_current_eval_families_have_specific_summary_descriptions(self):
+        from microbenchmark.cases import BANK
         results_dir = Path(__file__).resolve().parent.parent / "results"
-        keys = {
+        keys = set(BANK["extreme"]) | set(BANK["v5"]) | {
             key
             for entry in load_results(results_dir)
             for key in (entry.get("domains") or {})
@@ -260,7 +261,7 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(missing, set())
         self.assertIn("no B-tree", _AA_DOMAIN_DESCRIPTIONS["fc_mvcc_btree"])
         self.assertIn("PikeVM", _AA_DOMAIN_DESCRIPTIONS["rust_lifetimes_arena"])
-        self.assertIn("billing-ledger", _AA_DOMAIN_DESCRIPTIONS["tb_linux_forensics"])
+        self.assertIn("4-file", _AA_DOMAIN_DESCRIPTIONS["tb_distributed_saga"])
 
     def test_aa_nemochonk_uses_mistral_color(self):
         html = render_leaderboard_html([_sample("NemoChonk-Flash-422B", "IQ3R")])
@@ -330,9 +331,13 @@ class TestLeaderboard(unittest.TestCase):
 
     def test_repo_results_all_valid(self):
         from microbenchmark.leaderboard import (
+            is_v5_entry,
             load_legacy_results,
             load_legacy_v1_results,
             load_legacy_v2_results,
+            load_legacy_v32_results,
+            load_legacy_v31_results,
+            load_legacy_v3_results,
         )
         results_dir = Path(__file__).resolve().parent.parent / "results"
         entries = load_results(results_dir)
@@ -340,7 +345,11 @@ class TestLeaderboard(unittest.TestCase):
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
-        from microbenchmark.leaderboard import load_legacy_v32_results, load_legacy_v31_results, load_legacy_v3_results
+        v4_live = [e for e in entries if not is_v5_entry(e)]
+        v5_live = [e for e in entries if is_v5_entry(e)]
+        self.assertGreaterEqual(len(v4_live), 48)
+        self.assertTrue(all(e.get("suite_version") == "v4.0" for e in v4_live))
+        self.assertTrue(all(e.get("suite_version") == "v5.0" for e in v5_live))
         v32 = load_legacy_v32_results(results_dir)
         v31 = load_legacy_v31_results(results_dir)
         v3 = load_legacy_v3_results(results_dir)
@@ -470,12 +479,14 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("--judge-url and --judge-model", proc.stderr)
 
-        # 6. `generate <output>` defaults to `extreme` (64 tasks in v3.2 compact frontier suite)
+        # 6. `generate <output>` defaults to `v5` (30 tasks, 3,000 pts) while `v4` / `extreme` runs 64 tasks
         import json as _json
         import tempfile as _tf
         from microbenchmark.dataset import DEFAULT_SUITE, generate
-        self.assertEqual(DEFAULT_SUITE, "extreme")
-        self.assertEqual(len(list(generate())), 64)
+        self.assertEqual(DEFAULT_SUITE, "v5")
+        self.assertEqual(len(list(generate())), 30)
+        self.assertEqual(len(list(generate("v4"))), 64)
+        self.assertEqual(len(list(generate("extreme"))), 64)
         with _tf.TemporaryDirectory() as tmp:
             out_mf = str(Path(tmp) / "default.jsonl")
             gp = subprocess.run(
@@ -485,8 +496,8 @@ class TestLeaderboard(unittest.TestCase):
             )
             self.assertEqual(gp.returncode, 0, gp.stderr)
             meta_out = _json.loads(gp.stdout)
-            self.assertEqual(meta_out["suite"], "extreme")
-            self.assertEqual(meta_out["tasks"], 64)
+            self.assertEqual(meta_out["suite"], "v5")
+            self.assertEqual(meta_out["tasks"], 30)
 
     def test_radiance_yaml_config_and_lossless_checks(self):
         import hashlib
@@ -979,6 +990,23 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn("NemoChonk-Nano-95B", html_v31)
         html_v30 = render_leaderboard_html(v3, is_legacy=True, active_tab="v3_legacy", **nav)
         self.assertIn("<title>microBenchmark Legacy v3.0 Leaderboard</title>", html_v30)
+
+    def test_v5_points_hero_dual_bar_chart(self):
+        entry = _sample("Gemini Helium (Medium)", "API", "extreme", 66.98, 31997.0)
+        entry["overall"]["scoring_mode"] = "points"
+        entry["overall"]["total_points"] = 1339.7
+        entry["overall"]["max_points"] = 2000
+        entry["overall"]["mean_points"] = 66.98
+        entry["categories"] = {
+            "llm_kernels": {"n": 4, "accuracy": 0.777, "total_points": 310.9, "max_points": 400, "mean_points": 77.7, "cutoffs": 0},
+        }
+        html = render_leaderboard_html([entry])
+        self.assertIn("Total Points &amp; Token Efficiency", html)
+        self.assertIn('data-hero-sort="points"', html)
+        self.assertIn('data-hero-sort="efficiency"', html)
+        self.assertIn("function renderPointsHero", html)
+        self.assertIn("v5-hatch-", html)
+        self.assertNotIn("Pareto Frontier · Score vs. Mean Tokens", html)
 
 
 if __name__ == "__main__":

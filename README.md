@@ -1,135 +1,84 @@
-# microBenchmark
+# microBenchmark (`v5.0` & `v4.0` — Live Dual-Suite LLM Benchmark)
 
-**[Live Leaderboard (`v4.0` · 64 Frontier tasks)](https://code000-211.github.io/microBenchmark/)** · **[Legacy `v3.2`](https://code000-211.github.io/microBenchmark/legacy-v3.2.html)** · **[Legacy `v3.1`](https://code000-211.github.io/microBenchmark/legacy-v3.1.html)** · **[Legacy `v2`](https://code000-211.github.io/microBenchmark/legacy-v2.html)** · **[Legacy `v1`](https://code000-211.github.io/microBenchmark/legacy-v1.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
+**[Live `v4.0` Leaderboard (64 Tasks)](https://code000-211.github.io/microBenchmark/)** · **[Live `v5.0` Leaderboard (30 Opt Tasks · 3,000 Pts)](https://code000-211.github.io/microBenchmark/v5.html)** · **[Legacy `v3.2`](https://code000-211.github.io/microBenchmark/legacy-v3.2.html)** · **[Legacy `v3.1`](https://code000-211.github.io/microBenchmark/legacy-v3.1.html)** · **[Legacy `v2`](https://code000-211.github.io/microBenchmark/legacy-v2.html)** · **[Legacy `v1`](https://code000-211.github.io/microBenchmark/legacy-v1.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
 
-A zero-dependency, contamination-free frontier benchmark suite built to answer three practical questions before you burn an afternoon of GPU time:
+A zero-dependency, contamination-free LLM benchmark shipping **two complementary live suites side-by-side** in the CLI and on the leaderboard:
 
-1. Does this model (or quant, backend config, or control vector) hold up on **frontier-level tasks** across **all 4 pillars** — including **6 programming languages** and **DeepRSI-style ML & LLM kernel engineering**?
-2. Can it debug multi-file systems repos and optimize C++20/Python kernels iteratively inside a scoped workspace harness without looping?
-3. How many output tokens did it spend — and did provider safety filters refuse benign tasks?
+- **`--suite v5` (`v5.0` · 30 tasks · `3,000` Max Points):** Pure continuous-quality optimization benchmark where **every task awards `0.00–100.00` points** above a non-trivial passing starter (`0.0` on failure/timeout/cutoff). Covers **10 categories** and **all 6 languages** (`C++20`, `Python`, `Rust`, `Go`, `TypeScript`, `SQL`). 26/30 tasks (87%) are **100% hardware-independent & deterministic**, and every eval finishes in `< 1.5s`.
+- **`--suite v4` (alias `extreme` · `v4.0` · 64 tasks · `0–100%` Strict Accuracy):** Full-spectrum frontier suite covering Reasoning, Formal Logic, Crypto/Math, 6-Language Systems Debugging, Agentic Tool Safety, DE↔EN Legal, Formal Prose, Refusals, and Multimodal Vision (with 50+ live community runs!).
 
-Every task is generated deterministically in pure Python stdlib and graded against exact math, isolated compilers/runtimes (`g++`, `rustc -D warnings` with `#![forbid(unsafe_code)]`, `go test -race`, Node 22 native TypeScript, Python `python -I`, SQLite), interleaved `-O2`/`-O3` A/B kernel timing, or strict structural checks. No LLM-as-judge required.
+Every task is generated deterministically in pure Python stdlib and evaluated in isolated temporary sandboxes (`g++`, `rustc`, `go`, Node 22 native TypeScript, SQLite 3, `python -I`). No external pip packages, no LLM-as-judge.
 
-## What's new in `v4.0` (Frontier Suite)
+## `v5.0` Suite (`--suite v5` · 30 Tasks · 3,000 Max Points · 10 Categories)
 
-- **64 high-signal Frontier tasks** (`32 families × 2 paired variants`), plus `extreme-cal` — a 100% disjoint 64-task calibration mirror enforced by `audit`. Previous `v3.2`, `v3.1`, `v3.0`, `v2`, and `v1` submissions are preserved in the Legacy dropdown.
-- **Polyglot FrontierCode (6 languages, 28/64 = 44% of the suite):**
-  - **C++20 (8 tasks):** MVCC + Serializable Snapshot Isolation (SSI) with SQL savepoints & range-scan phantom detection (`fc_mvcc_btree`), big-endian streaming wire-protocol + 64-bit anti-replay sliding window (`tb_build_crypt_debug`), plus 4 DeepRSI C++20 LLM kernel tasks.
-  - **Rust (4 tasks, `#![forbid(unsafe_code)]`):** CFG dominators, dominance frontiers & Wegman-Zadeck SCCP (`fc_ssa_compiler`), lifetimes & arena allocator (`rust_lifetimes_arena`).
-  - **Go (2 tasks, `go test -race`):** Raft §5.3–5.4 + Figure 8 consensus (`fc_raft_consensus`).
-  - **Python (10 tasks):** Closure/upvalue + exception-unwinding bytecode VM (`fc_py_jit_vm`), CDCL SAT & stratified Datalog (`py_cdcl_datalog`), multi-shard billing forensics (`tb_linux_forensics`), plus 4 DeepRSI ML tasks.
-  - **TypeScript (2 tasks) & SQL / SQLite (2 tasks):** Coinductive equirecursive subtyping (`fc_ts_typechecker`), FIFO tax-lot accounting & recursive SCCs (`fc_sql_mvcc_window`).
-- **DeepRSI ML & LLM Kernels (`ml_kernels`, 8 tasks):**
-  - **C++20 LLM Kernels:** Causal RoPE FlashAttention beating an *already pre-rotated* baseline (`>= 4.5×/5.0×` via AVX2/FMA, `ml_flash_attn_cpp`) and Fused INT4 SwiGLU/GEMV inference kernel (`>= 13.5×`, `ml_kernel_opt_cpp`).
-  - **Scientific ML Discovery (pure Python stdlib):** Unknown-DGP sparse non-linear outlier regression (`R² >= 0.94`) & structural-break harmonic time-series forecasting (`NRMSE <= 0.16`, `ml_lora_svd_opt`), plus unknown-DGP ML hillclimbing (`ml_hillclimb_opt`).
-- **Frontier Math, Reasoning, Knowledge & Multimodal:**
-  - 2–4-round full-byte SPN/ARX cryptanalysis, 5×5 & 6×6 defective Jordan-block modular matrix powers (`mod 10^9+7`), 4-quadrant ARC-AGI-2 (text & vision PNGs), 14-/16-gate crossed-wire logic circuits, 3D isometric voxel reasoning, AA-Omniscience deductive undecidability, 18-doc chained-amendment briefcase audit, and adversarial DAG tool chains.
-- **Refusal Tracking (`refusals`):** Content-safety filter blocks and model refusals are tracked as first-class metrics (`N refused` badge on the leaderboard + per-category/task breakdown) instead of crashing as transient transport errors.
-- **Strict `ok` vs. Diagnostic `content_ok`:** `overall_score` / `accuracy` strictly enforces `"Return ONLY..."` instruction-following; `content_ok` diagnostically extracts trailing JSON/scalars from surrounding chatter so you can separate reasoning errors from formatting/instruction-following misses.
-- **Streaming LoopGuard (default ON):** Aborts degenerate `<think>`/token repetition loops cleanly (`finish="loop_guard"`, `cutoff=True`).
+Disjoint 30-task calibration mirror available via `--suite v5-cal` (enforced zero leakage by `audit`).
 
-## `v4.0` Reference Scaling (`Antigravity` Harness, `n=64`, `seed=42`, `0 cutoffs`)
-
-| Rank | Model (`Antigravity`) | Score | Solved | Refusals | Avg Out-Tok | Eff | Kernel Speedup |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| **1** | **Gemini Neon (High)** | **71.88%** | 46/64 *(46/57 = 80.7% unblocked)* | **7** | 46,551 | 1.55 | **35.97×** |
-| **2** | **Gemini Helium (XHigh)** | **70.31%** | 45/64 | 0 | 117,675 | 0.61 | 33.65× |
-| **3** | **Gemini Neon (Medium)** | **64.06%** | 41/64 *(41/57 = 71.9% unblocked)* | **7** | 27,780 | 2.28 | 34.26× |
-| **4** | **Gemini Neon (Low)** | **60.94%** | 39/64 *(39/57 = 68.4% unblocked)* | **7** | 11,300 | 5.06 | 27.11× |
-| **5** | **Gemini Helium (High)** | **60.94%** | 39/64 | 0 | 56,624 | 1.08 | 31.78× |
-| **6** | **Gemini Helium (Medium)** | **54.69%** | 35/64 | 0 | 17,557 | 3.01 | 15.30× |
-| **7** | **Gemini Helium (Low)** | **51.56%** | 33/64 | 0 | 5,483 | **8.11** | 19.69× |
-
-*(Note: `Gemini Neon`'s content safety filter false-positived on the 7 benign 8-bit cryptanalysis tasks — transparently flagged via `refusals: 7` on the leaderboard.)*
+| Category | Max Pts | Families (2 variants each) | Lang | Scoring Metric (all `0–100` above starter = `0.0`) |
+|---|---:|---|---:|---|
+| **`llm_kernels`** | 400 | `opt_flash_attn_cpp`, `opt_int4_gemv_cpp` | C++20 | Interleaved ABBA `-O3` A/B speedup (`1.25×` floor) |
+| **`ml_opt`** | 400 | `opt_llm_quantizer`, `opt_scientific_ml` | Python | Outlier-aware quantization SQNR (dB), sparse 16D `R²` & break-forecast `NRMSE` |
+| **`algorithms`** | 400 | `opt_combinatorial`, `opt_rust_graph_sat` | Python, Rust | VRPTW-60, 2-Node MoE GPU placement, Max-3SAT & Spin-Glass Min-Bisection |
+| **`compilers`** | 400 | `opt_vm_superopt`, `opt_ts_ast_opt` | Python, TS | Exact Register-IR cycle speedup & dynamic weighted AST op-cost |
+| **`systems`** | 400 | `opt_lossless_codec`, `opt_go_scheduler` | Python, Go | Zero-dep lossless ratio & discrete-event LLM batch/KV-cache JCT |
+| **`databases`** | 200 | `opt_sql_query_plan` | SQL | SQLite VM instructions across 20 unseen parameterized queries (max 2 indexes) |
+| **`physics_control`** | 200 | `opt_physics_control` | Python | 2D powered rocket soft-landing fuel+pad cost & nonlinear heat PDE adjoint loss |
+| **`decision_reasoning`** | 200 | `opt_decision_bayes` | Python | Online Bayesian regime excess-KL (proper log-score) & active experiment design |
+| **`agentic_planning`** | 200 | `opt_agentic_ops` | Python | Multi-region cloud incident autoscaler & perishable supply-chain dispatch |
+| **`retrieval_infra`** | 200 | `opt_vector_ann` | Rust | Byte-budgeted & probe-budgeted dense ANN (`Recall@10`) & hybrid BM25 (`NDCG@10`) |
 
 ## Quick start
 
 ```bash
-# Check installed local compilers/runtimes (g++, rustc, go, node 22+, python3, sqlite3)
+# Check installed local compilers/runtimes (g++, rustc, go, node 22+, python3)
 python3 -m microbenchmark check-env
 python3 -m microbenchmark list
 
-# Generate the full 64-task 'extreme' v4.0 manifest (default suite)
-python3 -m microbenchmark generate extreme tasks.jsonl --seed 42
+# Generate v5 (30 tasks, 3,000 max points) OR v4 (64 tasks, frontier + vision)
+python3 -m microbenchmark generate v5 v5_tasks.jsonl --seed 42
+python3 -m microbenchmark generate v4 v4_tasks.jsonl --seed 42
 
-# Run against any OpenAI-compatible endpoint (2 seeds by default, LoopGuard ON; --no-cap to omit max_tokens)
-python3 -m microbenchmark run tasks.jsonl stock.jsonl \
+# Run against any OpenAI-compatible endpoint (--allow-exec required)
+python3 -m microbenchmark run v5_tasks.jsonl stock.jsonl \
   --base-url http://127.0.0.1:8098/v1 --model your-model --label stock --allow-exec
 
 # Single-run HTML + JSON report (optionally embed Radiance YAML / Saber TOML / Xenithium .env)
-python3 -m microbenchmark report stock.jsonl --json-out report.json --html-out report.html --config server.yaml
+python3 -m microbenchmark report stock.jsonl \
+  --json-out report.json --html-out report.html --suite v5 --config server.yaml
 
 # A/B compare (2-column CLI table, JSON, and standalone HTML)
 python3 -m microbenchmark compare stock.jsonl cand.jsonl --table
 python3 -m microbenchmark compare stock.jsonl cand.jsonl --json-out cmp.json --html-out cmp.html
 
-# Rebuild docs/ from results/*.json
+# Rebuild docs/ from results/*.json (builds both live v4.0 index.html and live v5.0 v5.html)
 python3 scripts/build_site.py
 ```
 
-## Running Specific Tasks, Categories, or Languages
-
-You don't have to run all 64 tasks when testing or iterating locally — `generate` supports filtering by **category**, **language**, **exact task family**, or **text-only**:
+## Filtering by Category, Language, or Family
 
 ```bash
-# 1. Filter by category (--categories)
-# Available: coding_exec ml_kernels math_science reasoning multimodal agentic_tools grounding safety multilingual creative
-python3 -m microbenchmark generate extreme ml_and_code.jsonl \
-  --categories ml_kernels coding_exec --seed 42
+# Filter v5 by category (--categories)
+python3 -m microbenchmark generate v5 subset.jsonl \
+  --categories databases physics_control decision_reasoning agentic_planning retrieval_infra --seed 42
 
-# 2. Filter by programming language (--languages)
-# Available: cpp rust go typescript python sql
-python3 -m microbenchmark generate extreme cpp_rust_go.jsonl \
-  --languages cpp rust go --seed 42
+# Filter v5 or v4 by language (--languages: cpp rust go typescript python sql)
+python3 -m microbenchmark generate v5 rust_sql.jsonl --languages rust sql --seed 42
+python3 -m microbenchmark generate v4 v4_text.jsonl --text-only --seed 42
 
-# 3. Pick exact task families (--families)
-python3 -m microbenchmark generate extreme subset.jsonl \
-  --families fc_raft_consensus fc_mvcc_btree ml_flash_attn_cpp --seed 42
-
-# 4. Quick presets
-python3 -m microbenchmark generate extreme coding_only.jsonl --coding-only --seed 42
-python3 -m microbenchmark generate extreme text_only.jsonl --text-only --seed 42
+# Pick exact families (--families)
+python3 -m microbenchmark generate v5 subset.jsonl \
+  --families opt_sql_query_plan opt_vector_ann opt_physics_control --seed 42
 ```
 
-Then run your custom manifest normally:
-
-```bash
-python3 -m microbenchmark run subset.jsonl out.jsonl \
-  --base-url http://127.0.0.1:8098/v1 --model your-model --label test --allow-exec --seeds 42
-```
-
-*(Filtered manifests are for fast local testing and debugging — official leaderboard PR submissions require the full 64-task `extreme` manifest.)*
-
-### Recommended run presets
-
-Match `--workers` to your server's parallel slots (`max_slots`). Bump `--timeout` up from the `120s` default if your model thinks for a long time inside `<think>…</think>`.
-
-```bash
-# Standard v4.0 run (2 seeds, temp=1.0, 128k cap, LoopGuard ON, 4 parallel requests)
-python3 -m microbenchmark run tasks.jsonl run.jsonl \
-  --base-url http://127.0.0.1:8098/v1 --model your-model \
-  --label stock --allow-exec --workers 4 --timeout 600
-
-# Slow / single-request server (1 request at a time, 1x seed, resumable)
-python3 -m microbenchmark run tasks.jsonl run.jsonl \
-  --base-url http://127.0.0.1:8098/v1 --model your-model \
-  --label stock --allow-exec --workers 1 --seeds 42 --timeout 1800 --resume
-```
-
-`--allow-exec` evaluates generated C++20, Rust, Go, TypeScript, Python, SQLite, kernel benchmarks, and `agent_repo` patches inside isolated temporary directories with timeouts, rlimits, `-race`/`#![forbid(unsafe_code)]`, and static import/header blocklists. It is off by default.
-
-## Design choices
-
-- **Pareto token efficiency:** `token_efficiency_score = overall_score / (1 + mean_completion_tokens / 1024)`
-- **Backend config auditing:** pass `--config` on `report` to embed a **Radiance YAML**, **Saber TOML**, or **Xenithium `.env`** config directly into the HTML report and flag lossy settings automatically.
-- **Self-contained offline HTML + JSON:** `docs/index.html` renders the leaderboard and Pareto frontier; `docs/report.html` renders single runs and A/B comparisons with per-language scorecards. No CDNs, no build step.
+*(Filtered manifests are for fast local testing — official PR submissions require the full 30-task `v5` or 64-task `v4` manifest.)*
 
 ## Leaderboard submissions
 
-- **Current (`v4.0` · 64 tasks):** https://code000-211.github.io/microBenchmark/ (`results/*.json`)
+Both live tracks live in `results/*.json` and are routed automatically by `scripts/build_site.py`:
+- **Live `v5.0` (30 tasks · 3,000 max pts):** https://code000-211.github.io/microBenchmark/v5.html (`suite: "v5"`, `scoring_mode: "points"`)
+- **Live `v4.0` (64 tasks · Frontier + Vision):** https://code000-211.github.io/microBenchmark/ (`suite: "v4"` or `"extreme"`)
 - **Legacy (`v3.2`, `v3.1`, `v3.0`, `v2`, `v1`):** accessible via the Legacy dropdown (`results/legacy-v3.2/`, `results/legacy-v3.1/`, `results/legacy-v3/`, `results/legacy-v2/`, `results/legacy/`)
 
-Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md), [results/SCHEMA.md](results/SCHEMA.md), and [AGENTS.md](AGENTS.md)). CI validates the schema, verifies the efficiency formula, runs the unit tests, and rebuilds GitHub Pages on merge.
+Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md), [results/SCHEMA.md](results/SCHEMA.md), and [AGENTS.md](AGENTS.md)).
 
 ## Tests
 

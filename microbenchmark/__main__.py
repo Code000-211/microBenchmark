@@ -17,7 +17,7 @@ def positive(text):
     return n
 
 
-PRIMARY_SUITES = ("extreme", "extreme-cal", "coding-polyglot", "ml-kernels", "hard", "comprehensive")
+PRIMARY_SUITES = ("v5", "v5-cal", "v4", "v4-cal", "coding-polyglot", "ml-kernels", "hard", "comprehensive")
 
 
 def main():
@@ -26,8 +26,8 @@ def main():
     p_list = commands.add_parser("list", help="show primary benchmark suites (use --all for legacy splits)")
     p_list.add_argument("--all", action="store_true", help="include legacy OpenCAST training/eval splits and aliases")
     commands.add_parser("check-env", help="check installed compilers/runtimes for polyglot coding & kernel tasks")
-    p = commands.add_parser("generate", help="create a frozen task manifest (default suite: extreme)")
-    p.add_argument("suite_or_output", help="suite name, or output path to generate the default 'extreme' suite")
+    p = commands.add_parser("generate", help="create a frozen task manifest (suites: v5, v4, v5-cal, v4-cal; default: v5)")
+    p.add_argument("suite_or_output", help="suite name ('v5' for 30-task 3,000-pt optimization, 'v4' for 64-task frontier), or output path for default 'v5'")
     p.add_argument("output", nargs="?", help="output path when a suite name is given explicitly")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--pairs", type=positive, help="number of pairs per family")
@@ -36,7 +36,7 @@ def main():
     p.add_argument("--records", type=positive, default=0, help="number of unique IDs, three revisions each")
     p.add_argument("--families", nargs="+", default=[])
     p.add_argument("--categories", nargs="+", default=[],
-                   help="filter to specific category(ies): agentic_tools coding_exec creative grounding math_science ml_kernels multilingual multimodal reasoning safety")
+                   help="filter to specific category(ies) (v5: llm_kernels ml_opt algorithms compilers systems databases physics_control decision_reasoning agentic_planning retrieval_infra; v4: coding_exec ml_kernels math_science reasoning agentic_tools multimodal grounding multilingual creative safety)")
     p.add_argument("--languages", nargs="+", default=[],
                    help="filter to coding/kernel families for specific language(s): cpp rust go typescript python sql")
     p.add_argument("--coding-only", action="store_true",

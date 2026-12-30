@@ -24,12 +24,14 @@ from .polyglot_exec import (
     check_cpp_safety,
     check_go_safety,
     check_rust_safety,
+    check_sql_opt_safety,
     check_ts_safety,
     eval_cpp,
     eval_go,
     eval_kernel_bench,
     eval_ml_repo,
     eval_rust,
+    eval_sql_opt,
     eval_ts,
 )
 
@@ -107,11 +109,19 @@ def _check_file_safety(lang: str, content: str, spec: dict) -> str | None:
         return check_go_safety(content)
     if lang == "typescript":
         return check_ts_safety(content)
+    if lang == "sql":
+        return check_sql_opt_safety(content, max_indexes=int(spec.get("max_indexes", 2)))
     if lang == "python":
+        local_mods = {
+            p.replace("\\", "/").split("/", 1)[0].removesuffix(".py")
+            for p in (spec.get("files") or ())
+            if p.endswith(".py") or "/" in p
+        }
         return check_python_ast(
             content,
             extra_blocked_modules=spec.get("forbidden_modules", ()),
             extra_blocked_calls=spec.get("forbidden_calls", ()),
+            extra_allowed_modules=local_mods,
         )
     return None
 
@@ -190,6 +200,10 @@ def _run_workspace_eval(spec: dict, files: dict[str, str], hidden: bool) -> dict
             },
             files[sol_file],
         )
+
+    if lang == "sql":
+        ev_spec = {**spec, "hidden_harness": harness, "total_tests": total}
+        return eval_sql_opt(ev_spec, files)
 
     if lang == "python":
         ev_spec = {**spec, "hidden_harness": harness, "total_tests": total}
@@ -325,6 +339,18 @@ def run_agent_repo(case, seed, complete, turn_seed_fn, final_text_fn, cap, allow
             "error": error or (steps[-1]["finish"] if steps else "aborted"),
         }
     final_ok = bool(final_res.get("ok"))
+    raw_sc = final_res.get("score")
+    has_score = (
+        isinstance(raw_sc, (int, float))
+        and not isinstance(raw_sc, bool)
+        and raw_sc == raw_sc
+    )
+    if error is None and not cutoff and has_score:
+        final_score = round(max(0.0, min(100.0, float(raw_sc))), 2)
+    elif case.get("scoring") == "points" or spec.get("scoring") == "points":
+        final_score = 0.0
+    else:
+        final_score = None
     if steps:
         steps[-1]["exec"] = final_res
         for s in steps:
@@ -332,7 +358,7 @@ def run_agent_repo(case, seed, complete, turn_seed_fn, final_text_fn, cap, allow
             s["content_ok"] = final_ok
     passed = int(final_res.get("passed", 0))
     total = max(1, int(final_res.get("total", 1)))
-    return {
+    out = {
         "steps": steps,
         "ok": final_ok,
         "format_ok": final_ok,
@@ -343,3 +369,6 @@ def run_agent_repo(case, seed, complete, turn_seed_fn, final_text_fn, cap, allow
         "first_failure": None if final_ok else max(1, len(steps)),
         "turns": max_turns,
     }
+    if final_score is not None:
+        out["score"] = final_score
+    return out

@@ -44,7 +44,8 @@ Attach the exact serving/build config using **either** field (not both; `config*
 
 Optional companion fields:
 
-- `suite_version`: optional version tag (e.g. `"v3"` for the current 100-task polyglot + ML/kernels suite, `"v2-legacy"` for archived 64-task runs stored under `results/legacy-v2/`, `"v1-legacy"` for archived 52-task runs stored under `results/legacy/`). Defaults to `"v3"` in `results/`, `"v2-legacy"` in `results/legacy-v2/`, and `"v1-legacy"` in `results/legacy/`.
+- `suite_version`: optional version tag (`"v5.0"` for the live 30-task `3,000`-point continuous optimization suite, `"v4.0"` for the live 64-task frontier suite, or `"v3.2-legacy"` / `"v3.1-legacy"` / `"v3-legacy"` / `"v2-legacy"` / `"v1-legacy"` for archived runs under `results/legacy-*/`). Auto-detected in `results/` from `scoring_mode == "points"` / `suite == "v5"` (`"v5.0"`) vs. standard suites (`"v4.0"`).
+- `overall.scoring_mode` / `total_points` / `max_points` / `mean_points`: emitted automatically for `v5` continuous-quality optimization runs (`scoring_mode: "points"`, `max_points: 3000`, `overall_score == mean_points == total_points / n`).
 - `languages`: optional per-programming-language scorecard (`cpp`, `rust`, `go`, `typescript`, `python`, `sql`) with `n`, `accuracy`, `cutoffs`, and `test_pass_rate`.
 - `config_sha256` / `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact config text (verified in CI).
 - `lossless`: optional boolean claim (`true` / `false`).

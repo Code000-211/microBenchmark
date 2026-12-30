@@ -804,6 +804,9 @@ DOMAIN_GROUPS = (
         "fc_mvcc_btree", "cal_fc_mvcc_btree", "fc_ssa_compiler", "cal_fc_ssa_compiler",
         "fc_raft_consensus", "cal_fc_raft_consensus", "fc_ts_typechecker", "cal_fc_ts_typechecker",
         "fc_sql_mvcc_window", "cal_fc_sql_mvcc_window", "fc_py_jit_vm", "cal_fc_py_jit_vm",
+        "compilers", "opt_vm_superopt", "cal_opt_vm_superopt",
+        "opt_ts_ast_opt", "cal_opt_ts_ast_opt",
+        "databases", "opt_sql_query_plan", "cal_opt_sql_query_plan",
     })),
     ("ML & Kernels", frozenset({
         "ml_kernels", "ml_kernel_opt_cpp", "cal_ml_kernel_opt_cpp",
@@ -812,6 +815,11 @@ DOMAIN_GROUPS = (
         "ml_systems_roofline", "cal_ml_systems_roofline",
         "ml_flash_attn_cpp", "cal_ml_flash_attn_cpp",
         "ml_lora_svd_opt", "cal_ml_lora_svd_opt",
+        "llm_kernels", "ml_opt",
+        "opt_flash_attn_cpp", "cal_opt_flash_attn_cpp",
+        "opt_int4_gemv_cpp", "cal_opt_int4_gemv_cpp",
+        "opt_llm_quantizer", "cal_opt_llm_quantizer",
+        "opt_scientific_ml", "cal_opt_scientific_ml",
     })),
     ("Math & Science", frozenset({
         "algebra", "combinatorics", "probability", "physics", "chemistry", "statistics",
@@ -824,6 +832,9 @@ DOMAIN_GROUPS = (
         "frontier_number_theory", "cal_frontier_number_theory",
         "frontier_spectral_graph", "cal_frontier_spectral_graph",
         "frontier_pde_asymptotics", "cal_frontier_pde_asymptotics",
+        "algorithms", "opt_combinatorial", "cal_opt_combinatorial",
+        "opt_rust_graph_sat", "cal_opt_rust_graph_sat",
+        "physics_control", "opt_physics_control", "cal_opt_physics_control",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
@@ -836,6 +847,7 @@ DOMAIN_GROUPS = (
         "fsm_blackbox_induct", "cal_fsm_blackbox_induct",
         "frontier_game_mech", "cal_frontier_game_mech",
         "frontier_formal_logic", "cal_frontier_formal_logic",
+        "decision_reasoning", "opt_decision_bayes", "cal_opt_decision_bayes",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instruction", "instructions", "formatting",
@@ -848,7 +860,12 @@ DOMAIN_GROUPS = (
         "tool_saga_orchestrator", "cal_tool_saga_orchestrator",
         "tb_linux_forensics", "cal_tb_linux_forensics",
         "tb_build_crypt_debug", "cal_tb_build_crypt_debug",
+        "tb_distributed_saga", "cal_tb_distributed_saga",
         "aa_tool_adversarial", "cal_aa_tool_adversarial",
+        "systems", "opt_lossless_codec", "cal_opt_lossless_codec",
+        "opt_go_scheduler", "cal_opt_go_scheduler",
+        "agentic_planning", "opt_agentic_ops", "cal_opt_agentic_ops",
+        "retrieval_infra", "opt_vector_ann", "cal_opt_vector_ann",
     })),
     ("Language & Grounding", frozenset({
         "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",
@@ -1249,19 +1266,28 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         cfg_pill = eng_pill + render_config_badge(config_info)
     os_r = _num(ov.get("overall_score"))
     eff_r = _num(ov.get("token_efficiency_score"))
+    is_pts = ov.get("scoring_mode") == "points" or ov.get("max_points") is not None
+    tot_pts_r = f"{float(ov.get('total_points') or 0.0):,.1f} / {int(ov.get('max_points') or (int(ov['n']) * 100)):,}" if is_pts else os_r
     parts = [
         '<header class="hero"><div>',
         f"<h1>{label}</h1>",
         f'<div class="sub"><span class="pill accent">{model_lbl}</span>{quant_badge}'
         f'<span class="pill">n = {ov["n"]}</span>'
-        f'<span class="pill">domain macro = {_pct(ov.get("domain_macro"))}</span>{cfg_pill}</div>',
+        + (f'<span class="pill accent">Total Points = {tot_pts_r}</span>' if is_pts else f'<span class="pill">domain macro = {_pct(ov.get("domain_macro"))}</span>')
+        + f'{cfg_pill}</div>',
         '</div>'
         '<button type="button" class="cta" id="oc-pr-btn">Submit Result (PR)</button>'
         '</header>',
         '<div class="grid">',
-        f'<div class="card highlight"><div class="label">Overall Score</div>'
-        f'<div class="value">{os_r}</div>'
-        f'<div class="meta">task-weighted score (0–100)</div></div>',
+        (
+            f'<div class="card highlight"><div class="label">Total Points</div>'
+            f'<div class="value">{tot_pts_r}</div>'
+            f'<div class="meta">mean {os_r} / 100 pts per task</div></div>'
+            if is_pts else
+            f'<div class="card highlight"><div class="label">Overall Score</div>'
+            f'<div class="value">{os_r}</div>'
+            f'<div class="meta">task-weighted score (0–100)</div></div>'
+        ),
         f'<div class="card gold-card"><div class="label">Token-Efficiency</div>'
         f'<div class="value">{eff_r}</div>'
         f'<div class="meta">mean {ov.get("mean_completion_tokens")} tok/item</div></div>',
@@ -1319,51 +1345,85 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
     langs = rep_data.get("languages")
     if langs:
         lang_labels = {"cpp": "C++20", "rust": "Rust", "go": "Go", "typescript": "TypeScript", "python": "Python", "sql": "SQL"}
-        lang_items = [
-            (lang_labels.get(str(lg), str(lg)),
-             [100.0 * m["accuracy"], None if m.get("test_pass_rate") is None else 100.0 * m["test_pass_rate"]],
-             f"{lang_labels.get(str(lg), str(lg))} | Strict {_pct(m['accuracy'])} | Tests {_pct(m.get('test_pass_rate'))} | n={m['n']}")
-            for lg, m in sorted(langs.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
-        ]
-        parts.extend([
-            "<h2>Coding by Language</h2>",
-            f'<div class="chart-card">{_svg_grouped_bars(lang_items, [("Strict OK", "var(--accent)"), ("Test Pass Rate", "var(--accent-2)")], max_val=100.0, unit="%", title="Coding accuracy by language")}</div>',
-        ])
+        if is_pts:
+            lang_items = [
+                (lang_labels.get(str(lg), str(lg)),
+                 [float(m.get("mean_points") if m.get("mean_points") is not None else 100.0 * m["accuracy"])],
+                 f"{lang_labels.get(str(lg), str(lg))} | {m.get('total_points', 0):.1f}/{m.get('max_points', m['n']*100)} pts ({m.get('mean_points', 0):.1f} mean) | n={m['n']}")
+                for lg, m in sorted(langs.items(), key=lambda kv: (-(kv[1].get("mean_points") or 0.0), kv[0]))
+            ]
+            parts.extend([
+                "<h2>Coding by Language (Mean Points / 100)</h2>",
+                f'<div class="chart-card">{_svg_grouped_bars(lang_items, [("Mean Points", "var(--accent)")], max_val=100.0, unit=" pts", title="Coding mean points by language")}</div>',
+            ])
+        else:
+            lang_items = [
+                (lang_labels.get(str(lg), str(lg)),
+                 [100.0 * m["accuracy"], None if m.get("test_pass_rate") is None else 100.0 * m["test_pass_rate"]],
+                 f"{lang_labels.get(str(lg), str(lg))} | Strict {_pct(m['accuracy'])} | Tests {_pct(m.get('test_pass_rate'))} | n={m['n']}")
+                for lg, m in sorted(langs.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
+            ]
+            parts.extend([
+                "<h2>Coding by Language</h2>",
+                f'<div class="chart-card">{_svg_grouped_bars(lang_items, [("Strict OK", "var(--accent)"), ("Test Pass Rate", "var(--accent-2)")], max_val=100.0, unit="%", title="Coding accuracy by language")}</div>',
+            ])
     cats = rep_data.get("categories")
     if cats:
-        cat_items = [
-            (str(cat), [100.0 * m["accuracy"], None if m.get("content_accuracy") is None else 100.0 * m["content_accuracy"]],
-             f"{cat} | Strict {_pct(m['accuracy'])} | Content {_pct(m.get('content_accuracy'))} | n={m['n']}")
-            for cat, m in sorted(cats.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
-        ]
-        parts.extend([
-            "<h2>By Category</h2>",
-            f'<div class="chart-card">{_svg_grouped_bars(cat_items, [("Strict OK", "var(--accent)"), ("Content OK", "var(--accent-2)")], max_val=100.0, unit="%", title="Category accuracy chart")}</div>',
-        ])
+        if is_pts:
+            cat_items = [
+                (str(cat), [float(m.get("mean_points") if m.get("mean_points") is not None else 100.0 * m["accuracy"])],
+                 f"{cat} | {m.get('total_points', 0):.1f}/{m.get('max_points', m['n']*100)} pts ({m.get('mean_points', 0):.1f} mean) | n={m['n']}")
+                for cat, m in sorted(cats.items(), key=lambda kv: (-(kv[1].get("mean_points") or 0.0), kv[0]))
+            ]
+            parts.extend([
+                "<h2>By Category (Mean Points / 100)</h2>",
+                f'<div class="chart-card">{_svg_grouped_bars(cat_items, [("Mean Points", "var(--accent)")], max_val=100.0, unit=" pts", title="Category mean points chart")}</div>',
+            ])
+        else:
+            cat_items = [
+                (str(cat), [100.0 * m["accuracy"], None if m.get("content_accuracy") is None else 100.0 * m["content_accuracy"]],
+                 f"{cat} | Strict {_pct(m['accuracy'])} | Content {_pct(m.get('content_accuracy'))} | n={m['n']}")
+                for cat, m in sorted(cats.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
+            ]
+            parts.extend([
+                "<h2>By Category</h2>",
+                f'<div class="chart-card">{_svg_grouped_bars(cat_items, [("Strict OK", "var(--accent)"), ("Content OK", "var(--accent-2)")], max_val=100.0, unit="%", title="Category accuracy chart")}</div>',
+            ])
 
     domains = rep_data.get("domains") or {}
     if domains:
-        rolled = _rollup_report_domains(domains)
-        has_content = any(m.get("content_accuracy") is not None for _, m in rolled)
-        grp_items = [
-            (grp, [100.0 * m["accuracy"]] + ([None if m["content_accuracy"] is None else 100.0 * m["content_accuracy"]] if has_content else []),
-             f"{grp} | Accuracy {_pct(m['accuracy'])} | n={m['n']} | cutoffs={m['cutoffs']}")
-            for grp, m in rolled
-        ]
-        series = [("Accuracy", "var(--accent)")] + ([("Content OK", "var(--accent-2)")] if has_content else [])
-        parts.extend([
-            "<h2>Overview by Area</h2>",
-            f'<div class="chart-card">{_svg_grouped_bars(grp_items, series, max_val=100.0, unit="%", title="Area accuracy chart")}</div>',
-        ])
-        dom_items = [
-            (str(dom), [100.0 * m["accuracy"]],
-             f"{dom} | Accuracy {_pct(m['accuracy'])} | n={m['n']} | cutoffs={m.get('cutoffs', 0)}")
-            for dom, m in sorted(domains.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
-        ]
-        parts.extend([
-            f'<details><summary>All {len(domains)} individual domains</summary>',
-            f'<div style="margin-top:10px">{_svg_grouped_bars(dom_items, [("Accuracy", "var(--accent)")], max_val=100.0, unit="%", title="Domain accuracy chart")}</div></details>',
-        ])
+        if is_pts:
+            dom_items = [
+                (str(dom), [float(m.get("mean_points") if m.get("mean_points") is not None else 100.0 * m["accuracy"])],
+                 f"{dom} | {m.get('total_points', 0):.1f}/{m.get('max_points', m['n']*100)} pts ({m.get('mean_points', 0):.1f} mean) | n={m['n']}")
+                for dom, m in sorted(domains.items(), key=lambda kv: (-(kv[1].get("mean_points") or 0.0), kv[0]))
+            ]
+            parts.extend([
+                f"<h2>All {len(domains)} Optimization Families (Mean Points / 100)</h2>",
+                f'<div class="chart-card">{_svg_grouped_bars(dom_items, [("Mean Points", "var(--accent)")], max_val=100.0, unit=" pts", title="Domain mean points chart")}</div>',
+            ])
+        else:
+            rolled = _rollup_report_domains(domains)
+            has_content = any(m.get("content_accuracy") is not None for _, m in rolled)
+            grp_items = [
+                (grp, [100.0 * m["accuracy"]] + ([None if m["content_accuracy"] is None else 100.0 * m["content_accuracy"]] if has_content else []),
+                 f"{grp} | Accuracy {_pct(m['accuracy'])} | n={m['n']} | cutoffs={m['cutoffs']}")
+                for grp, m in rolled
+            ]
+            series = [("Accuracy", "var(--accent)")] + ([("Content OK", "var(--accent-2)")] if has_content else [])
+            parts.extend([
+                "<h2>Overview by Area</h2>",
+                f'<div class="chart-card">{_svg_grouped_bars(grp_items, series, max_val=100.0, unit="%", title="Area accuracy chart")}</div>',
+            ])
+            dom_items = [
+                (str(dom), [100.0 * m["accuracy"]],
+                 f"{dom} | Accuracy {_pct(m['accuracy'])} | n={m['n']} | cutoffs={m.get('cutoffs', 0)}")
+                for dom, m in sorted(domains.items(), key=lambda kv: (-kv[1]["accuracy"], kv[0]))
+            ]
+            parts.extend([
+                f'<details><summary>All {len(domains)} individual domains</summary>',
+                f'<div style="margin-top:10px">{_svg_grouped_bars(dom_items, [("Accuracy", "var(--accent)")], max_val=100.0, unit="%", title="Domain accuracy chart")}</div></details>',
+            ])
 
     # Run Details & Engine Config section
     detail_rows = []
@@ -1433,6 +1493,13 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
         "mean_completion_tokens": round(float(mean_tok), 2),
         "cutoffs": int(ov.get("cutoffs", 0)),
     }
+    if ov.get("scoring_mode") == "points":
+        pr_overall["scoring_mode"] = "points"
+    for p_k in ("total_points", "mean_points"):
+        if ov.get(p_k) is not None and not isinstance(ov.get(p_k), bool):
+            pr_overall[p_k] = round(float(ov[p_k]), 2)
+    if ov.get("max_points") is not None and not isinstance(ov.get("max_points"), bool):
+        pr_overall["max_points"] = int(ov["max_points"])
     for opt_k in ("completed_accuracy", "content_accuracy", "format_accuracy", "pair_accuracy", "test_pass_rate", "mean_wall_s", "mean_kernel_speedup"):
         if ov.get(opt_k) is not None and not isinstance(ov.get(opt_k), bool):
             pr_overall[opt_k] = round(float(ov[opt_k]), 6 if (opt_k.endswith("accuracy") or opt_k == "test_pass_rate") else 3)
