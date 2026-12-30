@@ -10,7 +10,7 @@ This file gives coding and evaluation agents the exact layout, commands, invaria
   - `frontier_v5_kernels_ml.py` — LLM Kernels & ML Optimization (`opt_flash_attn_cpp`, `opt_int4_gemv_cpp`, `opt_llm_quantizer`, `opt_scientific_ml` + `cal_*` mirrors).
   - `frontier_v5_algo_sys.py` — Compression, Combinatorial, Safe Rust, Go Scheduler & Compilers (`opt_lossless_codec`, `opt_combinatorial`, `opt_rust_graph_sat`, `opt_go_scheduler`, `opt_vm_superopt`, `opt_ts_ast_opt` + `cal_*` mirrors).
   - `code_exec.py` & `polyglot_exec.py` — Sandboxed Python/C++20/Rust/Go/TS evaluators forwarding continuous `score` (`0..100`), `metric_name`, `metric_value`, and `speedup`.
-  - `agent_harness.py` — Multi-turn scoped workspace (`list_files`, `read_file`, `write_file`, `run_check`, `submit`; `max_agent_turns = 4` in `v5.0`) propagating continuous `score`.
+  - `agent_harness.py` — Multi-turn scoped workspace (`list_files`, `read_file`, `write_file`, `run_check`, `submit`; `max_agent_turns = 5` in `v5.0`) propagating continuous `score`.
   - `runner.py` — OpenAI-compatible runner, Streaming LoopGuard, `is_refusal_row()`, continuous `row["score"]` clamping (`0.0` on error/cutoff).
   - `metrics.py` — `report()`, `compare()`, `scoring_mode="points"`, `total_points`, `max_points`, `mean_points` (`overall_score`), `token_efficiency_score`, `refusals`, `loop_guards`, `mean_kernel_speedup`.
   - `leaderboard.py` & `html_report.py` — Submission builder/validator (`CURRENT_SUITE_VERSION = "v5.0"`) and offline HTML site generator (points mode for `v5.0`, `%` mode for legacy `v4.0`–`v1`).

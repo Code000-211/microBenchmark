@@ -254,7 +254,7 @@ def _make_opt_flash_attn(r, b, cal=False):
         "- **Hard correctness gate:** Match FP64 causal RoPE attention within `max_abs_err < 1e-3` (otherwise `0.0` pts).\n"
         "- **Continuous Score (0–100 pts):** `100 * (1 - speedup^(-0.60))` measured interleaved A/B at identical `-O2` flags against the already-pre-rotated starter (`1x=0`, `5x=62`, `15x=80`, `40x=89` pts).\n"
         "- Techniques that push score highest: `__attribute__((target(\"avx2,fma\")))` SIMD/FMA 4x-unrolled Q×K^T tiling, fast polynomial `expf`, AVX2 row-major `V` accumulation, zero per-row heap allocations, recurrence RoPE.\n"
-        "Use `list_files`, `read_file`, `write_file`, `run_check` (shows live score & speedup), and `submit` (max 4 turns)."
+        "Use `list_files`, `read_file`, `write_file`, `run_check` (shows live score & speedup), and `submit` (max 5 turns)."
     )
     spec = {
         "lang": "cpp",
@@ -267,7 +267,7 @@ def _make_opt_flash_attn(r, b, cal=False):
         "visible_tests": 2,
         "total_tests": 2,
         "asan": False,
-        "max_agent_turns": 4,
+        "max_agent_turns": 5,
     }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
@@ -624,7 +624,7 @@ def _make_opt_int4_gemv(r, b, cal=False):
             "Optimize `gqa_sink_window_fwd` in `kernel.hpp`.\n"
             "- **Hard gate:** `max_abs_err < 1e-3` (else `0.0` pts).\n"
             "- **Continuous Score (0–100 pts):** `100 * (1 - speedup^(-0.50))` at `-O2` (use `__attribute__((target(\"avx2,fma\")))`, fast tanh/exp, zero heap allocs, shared KV head reuse across Q heads).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "cpp", "scoring": "points", "solution_file": "kernel.hpp",
@@ -632,7 +632,7 @@ def _make_opt_int4_gemv(r, b, cal=False):
             "editable": ["kernel.hpp"],
             "visible_harness": _gqa_harness(4, 2, 128 if cal else 144, 64, 64, 4, "0xaa11bb22ULL" if cal else "0x11aa22bbULL"),
             "hidden_harness": _gqa_harness(8, 2, S, 64, 96, 4, "0xcc33dd44ULL" if cal else "0x33cc44ddULL"),
-            "visible_tests": 2, "total_tests": 2, "asan": False, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "asan": False, "max_agent_turns": 5,
         }
     else:
         B = 12 if cal else 16
@@ -643,7 +643,7 @@ def _make_opt_int4_gemv(r, b, cal=False):
             "Optimize `int4_swiglu_fwd` in `kernel.hpp`.\n"
             "- **Hard gate:** `max_abs_err < 1e-3` (else `0.0` pts).\n"
             "- **Continuous Score (0–100 pts):** `100 * (1 - speedup^(-0.45))` at `-O2` (use `__attribute__((target(\"avx2,fma\")))`, vectorized nibble unpack, 4-row/4-col register blocking across `B` so weights are decoded once per batch!).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "cpp", "scoring": "points", "solution_file": "kernel.hpp",
@@ -651,7 +651,7 @@ def _make_opt_int4_gemv(r, b, cal=False):
             "editable": ["kernel.hpp"],
             "visible_harness": _int4_swiglu_harness(8, 192 if cal else 224, 512, "0x77118822ULL" if cal else "0x11772288ULL"),
             "hidden_harness": _int4_swiglu_harness(B, N, K, "0x9933aa44ULL" if cal else "0x339944aaULL"),
-            "visible_tests": 2, "total_tests": 2, "asan": False, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "asan": False, "max_agent_turns": 5,
         }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
@@ -774,7 +774,7 @@ if not valid:
 else:
     sqnr = matmul_err_sqnr(W_hat)
     gain = max(0.0, sqnr - sqnr_base)
-    score = round(100.0 * (1.0 - math.exp(-gain / 11.0)), 2) if gain > 0.05 else 0.0
+    score = round(100.0 * (1.0 - math.exp(-gain / 16.0)), 2) if gain > 0.05 else 0.0
     ok = score > 0.0
     print(json.dumps({{
         "ok": ok, "score": score, "passed": 2 if ok else 1, "total": 2,
@@ -797,9 +797,9 @@ def _make_opt_quantizer(r, b, cal=False):
         f"Implement `quantize(W, X, max_bytes) -> bytes` and `dequantize(blob) -> list[list[float]]` in `quantizer.py` (pure Python stdlib, `zlib` forbidden).\n"
         f"- `W` is a `{R}×{C}` transformer weight matrix and `X` is a `{M}×{C}` calibration matrix with heavy activation-outlier input channels.\n"
         f"- **Hard gate:** `len(blob) <= {max_bytes}` bytes (`<= {max_bytes * 8 / (R * C):.3f}` bits/weight INCLUDING all headers/scales/codebooks!), exact `{R}×{C}` finite output from `dequantize(blob)` alone, runtime `<= 2.5s`.\n"
-        "- **Continuous Score (0–100 pts):** `100 * (1 - exp(-max(0, SQNR - SQNR_base) / 11))` where `SQNR` is activation-weighted output `10*log10(||XW^T||^2 / ||X(W - W_hat)^T||^2)` in dB (starter global 3-bit RTN = `0.0` pts).\n"
+        "- **Continuous Score (0–100 pts):** `100 * (1 - exp(-max(0, SQNR - SQNR_base) / 16))` where `SQNR` is activation-weighted output `10*log10(||XW^T||^2 / ||X(W - W_hat)^T||^2)` in dB (starter global 3-bit RTN = `0.0` pts).\n"
         "- High-scoring ideas: preserve outlier columns at higher precision (mixed-bit allocation!), per-row/per-group asymmetric quantization, AWQ/Hessian-weighted clipping, Walsh-Hadamard rotation, non-uniform Lloyd-Max codebooks, or low-rank + residual split.\n"
-        "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+        "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
     )
     spec = {
         "lang": "python", "mode": "ml_eval", "scoring": "points",
@@ -809,7 +809,7 @@ def _make_opt_quantizer(r, b, cal=False):
         "forbidden_modules": ("zlib", "gzip", "bz2", "lzma"),
         "visible_harness": _quant_harness(vis_seed, R, C, M, max_bytes, heavy=(b == 1)),
         "hidden_harness": _quant_harness(hid_seed, R, C, M, max_bytes, heavy=(b == 1)),
-        "visible_tests": 2, "total_tests": 2, "max_agent_turns": 4,
+        "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
     }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
@@ -954,14 +954,14 @@ def _make_opt_sci_ml(r, b, cal=False):
             "- `X_train` is `240×10`; `y_train` comes from an unknown sparse non-linear DGP (linear, pairwise products, periodic `sin`, `abs`, hinge) corrupted by ~8% heavy outliers.\n"
             "- **Hard gate:** Finite predictions of length `len(X_test)` within `2.5s`.\n"
             "- **Continuous Score (0–100 pts):** `100 * (1 - (1 - max(0, R^2))^0.35)` (`R^2=0.90→55`, `0.96→68`, `0.99→80`, `0.998→89` pts).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "python", "mode": "ml_eval", "scoring": "points", "solution_file": "opt.py",
             "files": {"opt.py": ("# [cal]\n" if cal else "") + _SCI_ML_STARTER_V0}, "editable": ["opt.py"],
             "visible_harness": _sci_ml_harness_v0(1720 if cal else 1710),
             "hidden_harness": _sci_ml_harness_v0(1721 if cal else 1711),
-            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
         }
     else:
         prompt = (
@@ -970,14 +970,14 @@ def _make_opt_sci_ml(r, b, cal=False):
             "- `y_hist` (length 180) has an unknown structural break + ~5% isolated impulse spikes + post-break trend and multi-harmonic oscillation.\n"
             "- **Hard gate:** Finite predictions of length `horizon` within `2.5s`.\n"
             "- **Continuous Score (0–100 pts):** `100 * (1 - exp(-ln(NRMSE_base / NRMSE) / 1.4))` (`NRMSE=0.20→75`, `0.08→88`, `0.03→94` pts).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "python", "mode": "ml_eval", "scoring": "points", "solution_file": "opt.py",
             "files": {"opt.py": ("# [cal]\n" if cal else "") + _SCI_ML_STARTER_V1}, "editable": ["opt.py"],
             "visible_harness": _sci_ml_harness_v1(1820 if cal else 1810),
             "hidden_harness": _sci_ml_harness_v1(1821 if cal else 1811),
-            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
         }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 

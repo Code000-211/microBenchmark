@@ -18,7 +18,7 @@ COMPILE_TIMEOUT_S = 25.0
 RUN_TIMEOUT_S = 6.0
 KERNEL_BENCH_TIMEOUT_S = 18.0
 ML_EVAL_TIMEOUT_S = 10.0
-MAX_POLYGLOT_BYTES = 131_072
+MAX_POLYGLOT_BYTES = 524_288
 
 # Shared warm Go build cache in tempdir so `go test -race` takes ~0.5s instead of ~10s.
 _GO_CACHE_DIR = os.path.join(tempfile.gettempdir(), "microbenchmark_gocache")

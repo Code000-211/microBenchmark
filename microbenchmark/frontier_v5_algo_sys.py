@@ -117,7 +117,7 @@ def _make_opt_codec(r, b, cal=False):
         "- **Hard gate:** Exact lossless roundtrip `decompress(compress(data)) == data` on unseen hidden ~20 KB streams within `2.5s` (else `0.0` pts).\n"
         "- **Continuous Score (0–100 pts):** `100 * (1 - ratio^(-0.75))` where `ratio = len(data) / len(blob)` (`1x=0`, `2x=41`, `5x=70`, `10x=82`, `20x=89` pts).\n"
         "- High-scoring ideas: fast hash-table LZ77/LZSS + Huffman / canonical prefix coding or rANS/range coder, BWT+MTF+RLE, delta/context preprocessing.\n"
-        "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+        "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
     )
     spec = {
         "lang": "python", "mode": "ml_eval", "scoring": "points", "solution_file": "codec.py",
@@ -126,7 +126,7 @@ def _make_opt_codec(r, b, cal=False):
         "forbidden_modules": ("zlib", "gzip", "bz2", "lzma"),
         "visible_harness": _codec_harness(vis_seed, b),
         "hidden_harness": _codec_harness(hid_seed, b),
-        "visible_tests": 2, "total_tests": 2, "max_agent_turns": 4,
+        "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
     }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
@@ -329,14 +329,14 @@ def _make_opt_combinatorial(r, b, cal=False):
             "Implement `solve_vrptw(depot, customers, capacity, vehicle_cost) -> list[list[int]]` in `solver.py` (pure Python stdlib).\n"
             "- **Hard gate:** Visit every customer exactly once, respect capacity & `arrival <= due_time` (waiting allowed before `ready_time`), runtime `<= 2.0s`.\n"
             "- **Continuous Score (0–100 pts):** `100 * (cost_starter - cost) / (cost_starter - cost_LB)` (starter 1-veh/customer = `0` pts; greedy ~55; savings + 2-opt/relocate/or-opt/ALNS ~85–95 pts).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "python", "mode": "ml_eval", "scoring": "points", "solution_file": "solver.py",
             "files": {"solver.py": ("# [cal]\n" if cal else "") + _VRPTW_STARTER}, "editable": ["solver.py"],
             "visible_harness": _vrptw_harness(2320 if cal else 2310, 28),
             "hidden_harness": _vrptw_harness(2420 if cal else 2410, N),
-            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
         }
     else:
         E, G = (40, 8) if cal else (48, 8)
@@ -346,14 +346,14 @@ def _make_opt_combinatorial(r, b, cal=False):
             "- Minimize `cross_gpu_affinity_cut + 2.0 * sum_g (gpu_load[g] - mean_load)^2 / mean_load`.\n"
             "- **Hard gate:** Exact balanced partition within `2.0s`.\n"
             "- **Continuous Score (0–100 pts):** `100 * (cost_starter - cost) / (cost_starter - cost_LB)` (round-robin starter = `0` pts; multi-start Kernighan-Lin / simulated annealing swap search ~88–98 pts).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "python", "mode": "ml_eval", "scoring": "points", "solution_file": "solver.py",
             "files": {"solver.py": ("# [cal]\n" if cal else "") + _MOE_PLACE_STARTER}, "editable": ["solver.py"],
             "visible_harness": _moe_place_harness(2520 if cal else 2510, 32, 8),
             "hidden_harness": _moe_place_harness(2620 if cal else 2610, E, G),
-            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "max_agent_turns": 5,
         }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
@@ -374,11 +374,11 @@ def cal_opt_combinatorial(r, b, d):
 
 _RUST_MAXSAT_STARTER = r'''#![forbid(unsafe_code)]
 
-/// Weighted Max-3SAT Optimizer:
+/// Weighted Max-3SAT Optimizer (Hard Overconstrained Phase-Transition Regime):
 ///   `n_vars`: number of Boolean variables (1-indexed literals: +v means x[v-1]=true, -v means x[v-1]=false).
 ///   `clauses`: slice of `(a, b, c, weight)` weighted 3-literal clauses.
-/// Return `Vec<bool>` of length `n_vars` maximizing the sum of weights of satisfied clauses.
-/// Baseline (random expectation 7/8 of total weight) = 0.0 pts; 100% satisfied = 100.0 pts.
+/// Return `Vec<bool>` of length `n_vars` minimizing the total weight of UNSATISFIED clauses.
+/// Starter (all false) = 0.0 pts; score = 100 * (1 - (unsat_base / max(1, unsat_cand))^(-0.65)).
 pub fn solve_maxsat(n_vars: usize, clauses: &[(i32, i32, i32, u64)]) -> Vec<bool> {
     let _ = clauses;
     vec![false; n_vars]
@@ -397,27 +397,24 @@ fn main() {{
         st ^= st << 13; st ^= st >> 7; st ^= st << 17; st
     }};
     let n: usize = {n_vars};
-    let planted: Vec<bool> = (0..n).map(|_| (nxt() & 1) == 1).collect();
     let mut clauses: Vec<(i32, i32, i32, u64)> = Vec::with_capacity({n_clauses});
     let mut total_w: u64 = 0;
-    for idx in 0..{n_clauses} {{
+    let mut base_unsat: u64 = 0;
+    // Hard overconstrained random 3-SAT (M/N = 7.0, NO planted solution) with skewed Zipf-like weights
+    for _ in 0..{n_clauses} {{
         let v1 = (nxt() as usize % n) + 1;
         let mut v2 = (nxt() as usize % n) + 1;
         while v2 == v1 {{ v2 = (nxt() as usize % n) + 1; }}
         let mut v3 = (nxt() as usize % n) + 1;
         while v3 == v1 || v3 == v2 {{ v3 = (nxt() as usize % n) + 1; }}
-        let mut l1 = if (nxt() & 1) == 1 {{ v1 as i32 }} else {{ -(v1 as i32) }};
+        let l1 = if (nxt() & 1) == 1 {{ v1 as i32 }} else {{ -(v1 as i32) }};
         let l2 = if (nxt() & 1) == 1 {{ v2 as i32 }} else {{ -(v2 as i32) }};
         let l3 = if (nxt() & 1) == 1 {{ v3 as i32 }} else {{ -(v3 as i32) }};
-        let sat_p = (if l1 > 0 {{ planted[v1 - 1] }} else {{ !planted[v1 - 1] }})
-            || (if l2 > 0 {{ planted[v2 - 1] }} else {{ !planted[v2 - 1] }})
-            || (if l3 > 0 {{ planted[v3 - 1] }} else {{ !planted[v3 - 1] }});
-        // 96% planted-satisfiable, 4% frustrated noise clauses so true OPT is ~97-99%
-        if !sat_p && (idx % 25 != 0) {{
-            l1 = -l1;
-        }}
-        let w = 1 + (nxt() % 15);
+        let r = nxt() % 100;
+        let w = if r < 10 {{ 30 + (nxt() % 70) }} else if r < 35 {{ 8 + (nxt() % 20) }} else {{ 1 + (nxt() % 6) }};
         total_w += w;
+        // All-false starter leaves clause unsatisfied iff all 3 literals are positive
+        if l1 > 0 && l2 > 0 && l3 > 0 {{ base_unsat += w; }}
         clauses.push((l1, l2, l3, w));
     }}
     let sol = solve_maxsat(n, &clauses);
@@ -425,21 +422,24 @@ fn main() {{
         println!("{{{{\"ok\":false,\"score\":0.0,\"passed\":0,\"total\":2,\"error\":\"bad_len\"}}}}");
         return;
     }}
-    let mut sat_w: u64 = 0;
+    let mut unsat_w: u64 = 0;
     for &(a, b, c, w) in &clauses {{
         let ev = |lit: i32| -> bool {{
             let idx = (lit.unsigned_abs() as usize) - 1;
             if lit > 0 {{ sol[idx] }} else {{ !sol[idx] }}
         }};
-        if ev(a) || ev(b) || ev(c) {{ sat_w += w; }}
+        if !(ev(a) || ev(b) || ev(c)) {{ unsat_w += w; }}
     }}
-    let base_w = (total_w as f64) * 0.875;
-    let frac = (((sat_w as f64) - base_w) / ((total_w as f64) - base_w)).clamp(0.0, 1.0);
-    let score = (frac * 10000.0).round() / 100.0;
+    let ratio = (base_unsat.max(1) as f64) / (unsat_w.max(1) as f64);
+    let score = if ratio > 1.01 {{
+        ((100.0 * (1.0 - ratio.powf(-0.65))) * 100.0).round() / 100.0
+    }} else {{
+        0.0
+    }};
     let ok = score > 0.0;
     println!(
-        "{{{{\"ok\":{{}},\"score\":{{:.2}},\"passed\":{{}},\"total\":2,\"sat_w\":{{}},\"total_w\":{{}},\"metric_name\":\"sat_pct\",\"metric_value\":{{:.3}}}}}}",
-        ok, score, if ok {{ 2 }} else {{ 1 }}, sat_w, total_w, 100.0 * (sat_w as f64) / (total_w as f64)
+        "{{{{\"ok\":{{}},\"score\":{{:.2}},\"passed\":{{}},\"total\":2,\"unsat_w\":{{}},\"base_unsat\":{{}},\"total_w\":{{}},\"metric_name\":\"unsat_reduction_x\",\"metric_value\":{{:.3}}}}}}",
+        ok, score, if ok {{ 2 }} else {{ 1 }}, unsat_w, base_unsat, total_w, ratio
     );
 }}
 '''
@@ -447,12 +447,12 @@ fn main() {{
 
 _RUST_MINCUT_STARTER = r'''#![forbid(unsafe_code)]
 
-/// Balanced Graph Min-Bisection:
+/// Balanced Graph Min-Bisection (Hard Multi-Community + Bridge Weighted Graph):
 ///   `n`: even number of vertices (0..n-1).
 ///   `edges`: weighted undirected edges `(u, v, weight)`.
 /// Return `Vec<bool>` of length `n` with EXACTLY `n / 2` `true` and `n / 2` `false`,
 /// minimizing the total weight of edges crossing between `true` and `false` partitions.
-/// Baseline (random cut expectation 50% of total edge weight) = 0.0 pts.
+/// Starter (alternating split) = 0.0 pts; score = 100 * (1 - (base_cut / max(1, cut))^(-1.15)).
 pub fn min_bisection(n: usize, edges: &[(usize, usize, u64)]) -> Vec<bool> {
     let _ = edges;
     (0..n).map(|i| i % 2 == 0).collect()
@@ -476,25 +476,29 @@ fn main() {{
         let j = (nxt() as usize) % (i + 1);
         perm.swap(i, j);
     }}
-    let mut side = vec![false; n];
-    for i in 0..(n / 2) {{ side[perm[i]] = true; }}
+    // 6 overlapping communities + inter-community bridges + random background edges (NO trivial 2-cluster cut!)
+    let mut comm = vec![0usize; n];
+    for i in 0..n {{ comm[perm[i]] = (i * 6) / n; }}
 
     let mut edges: Vec<(usize, usize, u64)> = Vec::new();
-    let mut total_w: u64 = 0;
-    let mut planted_cut: u64 = 0;
+    let mut base_cut: u64 = 0;
     for u in 0..n {{
         for v in (u + 1)..n {{
-            let same = side[u] == side[v];
-            let p = nxt() % 100;
-            if same && p < 22 {{
-                let w = 4 + (nxt() % 12);
+            let cu = comm[u];
+            let cv = comm[v];
+            let p = nxt() % 1000;
+            let w_opt = if cu == cv && p < 220 {{
+                Some(5 + (nxt() % 16))
+            }} else if ((cu + 1) % 6 == cv || (cv + 1) % 6 == cu) && p < 85 {{
+                Some(3 + (nxt() % 10))
+            }} else if p < 28 {{
+                Some(1 + (nxt() % 6))
+            }} else {{
+                None
+            }};
+            if let Some(w) = w_opt {{
                 edges.push((u, v, w));
-                total_w += w;
-            }} else if !same && p < 5 {{
-                let w = 1 + (nxt() % 4);
-                edges.push((u, v, w));
-                total_w += w;
-                planted_cut += w;
+                if (u % 2 == 0) != (v % 2 == 0) {{ base_cut += w; }}
             }}
         }}
     }}
@@ -508,14 +512,16 @@ fn main() {{
     for &(u, v, w) in &edges {{
         if sol[u] != sol[v] {{ cut += w; }}
     }}
-    let base_cut = (total_w as f64) * 0.50;
-    let lb = (planted_cut as f64) * 0.90;
-    let frac = ((base_cut - (cut as f64)) / (base_cut - lb).max(1.0)).clamp(0.0, 1.0);
-    let score = (frac * 10000.0).round() / 100.0;
+    let ratio = (base_cut.max(1) as f64) / (cut.max(1) as f64);
+    let score = if ratio > 1.01 {{
+        ((100.0 * (1.0 - ratio.powf(-1.15))) * 100.0).round() / 100.0
+    }} else {{
+        0.0
+    }};
     let ok = score > 0.0;
     println!(
-        "{{{{\"ok\":{{}},\"score\":{{:.2}},\"passed\":{{}},\"total\":2,\"cut\":{{}},\"base_cut\":{{:.1}},\"metric_name\":\"cut_weight\",\"metric_value\":{{}}}}}}",
-        ok, score, if ok {{ 2 }} else {{ 1 }}, cut, base_cut, cut
+        "{{{{\"ok\":{{}},\"score\":{{:.2}},\"passed\":{{}},\"total\":2,\"cut\":{{}},\"base_cut\":{{}},\"metric_name\":\"cut_reduction_x\",\"metric_value\":{{:.3}}}}}}",
+        ok, score, if ok {{ 2 }} else {{ 1 }}, cut, base_cut, ratio
     );
 }}
 '''
@@ -524,36 +530,36 @@ fn main() {{
 def _make_opt_rust(r, b, cal=False):
     tag = ("cal-" if cal else "") + ("max-3sat" if b == 0 else "min-bisection")
     if b == 0:
-        n_v, n_c = (72, 380) if cal else (80, 420)
+        n_v, n_c = (180, 1260) if cal else (200, 1400)
         prompt = (
             f"Continuous Optimization [0–100 pts] — Safe Rust Weighted Max-3SAT (`opt.rs`, `#![forbid(unsafe_code)]`, {tag}, 100% HW-independent):\n"
             "Implement `pub fn solve_maxsat(n_vars: usize, clauses: &[(i32, i32, i32, u64)]) -> Vec<bool>` in `opt.rs`.\n"
             "- **Hard gate:** Safe Rust (`-D warnings`), returns `len == n_vars` within `1.5s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * clamp((sat_w - 0.875*total_w) / (0.125*total_w), 0, 1)` (random guessing = `0` pts; WalkSAT / Tabu / multi-start SA ~85–99 pts).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (unsat_base / max(1, unsat_cand))^(-0.65))` on a hard overconstrained random 3-SAT instance (`M/N = 7.0`, skewed clause weights; starter = `0` pts, ProbSAT / dynamic-clause-weighting / breakout Tabu pushes `65–88+` pts).\n"
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "rust", "scoring": "points", "solution_file": "opt.rs",
             "files": {"opt.rs": ("// [cal]\n" if cal else "") + _RUST_MAXSAT_STARTER}, "editable": ["opt.rs"],
-            "visible_harness": _rust_maxsat_harness(3120 if cal else 3110, 50, 260),
+            "visible_harness": _rust_maxsat_harness(3120 if cal else 3110, 120, 840),
             "hidden_harness": _rust_maxsat_harness(3220 if cal else 3210, n_v, n_c),
-            "visible_tests": 2, "total_tests": 2, "forbid_unsafe": True, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "forbid_unsafe": True, "max_agent_turns": 5,
         }
     else:
-        n_v = 104 if cal else 120
+        n_v = 216 if cal else 240
         prompt = (
             f"Continuous Optimization [0–100 pts] — Safe Rust Balanced Graph Min-Bisection (`opt.rs`, `#![forbid(unsafe_code)]`, {tag}, 100% HW-independent):\n"
             "Implement `pub fn min_bisection(n: usize, edges: &[(usize, usize, u64)]) -> Vec<bool>` in `opt.rs`.\n"
             "- **Hard gate:** Safe Rust (`-D warnings`), exact `n/2` true and `n/2` false vertices within `1.5s`.\n"
-            "- **Continuous Score (0–100 pts):** `100 * clamp((0.5*total_w - cut) / (0.5*total_w - lb), 0, 1)` (random split = `0` pts; multi-start Kernighan-Lin / Fiduccia-Mattheyses / SA ~85–98 pts).\n"
-            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+            "- **Continuous Score (0–100 pts):** `100 * (1 - (base_cut / max(1, cut))^(-1.15))` on a hard 6-community overlapping weighted graph (starter = `0` pts, multi-level Kernighan-Lin / Fiduccia-Mattheyses / Tabu + SA pushes `65–88+` pts).\n"
+            "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
         )
         spec = {
             "lang": "rust", "scoring": "points", "solution_file": "opt.rs",
             "files": {"opt.rs": ("// [cal]\n" if cal else "") + _RUST_MINCUT_STARTER}, "editable": ["opt.rs"],
-            "visible_harness": _rust_mincut_harness(3320 if cal else 3310, 80),
+            "visible_harness": _rust_mincut_harness(3320 if cal else 3310, 144),
             "hidden_harness": _rust_mincut_harness(3420 if cal else 3410, n_v),
-            "visible_tests": 2, "total_tests": 2, "forbid_unsafe": True, "max_agent_turns": 4,
+            "visible_tests": 2, "total_tests": 2, "forbid_unsafe": True, "max_agent_turns": 5,
         }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
@@ -817,14 +823,14 @@ def _make_opt_go_sched(r, b, cal=False):
         "- **Hard gate:** Valid permutation of all request IDs completing all requests.\n"
         "- **Continuous Score (0–100 pts):** `100 * (cost_FCFS - cost) / (cost_FCFS - cost_LB)` minimizing weighted Job Completion Time `sum((finish - arrival) * Weight)` (FCFS starter = `0` pts).\n"
         "- High-scoring ideas: Smith's rule (`Weight / duration`), prefix-grouped batching to maximize KV cache hits, local-search / simulated annealing over exact internal simulation!\n"
-        "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 4 turns)."
+        "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` (max 5 turns)."
     )
     spec = {
         "lang": "go", "scoring": "points", "solution_file": "sched.go",
         "files": {"sched.go": ("// [cal]\n" if cal else "") + _GO_SCHED_STARTER}, "editable": ["sched.go"],
         "visible_harness": _go_sched_harness(4120 if cal else 4110, 36, prefix_heavy=(b == 1)),
         "hidden_harness": _go_sched_harness(4220 if cal else 4210, n_req, prefix_heavy=(b == 1)),
-        "visible_tests": 2, "total_tests": 2, "race": False, "max_agent_turns": 4,
+        "visible_tests": 2, "total_tests": 2, "race": False, "max_agent_turns": 5,
     }
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
