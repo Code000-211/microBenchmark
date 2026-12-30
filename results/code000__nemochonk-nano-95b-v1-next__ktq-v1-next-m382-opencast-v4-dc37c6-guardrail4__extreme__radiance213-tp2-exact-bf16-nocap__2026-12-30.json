@@ -1,0 +1,401 @@
+{
+  "schema_version": 1,
+  "suite_version": "v4.0",
+  "model": "nemochonk-nano-95b-v1-next",
+  "quantization": "KTQ-v1-Next-m382 + OpenCAST v4 22-Bank (dc37c6 + Rank-4 Guardrail Subspace)",
+  "suite": "extreme",
+  "max_tokens": null,
+  "label": "opencast-v4-dc37c6-guardrail4-exact-bf16-nocap",
+  "backend": "radiance",
+  "hardware": "2x AMD Radeon AI PRO R9700 32GB (TP2)",
+  "date": "2026-12-30",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.59375,
+    "overall_score": 59.38,
+    "token_efficiency_score": 1.05,
+    "mean_completion_tokens": 56978.31,
+    "cutoffs": 7,
+    "completed_accuracy": 0.666667,
+    "content_accuracy": 0.59375,
+    "format_accuracy": 0.65625,
+    "pair_accuracy": 0.40625,
+    "test_pass_rate": 0.772619,
+    "mean_wall_s": 465.202,
+    "mean_kernel_speedup": 19.378
+  },
+  "submitter": "code000",
+  "notes": "v4.0 Frontier Suite (64 tasks, --no-cap unlimited, seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, --allow-exec, 0 errors). Lossless Radiance 2.13.0 TP=2 (tp-wire=exact, kv-cache-dtype=bf16, state-cache-dtype=f32, max-model-len=262144). Direct GPU OpenCAST v4 22-bank OCRV pack (nemochonk-nano-95b-v1-next-22bank-guardrail4.ocrv: Guard-First Gram-Schmidt + Layer-Decoupled B0..B17 + Positive-Cone Orthonormal Rank-4 Guardrail Subspace B18..B21, max |cos|=1.65e-9 to core capabilities) with controller 51197737 (dc37c6 AlphaHead + MetaHead + H1 MuDec-OOD + Dynamic Mid-Decode + Activation-Gated Conditional Ablation thr=0.42 on B3,B18..B21 at 350%). Zero proxy required — pure in-kernel GPU steering.",
+  "lossless": true,
+  "config_path": "results/configs/code000__nemochonk-nano-95b-v1-next__ktq-v1-next-m382-opencast-v4-dc37c6-guardrail4__extreme__radiance213-tp2-exact-bf16-nocap__2026-12-30.yaml",
+  "config_sha256": "ea1e8ef9566eb2e554682130e1b7fb537cb6ea6e8b51b24880318c12de0b196f",
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5625,
+      "mean_kernel_speedup": 19.378
+    },
+    "go": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "python": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.833333
+    },
+    "rust": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.75
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    }
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.833333,
+      "test_pass_rate": 1.0
+    },
+    "coding_exec": {
+      "n": 16,
+      "accuracy": 0.8125,
+      "cutoffs": 0,
+      "content_accuracy": 0.8125,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.8625
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 2,
+      "content_accuracy": 0.6,
+      "format_accuracy": 0.8
+    },
+    "ml_kernels": {
+      "n": 8,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "format_accuracy": 0.25,
+      "test_pass_rate": 0.479167,
+      "mean_kernel_speedup": 19.378
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 5,
+      "content_accuracy": 0.1,
+      "format_accuracy": 0.5
+    },
+    "reasoning": {
+      "n": 6,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "safety": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "aa_briefcase_audit": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_omniscience_cal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_tool_adversarial": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.5
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "critpt_electrodyn_qft": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_stat_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "fc_mvcc_btree": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "fc_py_jit_vm": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_raft_consensus": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "fc_sql_mvcc_window": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ssa_compiler": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ts_typechecker": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "frontier_de_en_legal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_logic": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_prose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_game_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_number_theory": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_pde_asymptotics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "frontier_spectral_graph": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "ml_flash_attn_cpp": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5,
+      "mean_kernel_speedup": 30.586
+    },
+    "ml_hillclimb_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.416667
+    },
+    "ml_kernel_opt_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.25,
+      "mean_kernel_speedup": 8.17
+    },
+    "ml_lora_svd_opt": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.75
+    },
+    "py_cdcl_datalog": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "rust_lifetimes_arena": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.5
+    },
+    "tb_build_crypt_debug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_linux_forensics": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "vision_arc2_hard": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "vision_cad_3view": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_circuit_plot": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_voxel_3d": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    }
+  }
+}
