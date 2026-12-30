@@ -3,33 +3,33 @@
   "suite_version": "v5.0",
   "model": "Gemini Helium (Low) (Antigravity)",
   "quantization": "API",
-  "suite": "extreme",
+  "suite": "v5",
   "max_tokens": 131072,
-  "label": "antigravity-low",
+  "label": "antigravity-helium-low-v5",
   "backend": "antigravity",
   "hardware": "Google Cloud API",
   "date": "2026-12-30",
   "overall": {
-    "n": 20,
-    "accuracy": 0.95,
-    "overall_score": 58.25,
-    "token_efficiency_score": 4.61,
-    "mean_completion_tokens": 11926.8,
+    "n": 30,
+    "accuracy": 0.966667,
+    "overall_score": 57.97,
+    "token_efficiency_score": 5.16,
+    "mean_completion_tokens": 10469.73,
     "cutoffs": 0,
-    "completed_accuracy": 0.95,
-    "content_accuracy": 0.95,
-    "format_accuracy": 0.8,
-    "pair_accuracy": 0.888889,
-    "test_pass_rate": 0.95,
-    "mean_wall_s": 44.562,
+    "completed_accuracy": 0.966667,
+    "content_accuracy": 0.966667,
+    "format_accuracy": 0.866667,
+    "pair_accuracy": 0.933333,
+    "test_pass_rate": 0.966667,
+    "mean_wall_s": 39.757,
     "mean_kernel_speedup": 27.963,
     "scoring_mode": "points",
-    "max_points": 2000,
-    "total_points": 1165.0,
-    "mean_points": 58.25
+    "max_points": 3000,
+    "total_points": 1739.2,
+    "mean_points": 57.97
   },
   "submitter": "Code000-211",
-  "notes": "Hardened v5.0 (846ddb5), Antigravity workflow harness, seed=42.",
+  "notes": "Full 30-task v5.0 suite (seed=42, 3,000 max pts; 20 core tasks from 846ddb5 + 10 extended tasks from d20595d), Antigravity workflow harness.",
   "languages": {
     "cpp": {
       "n": 4,
@@ -55,26 +55,37 @@
       "mean_points": 72.6
     },
     "python": {
-      "n": 10,
-      "accuracy": 0.9,
+      "n": 16,
+      "accuracy": 0.9375,
       "cutoffs": 0,
-      "content_accuracy": 0.9,
-      "format_accuracy": 0.8,
-      "test_pass_rate": 0.9,
-      "total_points": 474.4,
-      "max_points": 1000,
-      "mean_points": 47.44
+      "content_accuracy": 0.9375,
+      "format_accuracy": 0.875,
+      "test_pass_rate": 0.9375,
+      "total_points": 753.6,
+      "max_points": 1600,
+      "mean_points": 47.1
     },
     "rust": {
+      "n": 4,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 309.2,
+      "max_points": 400,
+      "mean_points": 77.3
+    },
+    "sql": {
       "n": 2,
       "accuracy": 1.0,
       "cutoffs": 0,
       "content_accuracy": 1.0,
       "format_accuracy": 1.0,
       "test_pass_rate": 1.0,
-      "total_points": 150.2,
+      "total_points": 135.9,
       "max_points": 200,
-      "mean_points": 75.1
+      "mean_points": 67.95
     },
     "typescript": {
       "n": 2,
@@ -89,6 +100,17 @@
     }
   },
   "categories": {
+    "agentic_planning": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 61.5,
+      "max_points": 200,
+      "mean_points": 30.75
+    },
     "algorithms": {
       "n": 4,
       "accuracy": 1.0,
@@ -110,6 +132,28 @@
       "total_points": 136.5,
       "max_points": 400,
       "mean_points": 34.12
+    },
+    "databases": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 135.9,
+      "max_points": 200,
+      "mean_points": 67.95
+    },
+    "decision_reasoning": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 104.1,
+      "max_points": 200,
+      "mean_points": 52.05
     },
     "llm_kernels": {
       "n": 4,
@@ -134,6 +178,28 @@
       "max_points": 400,
       "mean_points": 58.45
     },
+    "physics_control": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 113.6,
+      "max_points": 200,
+      "mean_points": 56.8
+    },
+    "retrieval_infra": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 159.1,
+      "max_points": 200,
+      "mean_points": 79.55
+    },
     "systems": {
       "n": 4,
       "accuracy": 1.0,
@@ -147,6 +213,17 @@
     }
   },
   "domains": {
+    "opt_agentic_ops": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 61.5,
+      "max_points": 200,
+      "mean_points": 30.75
+    },
     "opt_combinatorial": {
       "n": 2,
       "accuracy": 1.0,
@@ -157,6 +234,17 @@
       "total_points": 113.5,
       "max_points": 200,
       "mean_points": 56.75
+    },
+    "opt_decision_bayes": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 104.1,
+      "max_points": 200,
+      "mean_points": 52.05
     },
     "opt_flash_attn_cpp": {
       "n": 2,
@@ -215,6 +303,17 @@
       "max_points": 200,
       "mean_points": 48.7
     },
+    "opt_physics_control": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 113.6,
+      "max_points": 200,
+      "mean_points": 56.8
+    },
     "opt_rust_graph_sat": {
       "n": 2,
       "accuracy": 1.0,
@@ -237,6 +336,17 @@
       "max_points": 200,
       "mean_points": 46.6
     },
+    "opt_sql_query_plan": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 135.9,
+      "max_points": 200,
+      "mean_points": 67.95
+    },
     "opt_ts_ast_opt": {
       "n": 2,
       "accuracy": 1.0,
@@ -247,6 +357,17 @@
       "total_points": 106.7,
       "max_points": 200,
       "mean_points": 53.35
+    },
+    "opt_vector_ann": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "total_points": 159.1,
+      "max_points": 200,
+      "mean_points": 79.55
     },
     "opt_vm_superopt": {
       "n": 2,
