@@ -806,6 +806,7 @@ DOMAIN_GROUPS = (
         "fc_sql_mvcc_window", "cal_fc_sql_mvcc_window", "fc_py_jit_vm", "cal_fc_py_jit_vm",
         "compilers", "opt_vm_superopt", "cal_opt_vm_superopt",
         "opt_ts_ast_opt", "cal_opt_ts_ast_opt",
+        "databases", "opt_sql_query_plan", "cal_opt_sql_query_plan",
     })),
     ("ML & Kernels", frozenset({
         "ml_kernels", "ml_kernel_opt_cpp", "cal_ml_kernel_opt_cpp",
@@ -833,6 +834,7 @@ DOMAIN_GROUPS = (
         "frontier_pde_asymptotics", "cal_frontier_pde_asymptotics",
         "algorithms", "opt_combinatorial", "cal_opt_combinatorial",
         "opt_rust_graph_sat", "cal_opt_rust_graph_sat",
+        "physics_control", "opt_physics_control", "cal_opt_physics_control",
     })),
     ("Reasoning", frozenset({
         "discrete_math", "logic", "constraints", "causal", "spatial", "experiment",
@@ -845,6 +847,7 @@ DOMAIN_GROUPS = (
         "fsm_blackbox_induct", "cal_fsm_blackbox_induct",
         "frontier_game_mech", "cal_frontier_game_mech",
         "frontier_formal_logic", "cal_frontier_formal_logic",
+        "decision_reasoning", "opt_decision_bayes", "cal_opt_decision_bayes",
     })),
     ("Tools & Agents", frozenset({
         "tools", "parallel_tools", "tool_recovery", "instruction", "instructions", "formatting",
@@ -861,6 +864,8 @@ DOMAIN_GROUPS = (
         "aa_tool_adversarial", "cal_aa_tool_adversarial",
         "systems", "opt_lossless_codec", "cal_opt_lossless_codec",
         "opt_go_scheduler", "cal_opt_go_scheduler",
+        "agentic_planning", "opt_agentic_ops", "cal_opt_agentic_ops",
+        "retrieval_infra", "opt_vector_ann", "cal_opt_vector_ann",
     })),
     ("Language & Grounding", frozenset({
         "translation", "de_en_translation", "multilingual_qa", "multilingual", "factual",

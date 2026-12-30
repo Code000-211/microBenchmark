@@ -1065,3 +1065,178 @@ def eval_ml_repo(spec: dict, files: dict[str, str], *, timeout: float = ML_EVAL_
             msg = " | ".join((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()[-4:])[:340]
             return {"ok": False, "passed": 0, "total": total, "error": msg}
         return _parse_json_last_line(proc.stdout, total, "malformed ml eval output", nonce=nonce)
+
+
+_SQL_OPT_FORBIDDEN_RE = re.compile(
+    r"\b(ATTACH|DETACH|PRAGMA|LOAD_EXTENSION|VACUUM|INSERT|UPDATE|DELETE|DROP|ALTER|REPLACE|TRIGGER|VIEW|TABLE|SAVEPOINT|RELEASE|ROLLBACK|COMMIT|BEGIN|ANALYZE)\b",
+    re.IGNORECASE,
+)
+
+
+def _split_sql_statements(sql_text: str) -> list[str]:
+    """Split SQL text on semicolons outside string literals and comments."""
+    stmts: list[str] = []
+    buf: list[str] = []
+    i = 0
+    n = len(sql_text)
+    in_sq = False
+    in_dq = False
+    while i < n:
+        ch = sql_text[i]
+        nxt = sql_text[i + 1] if i + 1 < n else ""
+        if in_sq:
+            buf.append(ch)
+            if ch == "'" and nxt == "'":
+                buf.append(nxt)
+                i += 2
+                continue
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+        if in_dq:
+            buf.append(ch)
+            if ch == '"' and nxt == '"':
+                buf.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_dq = False
+            i += 1
+            continue
+        if ch == "-" and nxt == "-":
+            while i < n and sql_text[i] != "\n":
+                i += 1
+            buf.append(" ")
+            continue
+        if ch == "/" and nxt == "*":
+            i += 2
+            while i + 1 < n and not (sql_text[i] == "*" and sql_text[i + 1] == "/"):
+                i += 1
+            i += 2
+            buf.append(" ")
+            continue
+        if ch == "'":
+            in_sq = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == ";":
+            s = "".join(buf).strip()
+            if s:
+                stmts.append(s)
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append(tail)
+    return stmts
+
+
+def check_sql_opt_safety(sql_text: str, max_indexes: int = 2) -> str | None:
+    """Allow only <= max_indexes CREATE [UNIQUE] INDEX statements plus one final SELECT/WITH query."""
+    from .code_exec import MAX_SQL_BYTES, _strip_sql_literals_and_comments
+
+    if not sql_text or not sql_text.strip():
+        return "empty SQL"
+    if len(sql_text.encode("utf-8")) > MAX_SQL_BYTES:
+        return f"oversized SQL (>{MAX_SQL_BYTES} bytes)"
+    stmts = _split_sql_statements(sql_text)
+    if not stmts:
+        return "no SQL statements found"
+    idx_cnt = 0
+    sel_cnt = 0
+    for st in stmts:
+        cleaned = _strip_sql_literals_and_comments(st).strip()
+        if not cleaned:
+            continue
+        m_bad = _SQL_OPT_FORBIDDEN_RE.search(cleaned)
+        if m_bad:
+            return f"blocked SQL keyword: {m_bad.group(1).upper()}"
+        if re.match(r"^CREATE\s+(?:UNIQUE\s+)?INDEX\b", cleaned, re.IGNORECASE):
+            if sel_cnt > 0:
+                return "CREATE INDEX must appear before the final SELECT query"
+            idx_cnt += 1
+            if idx_cnt > max_indexes:
+                return f"too many indexes ({idx_cnt} > max {max_indexes})"
+        elif re.match(r"^(?:WITH|SELECT)\b", cleaned, re.IGNORECASE):
+            sel_cnt += 1
+            if sel_cnt > 1:
+                return "provide exactly one final SELECT/WITH query"
+        else:
+            return f"unsupported SQL statement: {cleaned[:48]}"
+    if sel_cnt != 1:
+        return "must include exactly one final SELECT/WITH query"
+    return None
+
+
+def eval_sql_opt(spec: dict, files: dict[str, str], *, timeout: float = 8.0) -> dict:
+    """Evaluate a SQLite query + index optimization workspace in an isolated python3 -I subprocess."""
+    total = int(spec.get("total_tests", 1))
+    sol_file = spec.get("solution_file", "solution.sql")
+    sql_src = files.get(sol_file, "")
+    err = check_sql_opt_safety(sql_src, max_indexes=int(spec.get("max_indexes", 2)))
+    if err:
+        return {"ok": False, "passed": 0, "total": total, "score": 0.0, "error": f"{sol_file}: {err}"}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for rel, src in files.items():
+            dest = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8") as fh:
+                fh.write(src)
+        raw_harness = spec["hidden_harness"]
+        nonce = secrets.token_hex(12) if "print(json.dumps(" in raw_harness else None
+        patched_harness = raw_harness.replace("print(json.dumps(", "_mb_print(_mb_auth(") if nonce else raw_harness
+        harness = (
+            "def _mb_main():\n"
+            "    import json as _mb_json, os as _mb_os, sys as _mb_sys\n"
+            "    _mb_nonce = _mb_os.environ.pop('MB_VERDICT_NONCE', '')\n"
+            "    _mb_exit = _mb_os._exit\n"
+            "    _mb_dumps = _mb_json.dumps\n"
+            "    _mb_write = _mb_sys.stdout.write\n"
+            "    _mb_flush = _mb_sys.stdout.flush\n"
+            "    def _mb_auth(obj):\n"
+            "        d = dict(obj)\n"
+            "        d['nonce'] = _mb_nonce\n"
+            "        return _mb_dumps(d)\n"
+            "    _mb_emitted = [False]\n"
+            "    def _mb_print(s):\n"
+            "        _mb_emitted[0] = True\n"
+            "        _mb_write(str(s) + '\\n')\n"
+            "        _mb_flush()\n"
+            "        _mb_exit(0)\n"
+            "    try:\n"
+            "        import resource\n"
+            f"        resource.setrlimit(resource.RLIMIT_CPU, ({int(timeout)}, {int(timeout)}))\n"
+            "        resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))\n"
+            "    except Exception:\n"
+            "        pass\n"
+            f"    _mb_sys.path.insert(0, {tmp!r})\n"
+            "    try:\n"
+            f"        exec(compile({patched_harness!r}, '<sql_opt_harness>', 'exec'), {{'__name__': '__main__', '_mb_auth': _mb_auth, '_mb_print': _mb_print}})\n"
+            "    except BaseException as _mb_exc:\n"
+            "        if not _mb_emitted[0]:\n"
+            f"            _mb_print(_mb_auth({{'ok': False, 'score': 0.0, 'passed': 0, 'total': {total}, 'error': f'{{type(_mb_exc).__name__}}: {{_mb_exc}}'}}))\n"
+            "_mb_main()\n"
+        )
+        run_env = _clean_env({"PYTHONDONTWRITEBYTECODE": "1", **({"MB_VERDICT_NONCE": nonce} if nonce else {})})
+        try:
+            proc = _run_isolated(
+                [sys.executable, "-I", "-c", harness],
+                timeout=timeout + 1.0, cwd=tmp, env=run_env,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "passed": 0, "total": total, "score": 0.0, "error": "sql eval timeout"}
+        if proc.returncode != 0:
+            msg = " | ".join((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()[-4:])[:340]
+            return {"ok": False, "passed": 0, "total": total, "score": 0.0, "error": msg}
+        return _parse_json_last_line(proc.stdout, total, "malformed sql eval output", nonce=nonce)

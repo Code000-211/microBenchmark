@@ -21,17 +21,21 @@ from . import frontier_v4_knowledge  # noqa: F401 - register v4 Pillar 3: AA-Omn
 from . import frontier_v4_vision  # noqa: F401 - register v4 Pillar 4: ARC-AGI-2 & Hard Multimodal Vision
 from . import frontier_v5_kernels_ml  # noqa: F401 - register v5.0 Continuous Optimization: Kernels & ML
 from . import frontier_v5_algo_sys  # noqa: F401 - register v5.0 Continuous Optimization: Codec, Algos, Compilers & Systems
+from . import frontier_v5_extended  # noqa: F401 - register Continuous Optimization: SQL, Physics/Control, Decision/Bayes, Agentic Ops & Vector ANN
 from .horizon import LONG, TRAIN_LONG
 
-# v5.0 Pure Continuous-Quality Optimization Suite:
-# Retain ONLY the 10 fast continuous 0–100-point optimization families (20 tasks = 2,000 max points)
-# in `extreme`, and their 10 completely disjoint `cal_*` mirrors (20 tasks = 2,000 max points) in `extreme_cal`.
+# Pure Continuous-Quality Optimization Suite:
+# 15 fast continuous 0–100-point optimization families (30 tasks = 3,000 max points) across 10 categories & 6 languages
+# in `extreme`, and their 15 completely disjoint `cal_*` mirrors (30 tasks = 3,000 max points) in `extreme_cal`.
 V5_EXTREME_FAMILIES = frozenset({
     "opt_flash_attn_cpp", "opt_int4_gemv_cpp",
     "opt_llm_quantizer", "opt_scientific_ml",
     "opt_lossless_codec", "opt_combinatorial",
     "opt_rust_graph_sat", "opt_go_scheduler",
     "opt_vm_superopt", "opt_ts_ast_opt",
+    "opt_sql_query_plan", "opt_physics_control",
+    "opt_decision_bayes", "opt_agentic_ops",
+    "opt_vector_ann",
 })
 V5_EXTREME_CAL_FAMILIES = frozenset(f"cal_{f}" for f in V5_EXTREME_FAMILIES)
 
@@ -43,11 +47,15 @@ for _k in [k for k in list(BANK["extreme_cal"]) if k not in V5_EXTREME_CAL_FAMIL
 CODING_LANGUAGE_FAMILIES = {
     "cpp": ("opt_flash_attn_cpp", "opt_int4_gemv_cpp",
             "cal_opt_flash_attn_cpp", "cal_opt_int4_gemv_cpp"),
-    "rust": ("opt_rust_graph_sat", "cal_opt_rust_graph_sat"),
+    "rust": ("opt_rust_graph_sat", "opt_vector_ann",
+             "cal_opt_rust_graph_sat", "cal_opt_vector_ann"),
     "go": ("opt_go_scheduler", "cal_opt_go_scheduler"),
     "typescript": ("opt_ts_ast_opt", "cal_opt_ts_ast_opt"),
+    "sql": ("opt_sql_query_plan", "cal_opt_sql_query_plan"),
     "python": ("opt_llm_quantizer", "opt_scientific_ml", "opt_lossless_codec", "opt_combinatorial", "opt_vm_superopt",
-               "cal_opt_llm_quantizer", "cal_opt_scientific_ml", "cal_opt_lossless_codec", "cal_opt_combinatorial", "cal_opt_vm_superopt"),
+               "opt_physics_control", "opt_decision_bayes", "opt_agentic_ops",
+               "cal_opt_llm_quantizer", "cal_opt_scientific_ml", "cal_opt_lossless_codec", "cal_opt_combinatorial", "cal_opt_vm_superopt",
+               "cal_opt_physics_control", "cal_opt_decision_bayes", "cal_opt_agentic_ops"),
 }
 
 POLYGLOT_EXTREME_FAMILIES = (
@@ -56,6 +64,9 @@ POLYGLOT_EXTREME_FAMILIES = (
     "opt_lossless_codec", "opt_combinatorial",
     "opt_rust_graph_sat", "opt_go_scheduler",
     "opt_vm_superopt", "opt_ts_ast_opt",
+    "opt_sql_query_plan", "opt_physics_control",
+    "opt_decision_bayes", "opt_agentic_ops",
+    "opt_vector_ann",
 )
 
 ML_KERNEL_EXTREME_FAMILIES = (

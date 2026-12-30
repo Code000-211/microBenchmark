@@ -22,33 +22,36 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 20)
+        self.assertEqual(len(cases), 30)
         for c in cases:
             self.assertEqual(c["cap"], 131072)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
             self.assertEqual(c.get("tier"), "core")
             self.assertEqual(c.get("scoring"), "points")
-        # Verify balanced coverage across 4 rolled-up areas & 5 continuous-optimization categories
+        # Verify balanced coverage across 5 rolled-up areas & 10 continuous-optimization categories
         from collections import Counter
         area_counts = Counter(group_of(c["domain"]) for c in cases)
-        self.assertEqual(len(area_counts), 4, area_counts)
+        self.assertEqual(len(area_counts), 5, area_counts)
         for area, cnt in area_counts.items():
-            self.assertTrue(4 <= cnt <= 8, f"unbalanced area {area}: {cnt}")
+            self.assertTrue(2 <= cnt <= 8, f"unbalanced area {area}: {cnt}")
         cat_counts = Counter(c.get("category") for c in cases)
         self.assertEqual(cat_counts, Counter({
             "llm_kernels": 4, "ml_opt": 4, "algorithms": 4, "compilers": 4, "systems": 4,
+            "databases": 2, "physics_control": 2, "decision_reasoning": 2,
+            "agentic_planning": 2, "retrieval_infra": 2,
         }))
         tier_counts = Counter(c.get("tier") for c in cases)
-        self.assertEqual(tier_counts, Counter({"core": 20}))
-        # --text-only / include_vision=False preserves all 20 text-only v5.0 optimization tasks
+        self.assertEqual(tier_counts, Counter({"core": 30}))
+        # --text-only / include_vision=False preserves all 30 text-only continuous optimization tasks
         text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
-        self.assertEqual(len(text_only), 20)
+        self.assertEqual(len(text_only), 30)
         self.assertFalse(any(c.get("requires_vision") for c in text_only))
         # Verify polyglot & ml-kernels sub-suites and language filters
-        self.assertEqual(len(list(generate("coding-polyglot", seed=2026, pairs=1))), 20)
+        self.assertEqual(len(list(generate("coding-polyglot", seed=2026, pairs=1))), 30)
         self.assertEqual(len(list(generate("ml-kernels", seed=2026, pairs=1))), 8)
-        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 6)
+        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 8)
+        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["sql"]))), 2)
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
             p_cal = Path(tmp) / "extreme_cal.jsonl"
@@ -62,7 +65,7 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 10 + 10 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 15 + 15 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         import random

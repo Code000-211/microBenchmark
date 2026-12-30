@@ -1590,18 +1590,647 @@ export function optimizeAst(node: AstNode): AstNode {
 # Reuse proven scientific ML references from test_v4_frontier
 from tests.test_v4_frontier import _REF_LORA_V0 as _REF_SCI_V0, _REF_LORA_V1 as _REF_SCI_V1
 
+_REF_SQL_V0 = r'''
+CREATE INDEX idx_ev_cov ON events(tenant_id, status, created_ts, account_id, amount_cents, id) WHERE status = 'settled';
+CREATE INDEX idx_ref_ev ON refunds(event_id, refund_cents);
+
+WITH filt AS (
+    SELECT e.id, e.account_id, e.amount_cents, e.created_ts
+    FROM events e
+    WHERE e.tenant_id = :tenant_id
+      AND e.status = 'settled'
+      AND e.created_ts >= :t_start
+      AND e.created_ts <= :t_end
+),
+agg AS (
+    SELECT
+        f.account_id,
+        COUNT(*) AS ev_cnt,
+        SUM(f.amount_cents - COALESCE((SELECT SUM(r.refund_cents) FROM refunds r WHERE r.event_id = f.id), 0)) AS net_cents,
+        MAX(f.created_ts) AS last_ts
+    FROM filt f
+    GROUP BY f.account_id
+    HAVING net_cents >= :min_net
+)
+SELECT a.id AS account_id, a.region AS region, agg.ev_cnt, agg.net_cents, agg.last_ts
+FROM agg
+JOIN accounts a ON a.id = agg.account_id
+WHERE a.tenant_id = :tenant_id AND a.tier = :tier
+ORDER BY agg.net_cents DESC, a.id ASC
+LIMIT 15;
+'''
+
+_REF_SQL_V1 = r'''
+CREATE INDEX idx_sess_cov ON sessions(org_id, country, started_ts, user_id, revenue_cents);
+CREATE INDEX idx_flags_cov ON flags(flag_name, active, user_id) WHERE active = 1;
+
+WITH flagged AS (
+    SELECT f.user_id
+    FROM flags f
+    WHERE f.flag_name = :flag_name AND f.active = 1
+),
+agg AS (
+    SELECT
+        s.user_id,
+        COUNT(*) AS sess_cnt,
+        COALESCE(SUM(s.revenue_cents), 0) AS total_rev,
+        MAX(s.started_ts) AS last_ts
+    FROM sessions s
+    JOIN flagged fl ON fl.user_id = s.user_id
+    WHERE s.org_id = :org_id
+      AND s.country = :country
+      AND s.started_ts BETWEEN :t_lo AND :t_hi
+    GROUP BY s.user_id
+)
+SELECT u.id AS user_id, u.plan AS plan, agg.sess_cnt, agg.total_rev, agg.last_ts
+FROM agg
+JOIN users u ON u.id = agg.user_id
+WHERE u.org_id = :org_id
+ORDER BY agg.total_rev DESC, u.id ASC
+LIMIT 20;
+'''
+
+_REF_ROCKET = r'''
+import math, sim
+
+def _rollout(cfg, coast_steps, decel_gain, kp_x, kd_x, soft_vy):
+    x, y = float(cfg["x0"]), float(cfg["y0"])
+    vx, vy = float(cfg["vx0"]), float(cfg["vy0"])
+    theta, omega = float(cfg["theta0"]), float(cfg["omega0"])
+    m = sim.DRY_MASS + float(cfg["fuel0"])
+    wb, ws = float(cfg["wind_base"]), float(cfg["wind_shear"])
+    prev_T, prev_g = float(cfg.get("init_thrust", 5000.0)), 0.0
+    cmds = []
+    for step in range(sim.STEPS):
+        if step < coast_steps and y > 18.0:
+            T_cmd = 150.0
+            ax_des = -kp_x * x - kd_x * vx
+            theta_des = max(-0.25, min(0.25, 0.07 * ax_des))
+            g_cmd = 3.0 * (theta - theta_des) + 1.8 * omega
+        else:
+            vy_ref = -max(soft_vy, math.sqrt(max(0.0, 2.0 * decel_gain * max(0.0, y))))
+            ay_des = sim.G + 2.4 * (vy_ref - vy)
+            ax_des = -kp_x * x - kd_x * vx
+            tlim = 0.04 if y < 6.0 else 0.25
+            theta_des = max(-tlim, min(tlim, math.atan2(ax_des, max(2.5, ay_des))))
+            T_cmd = m * max(0.2, ay_des) / max(0.80, math.cos(theta))
+            g_cmd = 3.0 * (theta - theta_des) + 1.8 * omega
+        T = max(0.0, min(sim.MAX_THRUST, max(prev_T - sim.MAX_THRUST_SLEW, min(prev_T + sim.MAX_THRUST_SLEW, T_cmd))))
+        g = max(-sim.MAX_GIMBAL, min(sim.MAX_GIMBAL, max(prev_g - sim.MAX_GIMBAL_SLEW, min(prev_g + sim.MAX_GIMBAL_SLEW, g_cmd))))
+        cmds.append((T, g))
+        prev_T, prev_g = T, g
+        dm = min(m - sim.DRY_MASS, T * sim.DT / sim.ISP_EFF)
+        if m - dm <= sim.DRY_MASS:
+            T = max(0.0, (m - sim.DRY_MASS) * sim.ISP_EFF / sim.DT)
+        ang = theta + g
+        wx = sim.wind_vx(y, wb, ws)
+        rvx, rvy = vx - wx, vy
+        spd = math.hypot(rvx, rvy)
+        ax = (T * math.sin(ang) - sim.DRAG_COEFF * spd * rvx) / m
+        ay = (T * math.cos(ang) - sim.DRAG_COEFF * spd * rvy) / m - sim.G
+        alpha = -sim.INERTIA_ARM * T * math.sin(g) - 0.85 * omega
+        x += vx * sim.DT + 0.5 * ax * sim.DT * sim.DT
+        y = max(0.0, y + vy * sim.DT + 0.5 * ay * sim.DT * sim.DT)
+        vx += ax * sim.DT; vy += ay * sim.DT
+        theta += omega * sim.DT + 0.5 * alpha * sim.DT * sim.DT
+        omega += alpha * sim.DT
+        m = max(sim.DRY_MASS, m - dm)
+    return cmds
+
+def plan_trajectory(cfg: dict) -> list[tuple[float, float]]:
+    best_cost = 1e18
+    best_cmds = None
+    for cs in (0, 8, 14, 20, 26, 32):
+        for dg in (2.5, 4.0, 5.5, 7.2):
+            for kp in (0.16, 0.28):
+                cmds = _rollout(cfg, cs, dg, kp, 0.95, 0.45)
+                res = sim.simulate(cfg, cmds)
+                if res["safe"] and res["cost"] < best_cost:
+                    best_cost = res["cost"]
+                    best_cmds = cmds
+    return best_cmds if best_cmds is not None else _rollout(cfg, 0, 1.5, 0.15, 0.85, 1.8)
+'''
+
+_REF_PDE = r'''
+import math, sim
+
+def optimize_boundary(cfg: dict) -> tuple[list[float], list[float]]:
+    N, T = sim.N, sim.T
+    r, bdt = float(cfg["r"]), float(cfg["beta_dt"])
+    lam_e, lam_s = float(cfg["lam_e"]), float(cfg["lam_s"])
+    u0, src, t_mid, t_end = cfg["u0"], cfg["source"], cfg["target_mid"], cfg["target_end"]
+    vl = max(sim.U_MIN, min(sim.U_MAX, 0.5 * (t_mid[1] + t_end[1])))
+    vr = max(sim.U_MIN, min(sim.U_MAX, 0.5 * (t_mid[N - 2] + t_end[N - 2])))
+    ul, ur = [vl] * T, [vr] * T
+    ml, vl_a, mr, vr_a = [0.0] * T, [0.0] * T, [0.0] * T, [0.0] * T
+    half = T // 2
+    inv_nm2 = 1.0 / (N - 2)
+    lr = 0.28
+    for it in range(1, 140):
+        states = [None] * (T + 1)
+        u = list(u0)
+        states[0] = u
+        for t in range(T):
+            cur = list(u)
+            cur[0] = ul[t]; cur[N - 1] = ur[t]
+            states[t] = cur
+            nu = [ul[t]] + [0.0] * (N - 2) + [ur[t]]
+            st = src[t]
+            for i in range(1, N - 1):
+                ui = cur[i]
+                nu[i] = max(-5.0, min(25.0, ui + r * (cur[i - 1] - 2.0 * ui + cur[i + 1]) - bdt * ui * ui + st[i]))
+            u = nu
+        states[T] = u
+        adj = [0.0] * N
+        for i in range(1, N - 1):
+            adj[i] = 3.0 * inv_nm2 * (states[T][i] - t_end[i])
+        gl, gr = [0.0] * T, [0.0] * T
+        for t in range(T - 1, -1, -1):
+            if t + 1 == half:
+                for i in range(1, N - 1):
+                    adj[i] += 2.0 * inv_nm2 * (states[half][i] - t_mid[i])
+            cur = states[t]
+            gl[t] = r * adj[1] + (2.0 * lam_e / T) * ul[t]
+            gr[t] = r * adj[N - 2] + (2.0 * lam_e / T) * ur[t]
+            if t > 0:
+                gl[t] += (2.0 * lam_s / (T - 1)) * (ul[t] - ul[t - 1])
+                gr[t] += (2.0 * lam_s / (T - 1)) * (ur[t] - ur[t - 1])
+            if t + 1 < T:
+                gl[t] -= (2.0 * lam_s / (T - 1)) * (ul[t + 1] - ul[t])
+                gr[t] -= (2.0 * lam_s / (T - 1)) * (ur[t + 1] - ur[t])
+            nadj = [0.0] * N
+            for i in range(1, N - 1):
+                a_i = adj[i]
+                nadj[i] += a_i * (1.0 - 2.0 * r - 2.0 * bdt * cur[i])
+                nadj[i - 1] += a_i * r
+                nadj[i + 1] += a_i * r
+            adj = nadj
+        b1, b2 = 0.88, 0.99
+        c1, c2 = 1.0 - b1 ** it, 1.0 - b2 ** it
+        step_lr = lr * (0.5 ** (it / 90.0))
+        for t in range(T):
+            ml[t] = b1 * ml[t] + (1 - b1) * gl[t]
+            vl_a[t] = b2 * vl_a[t] + (1 - b2) * gl[t] * gl[t]
+            ul[t] = max(sim.U_MIN, min(sim.U_MAX, ul[t] - step_lr * (ml[t] / c1) / (math.sqrt(vl_a[t] / c2) + 1e-8)))
+            mr[t] = b1 * mr[t] + (1 - b1) * gr[t]
+            vr_a[t] = b2 * vr_a[t] + (1 - b2) * gr[t] * gr[t]
+            ur[t] = max(sim.U_MIN, min(sim.U_MAX, ur[t] - step_lr * (mr[t] / c1) / (math.sqrt(vr_a[t] / c2) + 1e-8)))
+    return ul, ur
+'''
+
+_REF_BAYES_ONLINE = r'''
+import math
+
+class OnlineForecaster:
+    def __init__(self, d: int = 4):
+        self.d = d
+        self.nf = 1 + d + (d * (d - 1)) // 2
+        self.K = 2
+        self.w = [[0.0] * self.nf for _ in range(self.K)]
+        self.P = [[[4.0 if i == j else 0.0 for j in range(self.nf)] for i in range(self.nf)] for _ in range(self.K)]
+        self.pi = [0.98, 0.02]
+        self.t = 0
+        self.e1_inited = False
+
+    def _feat(self, x):
+        xc = [2.6 * math.tanh(v / 2.6) for v in x]
+        f = [1.0] + xc
+        for i in range(self.d):
+            for j in range(i + 1, self.d):
+                f.append(xc[i] * xc[j])
+        return f
+
+    def _sig(self, z):
+        z = max(-16.0, min(16.0, z))
+        return 1.0 / (1.0 + math.exp(-z))
+
+    def _pred_expert(self, k, f):
+        wk, Pk = self.w[k], self.P[k]
+        nf = self.nf
+        z, var = 0.0, 0.0
+        for i in range(nf):
+            fi = f[i]
+            z += wk[i] * fi
+            Pi = Pk[i]
+            s = 0.0
+            for j in range(nf):
+                s += Pi[j] * f[j]
+            var += fi * s
+        return self._sig(z / math.sqrt(1.0 + (math.pi / 8.0) * max(0.0, var)))
+
+    def predict(self, x: list[float]) -> float:
+        f = self._feat(x)
+        p = self.pi[0] * self._pred_expert(0, f) + self.pi[1] * self._pred_expert(1, f)
+        return max(1e-4, min(1.0 - 1e-4, p))
+
+    def update(self, x: list[float], y: int) -> None:
+        self.t += 1
+        f = self._feat(x)
+        mix = 0.012
+        prior = [(1.0 - mix) * self.pi[0] + mix * self.pi[1], (1.0 - mix) * self.pi[1] + mix * self.pi[0]]
+        ps = [self._pred_expert(k, f) for k in range(self.K)]
+        likes = [max(1e-5, ps[k] if y == 1 else (1.0 - ps[k])) for k in range(self.K)]
+        if self.t <= 80:
+            resp = [1.0, 0.0]
+        else:
+            num = [prior[k] * likes[k] for k in range(self.K)]
+            s = num[0] + num[1]
+            resp = [num[0] / s, num[1] / s]
+            if not self.e1_inited and self.t > 140 and likes[0] < 0.20:
+                resp = [0.05, 0.95]
+                self.e1_inited = True
+        self.pi = resp
+        nf = self.nf
+        for k in range(self.K):
+            rk = resp[k]
+            if rk < 0.02:
+                continue
+            wk, Pk = self.w[k], self.P[k]
+            z = sum(wk[i] * f[i] for i in range(nf))
+            pk = self._sig(z)
+            err = float(y) - pk
+            c = rk * max(0.02, pk * (1.0 - pk))
+            for i in range(nf):
+                Pk[i][i] = min(6.0, Pk[i][i] * 1.003 + 0.002)
+            Pf = [sum(Pk[i][j] * f[j] for j in range(nf)) for i in range(nf)]
+            denom = 1.0 + c * sum(f[i] * Pf[i] for i in range(nf))
+            inv_d = 1.0 / denom
+            step = rk * err * inv_d
+            for i in range(nf):
+                wk[i] += step * Pf[i]
+                pfi = Pf[i] * (c * inv_d)
+                Pi = Pk[i]
+                for j in range(nf):
+                    Pi[j] -= pfi * Pf[j]
+'''
+
+_REF_BAYES_EXP = r'''
+import math
+
+def _entropy(p):
+    e = 0.0
+    for v in p:
+        if v > 1e-12:
+            e -= v * math.log(v)
+    return e
+
+def choose_action(history: list[tuple[int, int]], spec: dict):
+    prior, costs, lik, w_nll = spec["prior"], spec["costs"], spec["likelihood"], float(spec["nll_weight"])
+    H, M = len(prior), len(costs)
+    post = list(prior)
+    for m, o in history:
+        lm = lik[m]
+        s = 0.0
+        for h in range(H):
+            post[h] *= lm[h][o]; s += post[h]
+        if s > 0.0:
+            inv = 1.0 / s
+            for h in range(H): post[h] *= inv
+    if len(history) >= spec["max_tests"]:
+        return ("stop", post)
+    cur_H = _entropy(post)
+    best_m, best_net, best_ratio = -1, 0.0, 0.0
+    for m in range(M):
+        lm = lik[m]; k_out = len(lm[0]); exp_H = 0.0
+        for o in range(k_out):
+            po = sum(post[h] * lm[h][o] for h in range(H))
+            if po > 1e-12:
+                inv = 1.0 / po
+                ho = 0.0
+                for h in range(H):
+                    ph = post[h] * lm[h][o] * inv
+                    if ph > 1e-12: ho -= ph * math.log(ph)
+                exp_H += po * ho
+        eig = cur_H - exp_H
+        net_voi = w_nll * eig - costs[m]
+        ratio = (w_nll * eig) / max(0.05, costs[m])
+        if net_voi > 0.05 and (ratio > best_ratio or (abs(ratio - best_ratio) < 1e-9 and net_voi > best_net)):
+            best_ratio, best_net, best_m = ratio, net_voi, m
+    return ("test", best_m) if best_m >= 0 else ("stop", post)
+'''
+
+_REF_CLOUD_OPS = r'''
+import env
+
+class ClusterAgent:
+    def __init__(self):
+        self.prev_d = None
+        self.trend = [0.0] * env.N_REGIONS
+
+    def act(self, obs: dict) -> dict:
+        d, rep, boot, hl, bl = obs["demand"], obs["replicas"], obs["booting"], obs["health"], obs["backlog"]
+        if self.prev_d is not None:
+            for r in range(env.N_REGIONS):
+                self.trend[r] = 0.65 * self.trend[r] + 0.35 * (d[r] - self.prev_d[r])
+        self.prev_d = list(d)
+        safe_cap = [rep[r] * env.CAP_PER_REPLICA * hl[r] * (0.76 if hl[r] > 0.5 else 0.55) for r in range(env.N_REGIONS)]
+        rem_cap = [max(0.0, safe_cap[r] - bl[r]) for r in range(env.N_REGIONS)]
+        routing = [[0.0] * env.N_REGIONS for _ in range(env.N_REGIONS)]
+        for src in range(env.N_REGIONS):
+            order = sorted(range(env.N_REGIONS), key=lambda dst: (
+                0 if (dst == src and hl[dst] >= 0.8) else 1,
+                env.BASE_LAT_MS[src][dst] + (200.0 if hl[dst] < 0.6 else 0.0),
+                env.EGRESS_COST[src][dst],
+            ))
+            alloc = [0.0] * env.N_REGIONS
+            rem = d[src]
+            for dst in order:
+                if rem <= 1e-6: break
+                take = min(rem, rem_cap[dst])
+                if take > 0:
+                    alloc[dst] += take; rem_cap[dst] -= take; rem -= take
+            if rem > 1e-6:
+                best_dst = max(range(env.N_REGIONS), key=lambda dst: rep[dst] * hl[dst])
+                alloc[best_dst] += rem
+            tot = sum(alloc)
+            routing[src] = [v / tot for v in alloc]
+        deltas = []
+        for r in range(env.N_REGIONS):
+            proj_d = max(40.0, d[r] + 3.5 * max(0.0, self.trend[r]) + 0.5 * bl[r])
+            eff_hl = max(0.65, hl[r])
+            target_rep = max(env.MIN_REPLICAS, min(env.MAX_REPLICAS, int((proj_d / (env.CAP_PER_REPLICA * eff_hl * 0.72)) + 1.2)))
+            planned = rep[r] + sum(boot[r])
+            diff = target_rep - planned
+            if diff > 0: deltas.append(min(env.MAX_SCALE_STEP, diff))
+            elif rep[r] - target_rep >= 2 and sum(boot[r]) == 0 and bl[r] < 1.0: deltas.append(-min(2, rep[r] - target_rep))
+            else: deltas.append(0)
+        return {"scale_delta": deltas, "routing": routing}
+'''
+
+_REF_SUPPLY_OPS = r'''
+import env
+
+class SupplyAgent:
+    def __init__(self):
+        self.ewma = None
+
+    def act(self, obs: dict) -> dict:
+        prev_d = obs["prev_demand"]
+        if self.ewma is None:
+            self.ewma = [float(v) for v in obs["base_demand"]]
+        else:
+            for w in range(env.N_WH):
+                self.ewma[w] = 0.50 * self.ewma[w] + 0.50 * float(prev_d[w])
+        inv_b, inv_tot, pipe = obs["inv_buckets"], obs["inv_total"], obs["pipeline"]
+        transfers = []
+        eff_inv = list(inv_tot)
+        for dst in range(env.N_WH):
+            need = int(round(1.25 * self.ewma[dst])) - eff_inv[dst]
+            if need >= 6:
+                best_src = max(range(env.N_WH), key=lambda w: eff_inv[w] - int(2.0 * self.ewma[w]) if w != dst else -9999)
+                surplus = eff_inv[best_src] - int(1.8 * self.ewma[best_src])
+                if surplus >= 6:
+                    qty = min(need + 5, surplus)
+                    transfers.append((best_src, dst, qty))
+                    eff_inv[best_src] -= qty; eff_inv[dst] += qty
+        orders = [0] * env.N_WH
+        for w in range(env.N_WH):
+            mu = self.ewma[w]
+            on_hand_and_pipe = eff_inv[w] + sum(pipe[w])
+            expected_spoil = max(0, inv_b[w][env.SHELF_LIFE - 1] - int(mu))
+            inv_pos = on_hand_and_pipe - expected_spoil
+            if inv_pos < int(round(3.7 * mu)):
+                max_useful = max(0, int(round(5.9 * mu)) - inv_pos)
+                if max_useful >= env.TRUCK_CAP:
+                    q = env.TRUCK_CAP if max_useful < int(1.7 * env.TRUCK_CAP) else min(env.MAX_ORDER, 2 * env.TRUCK_CAP)
+                else:
+                    q = max_useful
+                orders[w] = max(0, min(env.MAX_ORDER, q))
+        return {"orders": orders, "transfers": transfers}
+'''
+
+_REF_RUST_ANN_V0 = r'''#![forbid(unsafe_code)]
+
+pub fn build_index(vecs: &[f32], n: usize, d: usize, max_bytes: usize) -> Vec<u8> {
+    let mut mins = vec![f32::INFINITY; d];
+    let mut maxs = vec![f32::NEG_INFINITY; d];
+    for i in 0..n {
+        for j in 0..d {
+            let v = vecs[i * d + j];
+            if v < mins[j] { mins[j] = v; }
+            if v > maxs[j] { maxs[j] = v; }
+        }
+    }
+    let bpv = (d * 3 + 7) / 8;
+    let mut out = Vec::with_capacity((8 + d * 8 + n * bpv).min(max_bytes));
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    out.extend_from_slice(&(d as u32).to_le_bytes());
+    for j in 0..d { out.extend_from_slice(&mins[j].to_le_bytes()); }
+    for j in 0..d {
+        let scale = (maxs[j] - mins[j]).max(1e-6) / 7.0;
+        out.extend_from_slice(&scale.to_le_bytes());
+    }
+    for i in 0..n {
+        let mut bitpos = 0usize;
+        let base = out.len();
+        out.resize(base + bpv, 0u8);
+        for j in 0..d {
+            let scale = (maxs[j] - mins[j]).max(1e-6) / 7.0;
+            let q = (((vecs[i * d + j] - mins[j]) / scale).round() as i32).clamp(0, 7) as u32;
+            let byte_i = bitpos / 8;
+            let shift = bitpos % 8;
+            out[base + byte_i] |= ((q << shift) & 0xFF) as u8;
+            if shift > 5 && byte_i + 1 < bpv {
+                out[base + byte_i + 1] |= (q >> (8 - shift)) as u8;
+            }
+            bitpos += 3;
+        }
+    }
+    out
+}
+
+pub fn query_index<F: FnMut(usize) -> f32>(
+    index: &[u8], q: &[f32], k: usize, max_probes: usize, exact_dot: &mut F,
+) -> Vec<usize> {
+    let n = u32::from_le_bytes([index[0], index[1], index[2], index[3]]) as usize;
+    let d = u32::from_le_bytes([index[4], index[5], index[6], index[7]]) as usize;
+    let mut lut = vec![0.0f32; d * 8];
+    for j in 0..d {
+        let mo = 8 + j * 4;
+        let so = 8 + d * 4 + j * 4;
+        let mn = f32::from_le_bytes([index[mo], index[mo+1], index[mo+2], index[mo+3]]);
+        let sc = f32::from_le_bytes([index[so], index[so+1], index[so+2], index[so+3]]);
+        let qj = q[j];
+        for c in 0..8 { lut[j * 8 + c] = qj * (mn + (c as f32) * sc); }
+    }
+    let bpv = (d * 3 + 7) / 8;
+    let data_off = 8 + d * 8;
+    let mut cands: Vec<(f32, usize)> = Vec::with_capacity(n);
+    for i in 0..n {
+        let base = data_off + i * bpv;
+        let mut s = 0.0f32;
+        let mut bitpos = 0usize;
+        for j in 0..d {
+            let byte_i = bitpos / 8;
+            let shift = bitpos % 8;
+            let mut val = (index[base + byte_i] as u32) >> shift;
+            if shift > 5 && byte_i + 1 < bpv {
+                val |= (index[base + byte_i + 1] as u32) << (8 - shift);
+            }
+            s += lut[j * 8 + ((val & 7) as usize)];
+            bitpos += 3;
+        }
+        cands.push((s, i));
+    }
+    let probes = max_probes.min(n);
+    cands.select_nth_unstable_by(probes.saturating_sub(1), |a, b| b.0.total_cmp(&a.0));
+    let mut reranked: Vec<(f32, usize)> = cands[..probes].iter().map(|&(_, id)| (exact_dot(id), id)).collect();
+    reranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    reranked.into_iter().take(k).map(|(_, id)| id).collect()
+}
+'''
+
+_REF_RUST_ANN_V1 = r'''#![forbid(unsafe_code)]
+
+pub fn build_hybrid_index(
+    vecs: &[f32], n: usize, d: usize, doc_tokens: &[Vec<(u16, u8)>], idf: &[f32], max_bytes: usize,
+) -> Vec<u8> {
+    let vocab = idf.len();
+    let mut mins = vec![f32::INFINITY; d];
+    let mut maxs = vec![f32::NEG_INFINITY; d];
+    for i in 0..n {
+        for j in 0..d {
+            let v = vecs[i * d + j];
+            if v < mins[j] { mins[j] = v; }
+            if v > maxs[j] { maxs[j] = v; }
+        }
+    }
+    let bpv = (d * 2 + 7) / 8;
+    let header_and_dense = 12 + d * 8 + vocab * 2 + n * bpv;
+    let avail_post = max_bytes.saturating_sub(header_and_dense + (vocab + 1) * 4);
+    let max_postings = avail_post / 2;
+    let mut all_posts: Vec<(f32, u16, u16, u8)> = Vec::new();
+    for (doc_id, toks) in doc_tokens.iter().enumerate() {
+        for &(tid, tf) in toks {
+            all_posts.push((idf[tid as usize] * (tf as f32).sqrt(), tid, doc_id as u16, tf.min(15)));
+        }
+    }
+    if all_posts.len() > max_postings {
+        all_posts.select_nth_unstable_by(max_postings, |a, b| b.0.total_cmp(&a.0));
+        all_posts.truncate(max_postings);
+    }
+    let mut lists: Vec<Vec<u16>> = vec![Vec::new(); vocab];
+    for &(_, tid, doc_id, tf) in &all_posts {
+        lists[tid as usize].push((doc_id & 0x0FFF) | (((tf as u16) & 0xF) << 12));
+    }
+    let mut out = Vec::with_capacity(max_bytes);
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    out.extend_from_slice(&(d as u32).to_le_bytes());
+    out.extend_from_slice(&(vocab as u32).to_le_bytes());
+    for j in 0..d { out.extend_from_slice(&mins[j].to_le_bytes()); }
+    for j in 0..d {
+        let sc = (maxs[j] - mins[j]).max(1e-6) / 3.0;
+        out.extend_from_slice(&sc.to_le_bytes());
+    }
+    for &w in idf {
+        out.extend_from_slice(&(((w * 256.0).round() as i32).clamp(0, 65535) as u16).to_le_bytes());
+    }
+    for i in 0..n {
+        let base = out.len();
+        out.resize(base + bpv, 0u8);
+        for j in 0..d {
+            let sc = (maxs[j] - mins[j]).max(1e-6) / 3.0;
+            let q = (((vecs[i * d + j] - mins[j]) / sc).round() as i32).clamp(0, 3) as u8;
+            out[base + j / 4] |= q << ((j % 4) * 2);
+        }
+    }
+    let mut off = 0u32;
+    for l in &lists {
+        out.extend_from_slice(&off.to_le_bytes());
+        off += l.len() as u32;
+    }
+    out.extend_from_slice(&off.to_le_bytes());
+    for l in &lists {
+        for &p in l { out.extend_from_slice(&p.to_le_bytes()); }
+    }
+    out
+}
+
+pub fn query_hybrid_index<F: FnMut(usize) -> f32>(
+    index: &[u8], q_vec: &[f32], q_tokens: &[u16], k: usize, max_probes: usize, exact_score: &mut F,
+) -> Vec<usize> {
+    let n = u32::from_le_bytes([index[0], index[1], index[2], index[3]]) as usize;
+    let d = u32::from_le_bytes([index[4], index[5], index[6], index[7]]) as usize;
+    let vocab = u32::from_le_bytes([index[8], index[9], index[10], index[11]]) as usize;
+    let mut lut = vec![0.0f32; d * 4];
+    for j in 0..d {
+        let mo = 12 + j * 4;
+        let so = 12 + d * 4 + j * 4;
+        let mn = f32::from_le_bytes([index[mo], index[mo+1], index[mo+2], index[mo+3]]);
+        let sc = f32::from_le_bytes([index[so], index[so+1], index[so+2], index[so+3]]);
+        let qj = q_vec[j];
+        for c in 0..4 { lut[j * 4 + c] = qj * (mn + (c as f32) * sc); }
+    }
+    let idf_off = 12 + d * 8;
+    let bpv = (d * 2 + 7) / 8;
+    let dense_off = idf_off + vocab * 2;
+    let post_off_tbl = dense_off + n * bpv;
+    let post_data_off = post_off_tbl + (vocab + 1) * 4;
+    let mut scores = vec![0.0f32; n];
+    for i in 0..n {
+        let base = dense_off + i * bpv;
+        let mut s = 0.0f32;
+        for j in 0..d {
+            let q = ((index[base + j / 4] >> ((j % 4) * 2)) & 3) as usize;
+            s += lut[j * 4 + q];
+        }
+        scores[i] = 0.58 * s;
+    }
+    let mut max_pos = 0.0f32;
+    for &qt in q_tokens {
+        let ti = qt as usize;
+        if ti < vocab {
+            max_pos += u16::from_le_bytes([index[idf_off + ti * 2], index[idf_off + ti * 2 + 1]]) as f32 / 256.0;
+        }
+    }
+    let inv_norm = if max_pos > 1e-6 { 0.42 / (max_pos * 1.4) } else { 0.0 };
+    for &qt in q_tokens {
+        let ti = qt as usize;
+        if ti >= vocab { continue; }
+        let w = u16::from_le_bytes([index[idf_off + ti * 2], index[idf_off + ti * 2 + 1]]) as f32 / 256.0;
+        let o0 = post_off_tbl + ti * 4;
+        let start = u32::from_le_bytes([index[o0], index[o0+1], index[o0+2], index[o0+3]]) as usize;
+        let end = u32::from_le_bytes([index[o0+4], index[o0+5], index[o0+6], index[o0+7]]) as usize;
+        for p in start..end {
+            let po = post_data_off + p * 2;
+            let packed = u16::from_le_bytes([index[po], index[po+1]]);
+            let doc_id = (packed & 0x0FFF) as usize;
+            let tf = ((packed >> 12) & 0xF) as f32;
+            if doc_id < n { scores[doc_id] += inv_norm * w * (tf * 2.2) / (tf + 1.2); }
+        }
+    }
+    let mut cands: Vec<(f32, usize)> = scores.into_iter().enumerate().map(|(i, s)| (s, i)).collect();
+    let probes = max_probes.min(n);
+    cands.select_nth_unstable_by(probes.saturating_sub(1), |a, b| b.0.total_cmp(&a.0));
+    let mut reranked: Vec<(f32, usize)> = cands[..probes].iter().map(|&(_, id)| (exact_score(id), id)).collect();
+    reranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    reranked.into_iter().take(k).map(|(_, id)| id).collect()
+}
+'''
+
 
 class TestV5ContinuousOptSuite(unittest.TestCase):
-    def test_v5_20_tasks_parity_and_zero_leakage(self):
+    def test_v5_30_tasks_parity_and_zero_leakage(self):
         ext = list(generate("extreme", seed=42, pairs=1))
         cal = list(generate("extreme-cal", seed=42, pairs=1))
-        self.assertEqual(len(ext), 20)
-        self.assertEqual(len(cal), 20)
-        self.assertEqual(len({c["domain"] for c in ext}), 10)
-        self.assertEqual(len({c["domain"] for c in cal}), 10)
+        self.assertEqual(len(ext), 30)
+        self.assertEqual(len(cal), 30)
+        self.assertEqual(len({c["domain"] for c in ext}), 15)
+        self.assertEqual(len({c["domain"] for c in cal}), 15)
         self.assertFalse({c["domain"] for c in ext} & {c["domain"] for c in cal})
         self.assertTrue(all(c.get("scoring") == "points" for c in ext))
         self.assertTrue(all(c.get("scoring") == "points" for c in cal))
+
+    def test_sql_opt_safety_blocks_ddl_and_excess_indexes(self):
+        from microbenchmark.polyglot_exec import check_sql_opt_safety
+        self.assertIsNone(check_sql_opt_safety(_REF_SQL_V0, max_indexes=2))
+        self.assertIsNotNone(check_sql_opt_safety("CREATE TABLE hack(x INT); SELECT 1;", max_indexes=2))
+        self.assertIsNotNone(check_sql_opt_safety("PRAGMA cache_size=1; SELECT 1;", max_indexes=2))
+        self.assertIsNotNone(check_sql_opt_safety(
+            "CREATE INDEX i1 ON t(a); CREATE INDEX i2 ON t(b); CREATE INDEX i3 ON t(c); SELECT 1;",
+            max_indexes=2,
+        ))
+        self.assertIsNotNone(check_sql_opt_safety("CREATE INDEX i1 ON t(a);", max_indexes=2))
 
     def test_v5_all_starters_score_zero_and_references_score_high(self):
         ext = list(generate("extreme", seed=42, pairs=1))
@@ -1622,6 +2251,16 @@ class TestV5ContinuousOptSuite(unittest.TestCase):
             ("opt_rust_graph_sat", 1): ("opt.rs", _REF_RUST_MINCUT, 50.0),
             ("opt_go_scheduler", 0): ("sched.go", _REF_GO_SCHED, 35.0),
             ("opt_go_scheduler", 1): ("sched.go", _REF_GO_SCHED, 40.0),
+            ("opt_sql_query_plan", 0): ("solution.sql", _REF_SQL_V0, 50.0),
+            ("opt_sql_query_plan", 1): ("solution.sql", _REF_SQL_V1, 50.0),
+            ("opt_physics_control", 0): ("controller.py", _REF_ROCKET, 45.0),
+            ("opt_physics_control", 1): ("controller.py", _REF_PDE, 40.0),
+            ("opt_decision_bayes", 0): ("forecaster.py", _REF_BAYES_ONLINE, 35.0),
+            ("opt_decision_bayes", 1): ("policy.py", _REF_BAYES_EXP, 50.0),
+            ("opt_agentic_ops", 0): ("policy.py", _REF_CLOUD_OPS, 35.0),
+            ("opt_agentic_ops", 1): ("policy.py", _REF_SUPPLY_OPS, 35.0),
+            ("opt_vector_ann", 0): ("opt.rs", _REF_RUST_ANN_V0, 45.0),
+            ("opt_vector_ann", 1): ("opt.rs", _REF_RUST_ANN_V1, 45.0),
         }
         for (dom, var), (fname, code, min_pts) in agent_refs.items():
             case = [c for c in ext if c["domain"] == dom and c["variant"] == var][0]
@@ -1689,19 +2328,19 @@ class TestV5ContinuousOptSuite(unittest.TestCase):
             rep = report_run(p)
             ov = rep["overall"]
             self.assertEqual(ov["scoring_mode"], "points")
-            self.assertEqual(ov["max_points"], 2000)
-            self.assertAlmostEqual(ov["total_points"], 1500.0, places=1)
+            self.assertEqual(ov["max_points"], 3000)
+            self.assertAlmostEqual(ov["total_points"], 2250.0, places=1)
             self.assertAlmostEqual(ov["overall_score"], 75.0, places=2)
             sub = build_submission(
                 rep, model="OptModel", quantization="API", suite="extreme",
                 backend="antigravity", hardware="cloud", label="v5",
             )
             validate_submission(sub)
-            self.assertEqual(sub["overall"]["max_points"], 2000)
-            self.assertEqual(sub["overall"]["total_points"], 1500.0)
+            self.assertEqual(sub["overall"]["max_points"], 3000)
+            self.assertEqual(sub["overall"]["total_points"], 2250.0)
             html = render_leaderboard_html([sub])
             self.assertIn("Top Total Points", html)
-            self.assertIn("1,500.0 / 2,000", html)
+            self.assertIn("2,250.0 / 3,000", html)
             self.assertIn("Total Points", html)
 
 

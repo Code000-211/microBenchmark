@@ -68,15 +68,20 @@ _AA_DOMAIN_LABELS = {
     "ml_hillclimb_opt": "ML Hill Climb",
     "ml_kernel_opt_cpp": "INT4 SwiGLU C++20",
     "ml_lora_svd_opt": "LoRA SVD Optimization",
+    "opt_agentic_ops": "Cloud Autoscaler & Supply Dispatch",
     "opt_combinatorial": "NP-Hard VRPTW & MoE",
+    "opt_decision_bayes": "Bayesian Calibration & Exp Design",
     "opt_flash_attn_cpp": "RoPE FlashAttention C++20",
     "opt_go_scheduler": "Go LLM Batch Scheduler",
     "opt_int4_gemv_cpp": "GQA & INT4 SwiGLU C++20",
     "opt_llm_quantizer": "Low-Bit LLM Quantizer",
     "opt_lossless_codec": "Zero-Dep Lossless Codec",
+    "opt_physics_control": "Rocket Landing & Heat PDE Control",
     "opt_rust_graph_sat": "Rust Max-3SAT & Min-Cut",
     "opt_scientific_ml": "Scientific ML Discovery",
+    "opt_sql_query_plan": "SQLite Query & Index Plan",
     "opt_ts_ast_opt": "TypeScript AST Optimizer",
+    "opt_vector_ann": "Rust Vector ANN & Hybrid Search",
     "opt_vm_superopt": "Register IR Superoptimizer",
     "py_cdcl_datalog": "CDCL + Datalog",
     "rust_lifetimes_arena": "Rust Lifetimes & Arena",
@@ -116,15 +121,20 @@ _AA_DOMAIN_DESCRIPTIONS = {
     "ml_hillclimb_opt": "Beats AWQ+GPTQ held-out MSE by at least 13.5× in v0; v1 targets log loss ≤0.285, AUROC ≥0.950, and runtime limits.",
     "ml_kernel_opt_cpp": "Optimizes C++20 GQA attention and group-32 INT4 dual-matrix SwiGLU kernels for correctness and large verified speedups.",
     "ml_lora_svd_opt": "Fits robust nonlinear regression in v0 and forecasts structural-break harmonic series in v1 under accuracy and runtime thresholds; no LoRA or SVD.",
+    "opt_agentic_ops": "Continuous 0–100 pt deterministic multi-step operations planning: multi-region cloud incident autoscaling & routing in v0 and perishable multi-echelon supply-chain dispatch in v1.",
     "opt_combinatorial": "Continuous 0–100 pt NP-hard optimization: capacitated VRPTW in v0 and balanced MoE expert-to-GPU placement minimizing cross-GPU affinity cut and load imbalance in v1.",
+    "opt_decision_bayes": "Continuous 0–100 pt Bayesian probability calibration & decision theory: causal online Markov regime-switching log-loss forecasting in v0 and cost-budgeted adaptive Bayesian experiment design in v1.",
     "opt_flash_attn_cpp": "Continuous 0–100 pt C++20 causal RoPE FlashAttention kernel optimization scored asymptotically by interleaved A/B speedup above the pre-rotated starter.",
     "opt_go_scheduler": "Continuous 0–100 pt deterministic Go discrete-event LLM continuous-batching and LRU KV prefix-cache scheduler minimizing weighted job completion time.",
     "opt_int4_gemv_cpp": "Continuous 0–100 pt C++20 fused sliding-window + sink GQA (v0) and group-32 INT4 dual-matrix SwiGLU GEMV (v1) scored asymptotically by A/B speedup.",
     "opt_llm_quantizer": "Continuous 0–100 pt hardware-independent outlier-aware transformer weight quantizer (<=3.625 / <=3.125 bpw) scored by activation-weighted output SQNR gain in dB.",
     "opt_lossless_codec": "Continuous 0–100 pt pure-Python lossless compression codec (zlib/gzip/bz2/lzma forbidden) on structured JSON logs (v0) and binary sensor telemetry (v1).",
+    "opt_physics_control": "Continuous 0–100 pt numerical physics & optimal control: 2D powered rocket soft-landing trajectory optimization in v0 and 1D nonlinear reaction-diffusion heat PDE boundary control in v1.",
     "opt_rust_graph_sat": "Continuous 0–100 pt safe-Rust (#![forbid(unsafe_code)]) overconstrained weighted Max-3SAT (v0) and community-free sparse random weighted graph min-bisection (v1) scored asymptotically by error/cut reduction.",
     "opt_scientific_ml": "Continuous 0–100 pt unknown-DGP sparse non-linear outlier regression (v0, log-MSE/R² curve) and structural-break multi-harmonic forecasting (v1, log-NRMSE curve).",
+    "opt_sql_query_plan": "Continuous 0–100 pt SQLite query rewrite and partial/covering composite index optimization scored deterministically by SQLite VM instruction speedup across 20 unseen parameterized queries.",
     "opt_ts_ast_opt": "Continuous 0–100 pt TypeScript expression/let/if AST optimizer scored by exact dynamic weighted op-cost reduction across hidden integer environments.",
+    "opt_vector_ann": "Continuous 0–100 pt safe-Rust (#![forbid(unsafe_code)]) byte-budgeted and probe-budgeted retrieval index: compact dense vector ANN (Recall@10) in v0 and hybrid dense+BM25 retrieval (NDCG@10) in v1.",
     "opt_vm_superopt": "Continuous 0–100 pt deterministic Python register-IR cycle superoptimizer scored by exact VM cycle speedup under strict output equivalence.",
     "py_cdcl_datalog": "Implements CDCL SAT with assumptions and minimal UNSAT cores in v0, and stratified Datalog with recursion, negation, aggregates, and arithmetic in v1.",
     "rust_lifetimes_arena": "Builds a safe zero-copy PikeVM regex engine in v0 and row-polymorphic Hindley–Milner inference with extensible records in v1.",
@@ -2104,6 +2114,8 @@ _LB_JS = r"""
   const CAT_LABELS = {
     agentic_tools: 'Tools', coding_exec: 'Coding', coding: 'Coding', ml_kernels: 'ML & Kernels',
     llm_kernels: 'LLM Kernels', ml_opt: 'ML Optimization', algorithms: 'Algorithms', compilers: 'Compilers', systems: 'Systems',
+    databases: 'Databases & SQL', physics_control: 'Physics & Control', decision_reasoning: 'Decision & Bayes',
+    agentic_planning: 'Agentic Planning', retrieval_infra: 'Retrieval & ANN',
     math_science: 'Math', grounding: 'Grounding', language: 'Language', reasoning: 'Reasoning',
     multimodal: 'Vision', safety: 'Safety', multilingual: 'Multiling.', creative: 'Creative',
   };
@@ -2352,7 +2364,8 @@ _LB_JS = r"""
     seenProviders.forEach(prov => {
       leg += '<span class="aa-leg-item"><span class="aa-leg-dot" style="background:' + prov.color + '"></span>' + esc(prov.name) + '</span>';
     });
-    leg += '<span class="aa-leg-hint">Click any model for all 10 task families</span>';
+    const nFams = Math.max(1, Math.round(ptsMax / 200));
+    leg += '<span class="aa-leg-hint">Click any model for all ' + nFams + ' task families</span>';
     leg += '</div>';
 
     paretoBox.innerHTML = leg + '<div class="v5-hero-scroll"><div class="v5-hero-plot" id="v5-hero-plot">' + svg + '</div></div>';
@@ -2732,33 +2745,34 @@ _LB_JS = r"""
       return typeof value === 'number' && isFinite(value) && value >= 0;
     });
     if (isPointsSuite) {
-      // Clean aggregate Benchmark Bars for v5.0: NO per-task chart clutter!
-      // Row 1: Total Points | Token Efficiency
-      // Row 2: LLM Kernels | SIMD Kernel Speedup
-      // Row 3: ML Optimization | Algorithms
-      // Row 4: Compilers | Systems
-      const catOrder = ['llm_kernels', 'ml_opt', 'algorithms', 'compilers', 'systems'];
+      // Clean aggregate Benchmark Bars for continuous-quality optimization suites: NO per-task chart clutter!
+      const catOrder = [
+        'llm_kernels', 'ml_opt', 'algorithms', 'compilers', 'systems',
+        'databases', 'physics_control', 'decision_reasoning', 'agentic_planning', 'retrieval_infra',
+      ];
       const catKeys = new Set();
       items.forEach(e => Object.keys(e.categories || {}).forEach(k => catKeys.add(k)));
       const orderedCats = Array.from(catKeys).sort((a, b) => {
         const ia = catOrder.indexOf(a), ib = catOrder.indexOf(b);
         return ((ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)) || a.localeCompare(b);
       });
+      const pairKernelInCats = orderedCats.length % 2 === 1;
       orderedCats.forEach(key => {
-        const maxPts = Math.max(100, ...items.map(e => Number(((e.categories || {})[key] || {}).max_points || (((e.categories || {})[key] || {}).n || 4) * 100)));
+        const catN = Math.max(1, ...items.map(e => Number(((e.categories || {})[key] || {}).n || 0))) || 2;
+        const maxPts = Math.max(100, ...items.map(e => Number(((e.categories || {})[key] || {}).max_points || (catN * 100))));
         benchmarks.push({
-          key, kind: 'category', group: 'Categories', label: catShort(key), maxPts,
+          key, kind: 'category', group: 'Categories', label: catShort(key), maxPts, catN,
         });
-        if (key === 'llm_kernels' && hasKernelSpeedup) {
+        if (pairKernelInCats && key === 'llm_kernels' && hasKernelSpeedup) {
           benchmarks.push({
             key: '__kernel_speedup__', kind: 'kernel', group: 'Categories',
             label: 'SIMD Kernel Speedup',
           });
         }
       });
-      if (!orderedCats.includes('llm_kernels') && hasKernelSpeedup) {
+      if (hasKernelSpeedup && !(pairKernelInCats && orderedCats.includes('llm_kernels'))) {
         benchmarks.push({
-          key: '__kernel_speedup__', kind: 'kernel', group: 'Categories',
+          key: '__kernel_speedup__', kind: 'kernel', group: pairKernelInCats ? 'Categories' : 'Overall',
           label: 'SIMD Kernel Speedup',
         });
       }
@@ -2901,7 +2915,7 @@ _LB_JS = r"""
     if (bench.kind === 'kernel') return 'Absolute mean C++20 SIMD A/B result';
     if (isPointsSuite) {
       if (bench.kind === 'overall') return 'Sum of continuous 0–100 task points (max ' + maxPointsSuite.toLocaleString('en-US') + ')';
-      if (bench.kind === 'category') return 'Category points (max ' + (bench.maxPts || 400) + ' pts · 4 tasks)';
+      if (bench.kind === 'category') return 'Category points (max ' + (bench.maxPts || 200) + ' pts · ' + (bench.catN || Math.round((bench.maxPts || 200) / 100)) + ' tasks)';
       if (bench.kind === 'language') return 'Mean continuous score across ' + bench.label + ' tasks (0–100 pts)';
       return (bench.kind === 'category' ? 'Category' : bench.group) + ' · continuous 0–100 pts';
     }
@@ -2912,8 +2926,10 @@ _LB_JS = r"""
   function aaBenchmarkSummary(bench) {
     const meta = AA_DOMAIN_META[bench.key] || {};
     if (isPointsSuite && bench.kind === 'overall') {
+      const nTasks = Math.max(1, Math.round(maxPointsSuite / 100));
+      const nFams = Math.max(1, Math.round(nTasks / 2));
       return {
-        description: 'Sum of continuous 0–100 quality points across all 20 optimization tasks in the v5.0 suite. Click any bar to inspect all 10 individual task families.',
+        description: 'Sum of continuous 0–100 quality points across all ' + nTasks + ' optimization tasks in this suite. Click any bar to inspect all ' + nFams + ' individual task families.',
         metric: 'Total Points (max ' + maxPointsSuite.toLocaleString('en-US') + ')',
         scoring: 'Each task scores 0.0–100.0 points above its deterministic starter baseline (0.0 on failure/timeout/cutoff). Higher is better.',
       };
@@ -2925,11 +2941,17 @@ _LB_JS = r"""
         algorithms: 'NP-hard combinatorial & graph optimization: Tight-window VRPTW, 2-Node MoE GPU placement, safe-Rust Max-3SAT & Spin-Glass Min-Bisection.',
         compilers: 'Exact compiler optimization: Deterministic Register-IR cycle superoptimization (Python) and weighted Expression/Let/If AST optimization (TypeScript).',
         systems: 'Systems engineering: Pure-Python lossless compression (no zlib) and Go discrete-event LLM continuous-batching & LRU prefix-cache scheduling.',
+        databases: 'SQLite query plan & partial/covering composite index optimization measured deterministically by VM instructions across 20 unseen parameterized queries.',
+        physics_control: 'Deterministic numerical physics & optimal control: 2D powered rocket soft-landing trajectory optimization and 1D nonlinear reaction-diffusion heat PDE boundary control.',
+        decision_reasoning: 'Probabilistic calibration & Bayesian decision theory: causal online Markov regime-switching log-loss forecasting and cost-budgeted adaptive Bayesian experiment design.',
+        agentic_planning: 'Deterministic multi-step operations planning: multi-region cloud incident autoscaler/router and perishable multi-echelon supply-chain dispatch under demand shocks.',
+        retrieval_infra: 'Safe-Rust byte-budgeted and probe-budgeted retrieval indexes: compact dense vector ANN (Recall@10) and hybrid dense+BM25 retrieval (NDCG@10).',
       };
+      const nTasks = bench.catN || Math.round((bench.maxPts || 200) / 100);
       return {
         description: catDescs[bench.key] || ('Aggregates continuous 0–100 task points for ' + bench.label + '.'),
-        metric: 'Category Total Points (max ' + (bench.maxPts || 400) + ' pts)',
-        scoring: 'Sum of continuous 0–100 scores across the 4 tasks (2 families × 2 variants) in this category. Click any bar to see individual tasks.',
+        metric: 'Category Total Points (max ' + (bench.maxPts || 200) + ' pts)',
+        scoring: 'Sum of continuous 0–100 scores across the ' + nTasks + ' tasks in this category. Click any bar to see individual tasks.',
       };
     }
     if (isPointsSuite && bench.kind === 'language') {
@@ -3117,7 +3139,7 @@ _LB_JS = r"""
     const charts = visibleBenchmarks.map(b => renderAAChart(b, visibleItems, items)).join('');
     return '<div class="aa-eval-view">' +
       '<div class="aa-eval-head"><div><h3>Evaluations</h3>' +
-      (isPointsSuite ? '<p class="aa-eval-sub">Category &amp; language breakdowns · click any bar for all 10 task families</p>' : '<p class="aa-eval-sub">Best overall run per model by default</p>') +
+      (isPointsSuite ? '<p class="aa-eval-sub">Category &amp; language breakdowns · click any bar for all ' + Math.max(1, Math.round(maxPointsSuite / 200)) + ' task families</p>' : '<p class="aa-eval-sub">Best overall run per model by default</p>') +
       '</div>' +
       '<span class="aa-eval-count">' + visibleBenchmarks.length + ' of ' + benchmarks.length + ' charts</span></div>' +
       '<div class="aa-group-pills" role="group" aria-label="Filter evaluations">' + pills + '</div>' +

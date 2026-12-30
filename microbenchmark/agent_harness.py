@@ -24,12 +24,14 @@ from .polyglot_exec import (
     check_cpp_safety,
     check_go_safety,
     check_rust_safety,
+    check_sql_opt_safety,
     check_ts_safety,
     eval_cpp,
     eval_go,
     eval_kernel_bench,
     eval_ml_repo,
     eval_rust,
+    eval_sql_opt,
     eval_ts,
 )
 
@@ -107,6 +109,8 @@ def _check_file_safety(lang: str, content: str, spec: dict) -> str | None:
         return check_go_safety(content)
     if lang == "typescript":
         return check_ts_safety(content)
+    if lang == "sql":
+        return check_sql_opt_safety(content, max_indexes=int(spec.get("max_indexes", 2)))
     if lang == "python":
         local_mods = {
             p.replace("\\", "/").split("/", 1)[0].removesuffix(".py")
@@ -196,6 +200,10 @@ def _run_workspace_eval(spec: dict, files: dict[str, str], hidden: bool) -> dict
             },
             files[sol_file],
         )
+
+    if lang == "sql":
+        ev_spec = {**spec, "hidden_harness": harness, "total_tests": total}
+        return eval_sql_opt(ev_spec, files)
 
     if lang == "python":
         ev_spec = {**spec, "hidden_harness": harness, "total_tests": total}

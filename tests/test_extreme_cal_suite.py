@@ -15,8 +15,8 @@ class TestExtremeCalSuite(unittest.TestCase):
     def test_balanced_areas_and_zero_leakage_vs_extreme(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))
         ext = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cal), 20)
-        self.assertEqual(len(BANK["extreme_cal"]), 10)
+        self.assertEqual(len(cal), 30)
+        self.assertEqual(len(BANK["extreme_cal"]), 15)
         self.assertTrue(all(c["cap"] == 131072 for c in cal))
         cal_areas = Counter(group_of(c["domain"]) for c in cal)
         ext_areas = Counter(group_of(c["domain"]) for c in ext)
@@ -24,8 +24,8 @@ class TestExtremeCalSuite(unittest.TestCase):
         ext_cats = Counter(c.get("category", "core") for c in ext)
         self.assertEqual(cal_areas, ext_areas)
         self.assertEqual(cal_cats, ext_cats)
-        self.assertEqual(len(cal_areas), 4)
-        self.assertEqual(len(cal_cats), 5)
+        self.assertEqual(len(cal_areas), 5)
+        self.assertEqual(len(cal_cats), 10)
         with tempfile.TemporaryDirectory() as tmp:
             p_cal = Path(tmp) / "cal.jsonl"
             p_ext = Path(tmp) / "ext.jsonl"
@@ -33,7 +33,7 @@ class TestExtremeCalSuite(unittest.TestCase):
             write(p_ext, ext)
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 10 + 10)
+            self.assertEqual(res["families"], 15 + 15)
 
         # Verify zero hidden_harness / visible_harness / harness / tests / images / per-file overlap across extreme vs extreme-cal
         import json as _json
@@ -350,14 +350,14 @@ class TestExtremeCalSuite(unittest.TestCase):
                 if bad != tc["gold"]:
                     self.assertFalse(grade(tc, _json.dumps(bad)))
 
-    def test_all_20_active_families_explicit_gold_and_format_coverage(self):
-        """Explicitly verify every active family in both extreme (10) and extreme-cal (10)."""
+    def test_all_30_active_families_explicit_gold_and_format_coverage(self):
+        """Explicitly verify every active family in both extreme (15) and extreme-cal (15)."""
         from microbenchmark.dataset import BANK
 
         expected_ext = set(BANK["extreme"])
         expected_cal = set(BANK["extreme_cal"])
-        self.assertEqual(len(expected_ext), 10)
-        self.assertEqual(len(expected_cal), 10)
+        self.assertEqual(len(expected_ext), 15)
+        self.assertEqual(len(expected_cal), 15)
 
         for suite_name, expected_fams in (("extreme", expected_ext), ("extreme-cal", expected_cal)):
             cases = list(generate(suite_name, seed=2026, pairs=1))
