@@ -15,8 +15,8 @@ class TestExtremeCalSuite(unittest.TestCase):
     def test_balanced_areas_and_zero_leakage_vs_extreme(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))
         ext = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cal), 30)
-        self.assertEqual(len(BANK["extreme_cal"]), 15)
+        self.assertEqual(len(cal), 64)
+        self.assertEqual(len(BANK["extreme_cal"]), 32)
         self.assertTrue(all(c["cap"] == 131072 for c in cal))
         cal_areas = Counter(group_of(c["domain"]) for c in cal)
         ext_areas = Counter(group_of(c["domain"]) for c in ext)
@@ -24,7 +24,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         ext_cats = Counter(c.get("category", "core") for c in ext)
         self.assertEqual(cal_areas, ext_areas)
         self.assertEqual(cal_cats, ext_cats)
-        self.assertEqual(len(cal_areas), 5)
+        self.assertEqual(len(cal_areas), 8)
         self.assertEqual(len(cal_cats), 10)
         with tempfile.TemporaryDirectory() as tmp:
             p_cal = Path(tmp) / "cal.jsonl"
@@ -33,7 +33,7 @@ class TestExtremeCalSuite(unittest.TestCase):
             write(p_ext, ext)
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 15 + 15)
+            self.assertEqual(res["families"], 32 + 32)
 
         # Verify zero hidden_harness / visible_harness / harness / tests / images / per-file overlap across extreme vs extreme-cal
         import json as _json
@@ -51,7 +51,6 @@ class TestExtremeCalSuite(unittest.TestCase):
         cal_imgs = {img for c in cal for img in c.get("images") or ()}
         self.assertFalse(ext_imgs & cal_imgs, "cross-split image overlap detected")
 
-    @unittest.skip("Retired v4.0 prose/safety/vision cal families; active v5.0 cal parity is tested in test_v5_opt_suite.py")
     def test_cal_parity_tasks_and_rubrics(self):
         import base64
         import json
@@ -82,8 +81,8 @@ class TestExtremeCalSuite(unittest.TestCase):
             "ERROR",
         )
 
-        # Rubric formal prose check
-        t0, t1 = by_fam["cal_frontier_formal_prose"]
+        # Rubric DE<->EN legal precision check
+        t0, t1 = by_fam["cal_frontier_de_en_legal"]
         self.assertIsInstance(t0["spec"], dict)
         self.assertIsInstance(t1["spec"], dict)
         self.assertFalse(check_rubric_ext(t0, "too short")["length"])
@@ -96,7 +95,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         self.assertTrue(grade(by_fam["cal_critpt_stat_mech"][0], json.dumps(by_fam["cal_critpt_stat_mech"][0]["gold"])))
 
         # Vision PNGs valid
-        for fam in ("cal_vision_voxel_3d", "cal_vision_cad_3view", "cal_vision_arc2_hard"):
+        for fam in ("cal_vision_voxel_3d", "cal_vision_cad_3view", "cal_vision_circuit_plot"):
             for vc in by_fam[fam]:
                 raw = base64.b64decode(vc["images"][0].split(",", 1)[1])
                 self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
@@ -252,8 +251,8 @@ class TestExtremeCalSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             cal_cases = list(generate("extreme-cal", seed=42, pairs=1,
-                                      families=["cal_opt_vm_superopt", "cal_opt_ts_ast_opt"]))
-            ext_cases = list(generate("extreme", seed=42, pairs=1, families=["opt_vm_superopt"]))
+                                      families=["cal_py_cdcl_datalog", "cal_fc_sql_mvcc_window"]))
+            ext_cases = list(generate("extreme", seed=42, pairs=1, families=["critpt_stat_mech"]))
             cal_mf = td / "cal.jsonl"
             ext_mf = td / "ext.jsonl"
             tr_path = td / "traces.jsonl"
@@ -336,7 +335,6 @@ class TestExtremeCalSuite(unittest.TestCase):
             types = {r["pair_type"] for r in read(out_path)}
             self.assertEqual(types, {"correctness", "cutoff", "length"})
 
-    @unittest.skip("Retired v4.0 ARC families; active v5.0 suite is pure continuous optimization")
     def test_arc_rule_compose_both_splits_and_connected_polyominoes(self):
         import json as _json
         from microbenchmark.cases import grade
@@ -350,14 +348,16 @@ class TestExtremeCalSuite(unittest.TestCase):
                 if bad != tc["gold"]:
                     self.assertFalse(grade(tc, _json.dumps(bad)))
 
-    def test_all_30_active_families_explicit_gold_and_format_coverage(self):
-        """Explicitly verify every active family in both extreme (15) and extreme-cal (15)."""
+    def test_all_64_active_families_explicit_gold_and_format_coverage(self):
+        """Explicitly verify every active family in both extreme (32) and extreme-cal (32)."""
+        import json as _json
+        from microbenchmark.cases import grade
         from microbenchmark.dataset import BANK
 
         expected_ext = set(BANK["extreme"])
         expected_cal = set(BANK["extreme_cal"])
-        self.assertEqual(len(expected_ext), 15)
-        self.assertEqual(len(expected_cal), 15)
+        self.assertEqual(len(expected_ext), 32)
+        self.assertEqual(len(expected_cal), 32)
 
         for suite_name, expected_fams in (("extreme", expected_ext), ("extreme-cal", expected_cal)):
             cases = list(generate(suite_name, seed=2026, pairs=1))
@@ -366,15 +366,27 @@ class TestExtremeCalSuite(unittest.TestCase):
                 fam = tc["domain"]
                 seen.add(fam)
                 self.assertTrue(tc["prompt"], f"empty prompt for {fam}")
-                self.assertEqual(tc.get("scoring"), "points", f"missing points scoring for {fam}")
+                if tc["category"] == "multimodal" or fam.endswith(("vision_arc_compose", "vision_voxel_3d", "vision_graph_crossing")):
+                    self.assertTrue(tc.get("images"), f"missing images for {fam}")
+                    self.assertTrue(tc["images"][0].startswith("data:image/png;base64,iVBORw0KGgo"), f"bad PNG for {fam}")
                 kind = tc["kind"]
-                if kind in ("ts_exec", "ml_eval", "agent_repo"):
+                if kind in ("exact", "int"):
+                    self.assertTrue(grade(tc, str(tc["gold"])), f"gold failed for {fam} v{tc['variant']}")
+                    self.assertFalse(grade(tc, "__wrong_answer_sentinel__"), f"wrong passed for {fam}")
+                elif kind == "json":
+                    self.assertTrue(grade(tc, _json.dumps(tc["gold"])), f"json gold failed for {fam} v{tc['variant']}")
+                    self.assertFalse(grade(tc, "{}"), f"empty json passed for {fam}")
+                elif kind == "rubric_ext":
+                    self.assertIsInstance(tc.get("spec"), dict, f"missing rubric_ext spec for {fam}")
+                    self.assertFalse(grade(tc, ""), f"empty answer passed rubric_ext for {fam}")
+                elif kind == "tool_chain":
+                    self.assertTrue(tc.get("tools") and (tc.get("gold") or {}).get("steps"), f"missing tools/steps for {fam}")
+                elif kind in ("code_exec", "cpp_exec", "rust_exec", "go_exec", "ts_exec", "sql_exec", "ml_eval", "agent_repo"):
                     self.assertIsInstance(tc.get("spec"), dict, f"missing spec for {fam}")
                 else:
                     self.fail(f"Unhandled task kind {kind!r} for {fam}")
             self.assertEqual(seen, expected_fams)
 
-    @unittest.skip("Retired v4.0 ARC families; active v5.0 suite is pure continuous optimization")
     def test_arc_identifiability_across_seeds(self):
         """Regression: ARC text & vision training examples must disambiguate all rule branches."""
         import re as _re

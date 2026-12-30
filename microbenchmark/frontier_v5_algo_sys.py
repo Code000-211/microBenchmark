@@ -153,12 +153,12 @@ def _make_opt_codec(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_lossless_codec", "python_backend", "systems", "python")
+@_reg("v5", "opt_lossless_codec", "python_backend", "systems", "python")
 def opt_lossless_codec(r, b, d):
     return _make_opt_codec(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_lossless_codec", "python_backend", "systems", "python")
+@_reg("v5_cal", "cal_opt_lossless_codec", "python_backend", "systems", "python")
 def cal_opt_lossless_codec(r, b, d):
     return _make_opt_codec(r, b, cal=True)
 
@@ -477,12 +477,12 @@ def _make_opt_combinatorial(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_combinatorial", "python_backend", "algorithms", "python")
+@_reg("v5", "opt_combinatorial", "python_backend", "algorithms", "python")
 def opt_combinatorial(r, b, d):
     return _make_opt_combinatorial(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_combinatorial", "python_backend", "algorithms", "python")
+@_reg("v5_cal", "cal_opt_combinatorial", "python_backend", "algorithms", "python")
 def cal_opt_combinatorial(r, b, d):
     return _make_opt_combinatorial(r, b, cal=True)
 
@@ -671,12 +671,12 @@ def _make_opt_rust(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_rust_graph_sat", "rust_systems", "algorithms", "rust")
+@_reg("v5", "opt_rust_graph_sat", "rust_systems", "algorithms", "rust")
 def opt_rust_graph_sat(r, b, d):
     return _make_opt_rust(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_rust_graph_sat", "rust_systems", "algorithms", "rust")
+@_reg("v5_cal", "cal_opt_rust_graph_sat", "rust_systems", "algorithms", "rust")
 def cal_opt_rust_graph_sat(r, b, d):
     return _make_opt_rust(r, b, cal=True)
 
@@ -964,12 +964,12 @@ def _make_opt_go_sched(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_go_scheduler", "go_systems", "systems", "go")
+@_reg("v5", "opt_go_scheduler", "go_systems", "systems", "go")
 def opt_go_scheduler(r, b, d):
     return _make_opt_go_sched(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_go_scheduler", "go_systems", "systems", "go")
+@_reg("v5_cal", "cal_opt_go_scheduler", "go_systems", "systems", "go")
 def cal_opt_go_scheduler(r, b, d):
     return _make_opt_go_sched(r, b, cal=True)
 
@@ -1282,12 +1282,12 @@ def _make_opt_vm_superopt(r, b, cal=False):
     return dict(kind="ml_eval", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_vm_superopt", "python_backend", "compilers", "python")
+@_reg("v5", "opt_vm_superopt", "python_backend", "compilers", "python")
 def opt_vm_superopt(r, b, d):
     return _make_opt_vm_superopt(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_vm_superopt", "python_backend", "compilers", "python")
+@_reg("v5_cal", "cal_opt_vm_superopt", "python_backend", "compilers", "python")
 def cal_opt_vm_superopt(r, b, d):
     return _make_opt_vm_superopt(r, b, cal=True)
 
@@ -1492,11 +1492,11 @@ def _make_opt_ts_ast(r, b, cal=False):
     return dict(kind="ts_exec", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_ts_ast_opt", "ts_frontend", "compilers", "typescript")
+@_reg("v5", "opt_ts_ast_opt", "ts_frontend", "compilers", "typescript")
 def opt_ts_ast_opt(r, b, d):
     return _make_opt_ts_ast(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_ts_ast_opt", "ts_frontend", "compilers", "typescript")
+@_reg("v5_cal", "cal_opt_ts_ast_opt", "ts_frontend", "compilers", "typescript")
 def cal_opt_ts_ast_opt(r, b, d):
     return _make_opt_ts_ast(r, b, cal=True)

@@ -1025,9 +1025,14 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
             overall["mean_points"] = round(float(ov["mean_points"]), 2)
 
     max_tokens = None if cfg.get("no_cap") else cfg.get("max_tokens")
+    is_v5_sub = (
+        str(suite or "").strip().lower() in ("v5", "v5-cal")
+        or overall.get("scoring_mode") == "points"
+        or overall.get("max_points") is not None
+    )
     entry = {
         "schema_version": 1,
-        "suite_version": CURRENT_SUITE_VERSION,
+        "suite_version": CURRENT_SUITE_VERSION if is_v5_sub else LIVE_V4_VERSION,
         "model": resolved_model or "",
         "quantization": resolved_quant or "",
         "suite": suite or "",
@@ -1080,6 +1085,7 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
 
 
 CURRENT_SUITE_VERSION = "v5.0"
+LIVE_V4_VERSION = "v4.0"
 LEGACY_V40_VERSION = "v4.0-legacy"
 LEGACY_V32_VERSION = "v3.2-legacy"
 LEGACY_V31_VERSION = "v3.1-legacy"
@@ -1088,7 +1094,20 @@ LEGACY_V2_VERSION = "v2-legacy"
 LEGACY_SUITE_VERSION = "v1-legacy"
 
 
-def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir=None):
+def is_v5_entry(entry) -> bool:
+    """Return True if a submission belongs to the continuous-quality v5 optimization track."""
+    ov = entry.get("overall") or {}
+    st = str(entry.get("suite") or "").strip().lower()
+    sv = str(entry.get("suite_version") or "").strip().lower()
+    return (
+        ov.get("scoring_mode") == "points"
+        or ov.get("max_points") is not None
+        or st in ("v5", "v5-cal")
+        or sv.startswith("v5")
+    )
+
+
+def load_results(results_dir, *, default_version=None, base_dir=None):
     """Load and validate every *.json submission in results_dir."""
     root = Path(results_dir)
     if not root.exists():
@@ -1101,7 +1120,10 @@ def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir
         cfg_text, cfg_info = _resolve_radiance_config(obj, str(path), resolved_base)
         entry = dict(obj)
         if not entry.get("suite_version"):
-            entry["suite_version"] = default_version
+            if default_version is not None:
+                entry["suite_version"] = default_version
+            else:
+                entry["suite_version"] = CURRENT_SUITE_VERSION if is_v5_entry(entry) else LIVE_V4_VERSION
         for sfield, inferred_key in (("model", "inferred_model"), ("quantization", "inferred_quantization")):
             cur = entry.get(sfield)
             if cur is None or (isinstance(cur, str) and cur.strip().lower() in ("", "auto")):
@@ -3737,6 +3759,8 @@ def render_leaderboard_html(
     legacy_v1_href=None,
     current_href="index.html",
     current_count=None,
+    v4_href=None,
+    v4_count=None,
     legacy_count=None,
     legacy_v40_count=None,
     legacy_v32_count=None,
@@ -3811,10 +3835,20 @@ def render_leaderboard_html(
     is_any_legacy = tab in ("legacy", "v40_legacy", "v32_legacy", "v31_legacy", "v3_legacy", "v2", "v1") or is_legacy
 
     has_split_legacy = bool(legacy_v40_href or legacy_v32_href or legacy_v31_href or legacy_v3_href or legacy_v2_href or legacy_v1_href)
-    cur_lbl = f"Leaderboard {CURRENT_SUITE_VERSION} ({current_count})" if (current_count is not None and has_split_legacy) else (
+    cur_lbl = f"Leaderboard {CURRENT_SUITE_VERSION} ({current_count})" if (current_count is not None and (has_split_legacy or v4_href)) else (
         f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
     )
     cur_short_lbl = f"{CURRENT_SUITE_VERSION} ({current_count})" if current_count is not None else CURRENT_SUITE_VERSION
+    v4_link = ""
+    if v4_href:
+        v4_lbl = f"Leaderboard {LIVE_V4_VERSION} ({v4_count})" if v4_count is not None else f"Leaderboard {LIVE_V4_VERSION}"
+        v4_short = f"{LIVE_V4_VERSION} ({v4_count})" if v4_count is not None else LIVE_V4_VERSION
+        v4_cls = "navlink active" if tab == "v4" else "navlink"
+        v4_link = (
+            f'<a class="{v4_cls}" href="{escape(v4_href)}" aria-label="{escape(v4_lbl)}">'
+            f'<span class="nav-label-full">{escape(v4_lbl)}</span>'
+            f'<span class="nav-label-short">{escape(v4_short)}</span></a>'
+        )
     leg_links = []
     if has_split_legacy:
         dd_items = []
@@ -3855,18 +3889,25 @@ def render_leaderboard_html(
         leg_lbl = f"Legacy ({legacy_count})" if legacy_count is not None else "Legacy"
         leg_cls = "navlink active" if is_any_legacy else "navlink"
         leg_links.append(f'<a class="{leg_cls}" href="{escape(legacy_href)}">{escape(leg_lbl)}</a>')
-    cur_cls = "navlink active" if tab == "v3" else "navlink"
+    cur_cls = "navlink active" if tab in ("v3", "v5") else "navlink"
     nav = (
         '<nav class="topnav"><div class="topnav-inner">'
         f'<a class="brand" href="{escape(repo_url)}" aria-label="microBenchmark on GitHub"><span class="brand-dot"></span><span>microBenchmark</span></a>'
         f'<div class="navlinks"><a class="navlink" href="{escape(report_href)}" aria-label="Latest Report"><span class="nav-label-full">Latest Report</span><span class="nav-label-short">Report</span></a>'
         f'<a class="{cur_cls}" href="{escape(current_href)}" aria-label="{escape(cur_lbl)}"><span class="nav-label-full">{escape(cur_lbl)}</span><span class="nav-label-short">{escape(cur_short_lbl)}</span></a>'
+        f'{v4_link}'
         f'{"".join(leg_links)}'
         '<button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div>'
         '</div></nav>'
     )
 
-    if tab == "v40_legacy":
+    if tab == "v4":
+        page_title = "microBenchmark v4.0 Leaderboard"
+        default_ver_lbl = LIVE_V4_VERSION
+    elif tab == "v5":
+        page_title = "microBenchmark v5.0 Leaderboard"
+        default_ver_lbl = CURRENT_SUITE_VERSION
+    elif tab == "v40_legacy":
         page_title = "microBenchmark Legacy v4.0 Leaderboard"
         default_ver_lbl = LEGACY_V40_VERSION
     elif tab == "v32_legacy":
@@ -3910,11 +3951,11 @@ def render_leaderboard_html(
     oc_filter_html = '<label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label>' if has_any_oc else ""
     show_noref_col = has_refusals or has_vision
 
-    has_points = (not is_any_legacy and tab == "v3" and not ranked) or any(
+    has_points = (not is_any_legacy and tab in ("v3", "v5") and not ranked) or any(
         (e.get("overall") or {}).get("scoring_mode") == "points" or (e.get("overall") or {}).get("max_points") is not None
         for e in ranked
     )
-    max_pts_suite = max((int((e.get("overall") or {}).get("max_points") or 0) for e in ranked), default=2000) or 2000
+    max_pts_suite = max((int((e.get("overall") or {}).get("max_points") or 0) for e in ranked), default=3000) or 3000
 
     def _fmt_pts(val, mx=None):
         if val is None:

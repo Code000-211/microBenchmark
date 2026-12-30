@@ -451,12 +451,10 @@ fn main() {
     }
     let df = compute_dom_frontiers(&blocks, 0);
     let cv = constant_values_at_exit(&blocks, 0, 3);
-    let sc = sccp_constants_at_exit(&blocks, 0, &std::collections::BTreeMap::new(), 3);
     if df.get(&1).map(|s| s.contains(&3)).unwrap_or(false)
         && cv.get("x") == Some(&4)
         && cv.get("z") == Some(&8)
         && !cv.contains_key("y")
-        && sc.get("x") == Some(&4)
     {
         passed += 1;
     }
@@ -956,71 +954,59 @@ def cal_fc_ts_typechecker(r, b, d):
 
 
 # =====================================================================
-# 5. Frontier SQLite: Split-Adjusted FIFO PnL & Condensed SCC-DAG Longest Path
+# 5. Frontier SQLite: FIFO Tax-Lot Matching & Recursive Graph SCC
 # =====================================================================
 
 _SQL_FIFO_SCHEMA = """
-CREATE TABLE events (
+CREATE TABLE trades (
   id INTEGER PRIMARY KEY,
   symbol TEXT NOT NULL,
-  kind TEXT NOT NULL,      -- 'BUY', 'SELL', or 'SPLIT'
-  qty INTEGER NOT NULL,    -- share count for BUY/SELL; split multiplier (2 or 3) for SPLIT
-  price INTEGER NOT NULL   -- unit price in integer cents for BUY/SELL; 0 for SPLIT
+  side TEXT NOT NULL,      -- 'BUY' or 'SELL'
+  qty INTEGER NOT NULL,
+  price INTEGER NOT NULL   -- integer cents
 );
 """
 
 
 def _make_sql_v0(r, cal=False):
-    # Exact FIFO realized PnL, remaining_qty & remaining_cost_basis WITH corporate stock splits!
-    # All BUY and SELL prices are multiples of the product of all splits for that symbol (exact integer unit costs!).
+    # Compute exact FIFO realized PnL per symbol in Python to verify against SQL query!
     def make_ds(seed_offset):
         import random as _rand
-        rr = _rand.Random((750 if cal else 700) + seed_offset)
+        rr = _rand.Random(700 + seed_offset)
         rows = []
         tid = 1
         syms = ["AAPL", "NVDA", "MSFT"] if not cal else ["AMD", "META", "GOOG"]
         for sym in syms:
-            # Schedule 1 or 2 splits at positions 3 and 7 out of 10 events
-            split_mults = {3: rr.choice([2, 3]), 7: rr.choice([2, 3])}
-            total_scale = split_mults[3] * split_mults[7]
-            inv = []  # [qty, unit_price] (unit_price always exact int)
-            for step in range(10):
-                if step in split_mults and sum(q for q, _ in inv) > 0:
-                    m = split_mults[step]
-                    rows.append((tid, sym, "SPLIT", m, 0))
-                    inv = [[q * m, p // m] for q, p in inv]
+            inv = []  # [qty, price]
+            for _ in range(7):
+                total_held = sum(q for q, _ in inv)
+                if total_held == 0 or rr.random() < 0.58:
+                    q = rr.randrange(2, 10)
+                    p = rr.randrange(50, 200)
+                    rows.append((tid, sym, "BUY", q, p))
+                    inv.append([q, p])
                 else:
-                    total_held = sum(q for q, _ in inv)
-                    if total_held == 0 or (step < 8 and rr.random() < 0.56):
-                        q = rr.randrange(2, 8)
-                        # Ensure price is divisible by total_scale so every future split leaves exact int basis
-                        p = rr.randrange(15, 60) * total_scale
-                        rows.append((tid, sym, "BUY", q, p))
-                        inv.append([q, p])
-                    else:
-                        q = rr.randrange(1, max(2, total_held))
-                        p = rr.randrange(15, 60) * total_scale
-                        rows.append((tid, sym, "SELL", q, p))
-                        rem = q
-                        while rem > 0:
-                            take = min(rem, inv[0][0])
-                            inv[0][0] -= take
-                            rem -= take
-                            if inv[0][0] == 0:
-                                inv.pop(0)
+                    q = rr.randrange(1, total_held + 1)
+                    p = rr.randrange(50, 200)
+                    rows.append((tid, sym, "SELL", q, p))
+                    rem = q
+                    while rem > 0:
+                        take = min(rem, inv[0][0])
+                        inv[0][0] -= take
+                        rem -= take
+                        if inv[0][0] == 0:
+                            inv.pop(0)
                 tid += 1
-        # Exact ground-truth replay
+        # Recompute exact FIFO realized_pnl & remaining_qty per symbol
         expected = []
         for sym in sorted(syms):
             inv = []
             pnl = 0
-            for _, s, kind, q, p in rows:
+            for _, s, side, q, p in rows:
                 if s != sym:
                     continue
-                if kind == "BUY":
+                if side == "BUY":
                     inv.append([q, p])
-                elif kind == "SPLIT":
-                    inv = [[lq * q, lp // q] for lq, lp in inv]
                 else:
                     rem = q
                     while rem > 0:
@@ -1030,36 +1016,29 @@ def _make_sql_v0(r, cal=False):
                         rem -= take
                         if inv[0][0] == 0:
                             inv.pop(0)
-            rem_qty = sum(lq for lq, _ in inv)
-            rem_basis = sum(lq * lp for lq, lp in inv)
-            expected.append([sym, pnl, rem_qty, rem_basis])
+            expected.append([sym, pnl, sum(q for q, _ in inv)])
         inserts = [
-            f"INSERT INTO events VALUES ({tid}, '{sym}', '{kind}', {q}, {p});"
-            for tid, sym, kind, q, p in rows
+            f"INSERT INTO trades VALUES ({tid}, '{sym}', '{side}', {q}, {p});"
+            for tid, sym, side, q, p in rows
         ]
         return {"inserts": inserts, "expected": expected}
 
     datasets = [make_ds(1), make_ds(2), make_ds(3)]
     tag = "[cal] " if cal else ""
     prompt = (
-        f"FrontierCode SQLite {tag}— Split-Adjusted Exact FIFO Tax-Lot PnL & Remaining Cost Basis:\n"
+        f"FrontierCode SQLite {tag}— Exact FIFO Tax-Lot Realized PnL Matching:\n"
         f"Schema:\n```sql\n{_SQL_FIFO_SCHEMA.strip()}\n```\n"
-        "Events arrive in strictly increasing `id` order per `symbol`:\n"
-        "- `BUY`: adds a FIFO lot of `qty` shares at unit cost `price`.\n"
-        "- `SPLIT`: multiplies the remaining share count of every currently open lot for `symbol` by `qty` (2 or 3) and divides its unit cost by `qty` "
-        "(every `BUY` and `SELL` price is guaranteed divisible by the product of all splits for that symbol, so all split-adjusted unit costs are exact integers).\n"
-        "- `SELL`: sells `qty` shares at unit price `price`, matched strictly FIFO against the currently open split-adjusted lots (never exceeds held quantity).\n\n"
-        "Write a single SQLite `SELECT` query (using CTEs / `WITH RECURSIVE` / window functions) returning, for every `symbol` ordered alphabetically (`symbol ASC`):\n"
-        "`(symbol, realized_pnl, remaining_qty, remaining_cost_basis)`\n"
-        "where `realized_pnl = sum(matched_qty * (sell_price - split_adjusted_buy_price))`, `remaining_qty` is the final post-all-splits unsold share count, "
-        "and `remaining_cost_basis = sum(unsold_qty * split_adjusted_buy_price)` across remaining open lots.\n\n"
+        "Trades arrive in strictly increasing `id` order. Every `SELL` is guaranteed not to exceed the currently held quantity for that `symbol`.\n"
+        "Write a single SQLite `SELECT` query (using window functions / recursive CTEs) that computes, for every `symbol` ordered alphabetically:\n"
+        "`(symbol, realized_pnl, remaining_qty)` where `realized_pnl` is the exact **FIFO** realized profit/loss "
+        "`sum(matched_qty * (sell_price - buy_price))` across all sells, and `remaining_qty` is the unsold share count.\n\n"
         "Return ONLY a single ```sql code block."
     )
     return dict(kind="sql_exec", prompt=prompt, gold=None, spec={"schema": _SQL_FIFO_SCHEMA, "datasets": datasets, "ordered": True})
 
 
 _SQL_SCC_SCHEMA = """
-CREATE TABLE nodes (id INTEGER PRIMARY KEY, weight INTEGER NOT NULL);
+CREATE TABLE nodes (id INTEGER PRIMARY KEY);
 CREATE TABLE edges (u INTEGER NOT NULL, v INTEGER NOT NULL);
 """
 
@@ -1067,18 +1046,14 @@ CREATE TABLE edges (u INTEGER NOT NULL, v INTEGER NOT NULL);
 def _make_sql_v1(r, cal=False):
     def make_ds(seed_offset):
         import random as _rand
-        rr = _rand.Random((950 if cal else 900) + seed_offset)
-        n = 10
-        weights = {i: rr.randrange(3, 25) for i in range(1, n + 1)}
+        rr = _rand.Random(900 + seed_offset)
+        n = 8
         adj = {i: set() for i in range(1, n + 1)}
-        # Build non-trivial SCCs + inter-SCC DAG edges (including parallel edges between same SCC pair)
-        for _ in range(16):
+        for _ in range(14):
             u, v = rr.randrange(1, n + 1), rr.randrange(1, n + 1)
             if u != v:
                 adj[u].add(v)
-        # Ensure at least one 3-cycle and downstream DAG chain
-        adj[1].add(2); adj[2].add(3); adj[3].add(1)
-        adj[2].add(4); adj[3].add(4); adj[4].add(5); adj[5].add(4); adj[5].add(6)
+        # Compute exact reachability & SCC id (= min node id in SCC)
         reach = {}
         for s in range(1, n + 1):
             seen = {s}
@@ -1090,30 +1065,11 @@ def _make_sql_v1(r, cal=False):
                         seen.add(nxt)
                         stack.append(nxt)
             reach[s] = seen
-        scc_rep = {}
-        scc_weight = {}
+        expected = []
         for u in range(1, n + 1):
-            comp = [v for v in range(1, n + 1) if v in reach[u] and u in reach[v]]
-            rep = min(comp)
-            scc_rep[u] = rep
-            scc_weight[rep] = sum(weights[v] for v in comp)
-        reps = sorted(set(scc_rep.values()))
-        dag_in = {rep: set() for rep in reps}
-        for u in range(1, n + 1):
-            for v in adj[u]:
-                ru, rv = scc_rep[u], scc_rep[v]
-                if ru != rv:
-                    dag_in[rv].add(ru)
-        # Exact longest path ending at each SCC in the condensed DAG (memoized)
-        memo = {}
-        def best_to(rep):
-            if rep in memo:
-                return memo[rep]
-            prev = max((best_to(p) for p in dag_in[rep]), default=0)
-            memo[rep] = scc_weight[rep] + prev
-            return memo[rep]
-        expected = [[u, scc_rep[u], best_to(scc_rep[u])] for u in range(1, n + 1)]
-        setup = [f"INSERT INTO nodes VALUES ({i}, {weights[i]});" for i in range(1, n + 1)] + [
+            scc = [v for v in range(1, n + 1) if v in reach[u] and u in reach[v]]
+            expected.append([u, min(scc), len(scc)])
+        setup = [f"INSERT INTO nodes VALUES ({i});" for i in range(1, n + 1)] + [
             f"INSERT INTO edges VALUES ({u}, {v});" for u in range(1, n + 1) for v in sorted(adj[u])
         ]
         return {"inserts": setup, "expected": expected}
@@ -1121,15 +1077,11 @@ def _make_sql_v1(r, cal=False):
     datasets = [make_ds(1), make_ds(2), make_ds(3)]
     tag = "[cal] " if cal else ""
     prompt = (
-        f"FrontierCode SQLite {tag}— Condensed SCC-DAG Longest-Path Weight in Pure Recursive SQL:\n"
+        f"FrontierCode SQLite {tag}— Strongly Connected Components (SCC) in Pure Recursive SQL:\n"
         f"Schema:\n```sql\n{_SQL_SCC_SCHEMA.strip()}\n```\n"
-        "Given a directed graph (possibly cyclic, with multiple parallel edges between SCCs) where each node has a positive integer `weight`:\n"
-        "1. Partition nodes into Strongly Connected Components (two nodes share an SCC iff mutually reachable along >=0 directed edges). "
-        "Each SCC is identified by `scc_rep = MIN(id)` of its members, and its `scc_weight = SUM(weight)` of all nodes in that SCC.\n"
-        "2. Form the condensed DAG whose vertices are the SCCs and where a directed edge `A -> B` (`A != B`) exists iff any node in SCC `A` has an edge to any node in SCC `B`.\n"
-        "3. Write a single SQLite query (using `WITH RECURSIVE`) returning for every node `id` ordered by `id ASC`:\n"
-        "`(id, scc_rep, max_chain_weight)`\n"
-        "where `max_chain_weight` is the **maximum total `scc_weight` sum** along any directed path in the condensed SCC DAG ending at `id`'s SCC (including `id`'s own SCC weight).\n\n"
+        "Write a single SQLite query (using `WITH RECURSIVE`) that computes for every node `id` (ordered by `id ASC`):\n"
+        "`(id, scc_rep, scc_size)` where `scc_rep` is the **minimum node id** in `id`'s strongly connected component "
+        "(two nodes are in the same SCC iff each can reach the other along >=0 directed edges), and `scc_size` is the number of nodes in that SCC.\n\n"
         "Return ONLY a single ```sql code block."
     )
     return dict(kind="sql_exec", prompt=prompt, gold=None, spec={"schema": _SQL_SCC_SCHEMA, "datasets": datasets, "ordered": True})
@@ -1146,253 +1098,129 @@ def cal_fc_sql_mvcc_window(r, b, d):
 
 
 # =====================================================================
-# 6. Python Bytecode VM with Multi-Level Upvalues & TRY/CATCH/FINALLY Unwinding
+# 6. Python Bytecode VM with Shared Mutable Upvalues & Exception Unwinding
 # =====================================================================
 
 def _make_py_vm_case(r, b, cal=False):
-    c0 = (25 if b == 1 else 20) if cal else (15 if b == 1 else 10)
-    exc0 = (88 if b == 1 else 77) if cal else (55 if b == 1 else 42)
+    # Test programs: (instructions_dict, expected_output_list)
+    # VM has functions (dict[name -> instrs]), shared mutable cell upvalues via MAKE_CLOSURE/GET_UP/SET_UP,
+    # TRY/END_TRY/THROW exception unwinding across call frames, and CALL/RET!
+    c0 = 20 if cal else 10
+    exc0 = 77 if cal else 42
     tests = [
-        # 1. Grandparent multi-level mutable upvalue forwarding (3 nesting levels sharing one cell!)
+        # 1. Shared mutable upvalue between two closures (counter inc & dec)
         (
             [{
                 "main": [
                     ["CONST", c0], ["STORE", "x"],
-                    ["MAKE_CLOSURE", "mid", [["local", "x"]]], ["CALL", 0], ["STORE", "leaf"],
-                    ["LOAD", "leaf"], ["CALL", 0], ["PRINT"],
-                    ["LOAD", "leaf"], ["CALL", 0], ["PRINT"],
+                    ["MAKE_CLOSURE", "inc", ["x"]], ["STORE", "f"],
+                    ["MAKE_CLOSURE", "dec", ["x"]], ["STORE", "g"],
+                    ["LOAD", "f"], ["CALL", 0], ["PRINT"],
+                    ["LOAD", "f"], ["CALL", 0], ["PRINT"],
+                    ["LOAD", "g"], ["CALL", 0], ["PRINT"],
                     ["LOAD", "x"], ["PRINT"],
                     ["HALT"],
                 ],
-                "mid": [
-                    ["GET_UP", 0], ["CONST", 5], ["ADD"], ["SET_UP", 0],
-                    ["MAKE_CLOSURE", "leaf_fn", [["up", 0]]], ["RET"],
-                ],
-                "leaf_fn": [
-                    ["GET_UP", 0], ["CONST", 2], ["ADD"], ["DUP"], ["SET_UP", 0], ["RET"],
-                ],
+                "inc": [["GET_UP", 0], ["CONST", 1], ["ADD"], ["DUP"], ["SET_UP", 0], ["RET"]],
+                "dec": [["GET_UP", 0], ["CONST", 3], ["SUB"], ["DUP"], ["SET_UP", 0], ["RET"]],
             }],
-            [c0 + 7, c0 + 9, c0 + 9],
+            [c0 + 1, c0 + 2, c0 - 1, c0 - 1],
         ),
-        # 2. Normal TRY -> END_TRY -> FINALLY -> resume after END_TRY
+        # 2. Exception thrown inside nested call unwinds to outer TRY handler with thrown value on stack
         (
             [{
                 "main": [
-                    ["TRY", None, 5],
-                    ["CONST", 1], ["PRINT"],
+                    ["TRY", 7],
+                    ["MAKE_CLOSURE", "outer", []], ["CALL", 0],
+                    ["CONST", 999], ["PRINT"],
                     ["END_TRY"],
                     ["JUMP", 8],
-                    ["CONST", 2], ["PRINT"],
-                    ["END_FINALLY"],
-                    ["CONST", 3], ["PRINT"],
+                    ["PRINT"],
                     ["HALT"],
                 ],
+                "outer": [["MAKE_CLOSURE", "inner", []], ["CALL", 0], ["CONST", 1], ["RET"]],
+                "inner": [["CONST", exc0], ["THROW"]],
             }],
-            [1, 2, 3],
+            [exc0],
         ),
-        # 3. Local THROW -> CATCH -> END_TRY -> FINALLY -> resume
+        # 3. Catch inside inner prevents outer catch, and returns normally
         (
             [{
                 "main": [
-                    ["TRY", 6, 10],
-                    ["CONST", exc0], ["THROW"],
-                    ["CONST", 999], ["PRINT"],
+                    ["TRY", 6],
+                    ["MAKE_CLOSURE", "safe", []], ["CALL", 0],
+                    ["PRINT"],
                     ["END_TRY"],
-                    ["JUMP", 13],
-                    ["CONST", 10], ["ADD"], ["PRINT"],
-                    ["END_TRY"],
-                    ["CONST", 200], ["PRINT"],
-                    ["END_FINALLY"],
-                    ["CONST", 300], ["PRINT"],
+                    ["JUMP", 7],
+                    ["PRINT"],
                     ["HALT"],
                 ],
+                "safe": [
+                    ["TRY", 4],
+                    ["CONST", 7], ["THROW"],
+                    ["END_TRY"],
+                    ["CONST", 100], ["ADD"], ["RET"],
+                ],
             }],
-            [exc0 + 10, 200, 300],
+            [107],
         ),
-        # 4. RET inside nested TRY runs BOTH inner and outer FINALLY in strict inner->outer order before returning original value!
+        # 4. Closure capturing loop-modified local vs new closure per call (fresh frame cells!)
         (
             [{
                 "main": [
-                    ["MAKE_CLOSURE", "f", []], ["CALL", 0], ["PRINT"], ["HALT"],
-                ],
-                "f": [
-                    ["TRY", None, 9],      # 0: outer finally at 9
-                    ["TRY", None, 6],      # 1: inner finally at 6
-                    ["CONST", 11], ["RET"],# 2, 3: return 11 -> runs 6, then 9, then returns 11!
-                    ["END_TRY"],           # 4
-                    ["END_TRY"],           # 5
-                    ["CONST", 1], ["PRINT"], ["END_FINALLY"],  # 6, 7, 8
-                    ["CONST", 2], ["PRINT"], ["END_FINALLY"],  # 9, 10, 11
-                ],
-            }],
-            [1, 2, 11],
-        ),
-        # 5. RET inside inner FINALLY overrides pending RET, yet STILL triggers outer FINALLY before returning overridden value!
-        (
-            [{
-                "main": [
-                    ["MAKE_CLOSURE", "f", []], ["CALL", 0], ["PRINT"], ["HALT"],
-                ],
-                "f": [
-                    ["TRY", None, 10],     # 0: outer finally at 10
-                    ["TRY", None, 6],      # 1: inner finally at 6
-                    ["CONST", 11], ["RET"],# 2, 3: pending ret 11
-                    ["END_TRY"],           # 4
-                    ["END_TRY"],           # 5
-                    ["CONST", 1], ["PRINT"], ["CONST", 99], ["RET"],  # 6..9: override ret to 99!
-                    ["CONST", 2], ["PRINT"], ["END_FINALLY"],         # 10..12: outer finally still runs!
-                ],
-            }],
-            [1, 2, 99],
-        ),
-        # 6. Cross-frame THROW runs inner frame's FINALLY before unwinding to outer CATCH!
-        (
-            [{
-                "main": [
-                    ["TRY", 5, None],
-                    ["MAKE_CLOSURE", "callee", []], ["CALL", 0],
-                    ["END_TRY"], ["JUMP", 7],
-                    ["PRINT"], ["HALT"],
+                    ["MAKE_CLOSURE", "make_adder", []], ["STORE", "mk"],
+                    ["CONST", 5], ["LOAD", "mk"], ["CALL", 1], ["STORE", "a5"],
+                    ["CONST", 20], ["LOAD", "mk"], ["CALL", 1], ["STORE", "a20"],
+                    ["CONST", 3], ["LOAD", "a5"], ["CALL", 1], ["PRINT"],
+                    ["CONST", 3], ["LOAD", "a20"], ["CALL", 1], ["PRINT"],
                     ["HALT"],
                 ],
-                "callee": [
-                    ["TRY", None, 4],
-                    ["CONST", exc0], ["THROW"],
-                    ["END_TRY"],
-                    ["CONST", 700], ["PRINT"], ["END_FINALLY"],
+                "make_adder": [
+                    ["STORE", "n"],
+                    ["MAKE_CLOSURE", "add_n", ["n"]],
+                    ["RET"],
+                ],
+                "add_n": [
+                    ["GET_UP", 0], ["ADD"], ["RET"],
                 ],
             }],
-            [700, exc0],
-        ),
-        # 7. THROW inside FINALLY replaces the original exception during cross-frame unwind!
-        (
-            [{
-                "main": [
-                    ["TRY", 5, None],
-                    ["MAKE_CLOSURE", "callee", []], ["CALL", 0],
-                    ["END_TRY"], ["JUMP", 7],
-                    ["PRINT"], ["HALT"],
-                    ["HALT"],
-                ],
-                "callee": [
-                    ["TRY", None, 4],
-                    ["CONST", 10], ["THROW"],
-                    ["END_TRY"],
-                    ["CONST", 800], ["PRINT"], ["CONST", exc0 + 5], ["THROW"],
-                ],
-            }],
-            [800, exc0 + 5],
-        ),
-        # 8. RET inside FINALLY suppresses cross-frame THROW and returns normally to caller!
-        (
-            [{
-                "main": [
-                    ["TRY", 6, None],
-                    ["MAKE_CLOSURE", "suppress", []], ["CALL", 0], ["PRINT"],
-                    ["END_TRY"], ["JUMP", 8],
-                    ["CONST", 999], ["PRINT"],
-                    ["HALT"],
-                ],
-                "suppress": [
-                    ["TRY", None, 4],
-                    ["CONST", 123], ["THROW"],
-                    ["END_TRY"],
-                    ["CONST", 500], ["PRINT"], ["CONST", c0 + 1], ["RET"],
-                ],
-            }],
-            [500, c0 + 1],
-        ),
-        # 9. Loop with LT/JZ/POP + RET unwinding through TRY(catch, None) inside TRY(None, outer_fin)
-        (
-            [{
-                "main": [
-                    ["CONST", 0], ["STORE", "acc"],
-                    ["CONST", 0], ["STORE", "i"],
-                    ["LOAD", "i"], ["CONST", 4], ["LT"], ["JZ", 18],   # 4..7: while i < 4
-                    ["LOAD", "acc"], ["LOAD", "i"], ["ADD"], ["STORE", "acc"],  # 8..11
-                    ["LOAD", "i"], ["CONST", 1], ["ADD"], ["DUP"], ["STORE", "i"], ["POP"],  # 12..17
-                    ["JUMP", 4],  # 18? Wait: index 18 is JUMP 4 -> JZ should target 19!
-                ],
-            }],
-            [],
+            [8, 23],
         ),
     ]
-    # Replace test 9 with exact verified PCs:
-    # main:
-    #  0: CONST 0, 1: STORE acc, 2: CONST 0, 3: STORE i,
-    #  4: LOAD i, 5: CONST 4, 6: LT, 7: JZ 19,
-    #  8: LOAD acc, 9: LOAD i, 10: ADD, 11: STORE acc,
-    # 12: LOAD i, 13: CONST 1, 14: ADD, 15: DUP, 16: STORE i, 17: POP,
-    # 18: JUMP 4,
-    # 19: LOAD acc, 20: MAKE_CLOSURE wrap [], 21: CALL 1, 22: PRINT, 23: HALT
-    # wrap (arg on stack = 6):
-    #  0: STORE v,
-    #  1: TRY None 9,      (outer finally at 9)
-    #  2: TRY 7 None,      (inner catch-only at 7, NO finally!)
-    #  3: LOAD v, 4: CONST 10, 5: ADD, 6: RET,   (must pop inner catch-only handler and STILL run outer finally at 9!)
-    #  7: CONST 999, 8: PRINT,
-    #  9: CONST 777, 10: PRINT, 11: END_FINALLY
-    tests[8] = (
+    # Fix test 2 catch target pc cleanly:
+    # main: 0:TRY 6, 1:MAKE_CLOSURE, 2:CALL 0, 3:CONST 999, 4:PRINT, 5:END_TRY -> wait if no throw, after END_TRY jump past catch!
+    tests[1] = (
         [{
             "main": [
-                ["CONST", 0], ["STORE", "acc"],
-                ["CONST", 0], ["STORE", "i"],
-                ["LOAD", "i"], ["CONST", 4], ["LT"], ["JZ", 19],
-                ["LOAD", "acc"], ["LOAD", "i"], ["ADD"], ["STORE", "acc"],
-                ["LOAD", "i"], ["CONST", 1], ["ADD"], ["DUP"], ["STORE", "i"], ["POP"],
-                ["JUMP", 4],
-                ["LOAD", "acc"], ["MAKE_CLOSURE", "wrap", []], ["CALL", 1], ["PRINT"], ["HALT"],
-            ],
-            "wrap": [
-                ["STORE", "v"],
-                ["TRY", None, 9],
-                ["TRY", 7, None],
-                ["LOAD", "v"], ["CONST", c0], ["ADD"], ["RET"],
+                ["TRY", 7],
+                ["MAKE_CLOSURE", "outer", []], ["CALL", 0],
                 ["CONST", 999], ["PRINT"],
-                ["CONST", 777], ["PRINT"], ["END_FINALLY"],
+                ["END_TRY"],
+                ["JUMP", 8],
+                ["PRINT"],
+                ["HALT"],
             ],
+            "outer": [["MAKE_CLOSURE", "inner", []], ["CALL", 0], ["CONST", 1], ["RET"]],
+            "inner": [["CONST", 42], ["THROW"]],
         }],
-        [777, 6 + c0],
+        [42],
     )
-    # Fix test 3 END_TRY pc targets cleanly:
-    tests[2] = (
-        [{
-            "main": [
-                ["TRY", 6, 11],               # 0: catch=6, finally=11
-                ["CONST", exc0], ["THROW"],   # 1, 2
-                ["CONST", 999], ["PRINT"],    # 3, 4
-                ["END_TRY"],                  # 5
-                ["CONST", 10], ["ADD"], ["PRINT"],  # 6, 7, 8 (catch body)
-                ["END_TRY"],                  # 9 -> runs finally at 11, then resumes at 10!
-                ["JUMP", 14],                 # 10 -> jumps past finally to 14
-                ["CONST", 200], ["PRINT"],    # 11, 12 (finally body)
-                ["END_FINALLY"],              # 13 -> resumes at 10 -> JUMP 14
-                ["CONST", 300], ["PRINT"],    # 14, 15
-                ["HALT"],                     # 16
-            ],
-        }],
-        [exc0 + 10, 200, 300],
-    )
-    tag = ("cal-" if cal else "") + ("upvalues-finally" if b == 0 else "unwind-override")
+    tag = ("cal-" if cal else "") + ("closures-upvalues" if b == 0 else "unwind-exceptions")
     prompt = (
-        f"FrontierCode Python [{tag}] — Stack Bytecode VM with Multi-Level Upvalue Forwarding & Full `TRY/CATCH/FINALLY` Unwinding:\n"
+        f"FrontierCode Python [{tag}] — Stack Bytecode VM with Shared Mutable Upvalues & Cross-Frame Exception Unwinding:\n"
         "Implement `def run_vm(program: dict[str, list[list]]) -> list[int]:` in pure Python.\n"
-        "`program` maps function names (entry point `'main'`) to instruction lists. Exact opcode specification:\n"
-        "- Stack/math: `['CONST', v]`, `['DUP']`, `['POP']`, `['ADD']`, `['SUB']`, `['LT']` (push `1` if `a < b` else `0`).\n"
-        "- Locals & multi-level closures: each local variable in a call frame lives in a mutable 1-element cell.\n"
-        "  - `['LOAD', name]` / `['STORE', name]`: read/write current frame's cell for `name` (creating cell on first `STORE`).\n"
-        "  - `['MAKE_CLOSURE', fn_name, captures]`: `captures` is a list of `['local', name]` (captures current frame's cell for `name`) or `['up', idx]` (forwards `idx`-th cell of current closure). Pushes closure.\n"
-        "  - `['GET_UP', idx]` / `['SET_UP', idx]`: read/write `idx`-th captured cell of current closure (`SET_UP` pops value).\n"
-        "- Calls & control: `['CALL', argc]` (pops closure then `argc` args pushed left-to-right, leaves args on callee's stack in same order, pushes new frame); `['JUMP', pc]`; `['JZ', pc]` (pop `v`, jump if `v == 0`); `['PRINT']` (pop and append to output); `['HALT']` (return output list).\n"
-        "- Structured Exception Handling (`TRY` / `END_TRY` / `THROW` / `END_FINALLY` + `RET`):\n"
-        "  - `['TRY', catch_pc, finally_pc]`: pushes handler `(frame_depth, stack_height, catch_pc, finally_pc, state='try', pending=None)` where `catch_pc` / `finally_pc` is an `int` or `None`.\n"
-        "  - `['END_TRY']`: exits the top `'try'` or `'catch'` handler in the current frame. If `finally_pc is not None`, transitions that handler to `state='finally'`, `pending=('normal', next_pc)` and jumps to `finally_pc`; otherwise pops the handler and advances to `next_pc`.\n"
-        "  - `['THROW']`: pops `exc` and unwinds innermost-first across frames:\n"
-        "    - Top handler in `'try'` with `catch_pc is not None`: unwind to its frame, restore its `stack_height`, push `exc`, jump to `catch_pc` (keep handler in `state='catch'` if `finally_pc is not None`, else pop it).\n"
-        "    - Top handler in `'try'` or `'catch'` with `finally_pc is not None`: unwind to its frame, restore its `stack_height`, set `state='finally'`, `pending=('throw', exc)`, jump to `finally_pc`.\n"
-        "    - Top handler already in `'finally'`: pop it and continue unwinding with the NEW `exc` (replacing any prior pending action).\n"
-        "  - `['RET']`: pops `val` and unwinds handlers belonging to the **current frame** innermost-first: pop any handler that is already in `state='finally'` (allowing `RET` inside `finally` to override any prior pending `ret`/`throw`) OR that has `finally_pc is None`; as soon as an active (`'try'` or `'catch'`) handler in the current frame with `finally_pc is not None` is found, restore its `stack_height`, set `state='finally'`, `pending=('ret', val)`, and jump to `finally_pc`. Once no handlers remain in the current frame, pop the frame and push `val` onto the caller's stack.\n"
-        "  - `['END_FINALLY']`: pops the top `'finally'` handler and executes its `pending` action: `('normal', pc)` jumps to `pc`; `('ret', val)` runs `RET` semantics with `val`; `('throw', exc)` resumes `THROW` unwinding with `exc`.\n\n"
+        "`program` maps function names (entry point `'main'`) to instruction lists. Supported opcodes:\n"
+        "- `['CONST', v]`: push int `v`; `['DUP']`: duplicate top; `['ADD']` / `['SUB']`: pop `b`, pop `a`, push `a+b` / `a-b`.\n"
+        "- `['LOAD', name]` / `['STORE', name]`: read/write local variable cell in current frame (each local variable in a frame lives in a mutable 1-element cell so closures capturing it share mutations!).\n"
+        "- `['MAKE_CLOSURE', fn_name, [var_names...]]`: create closure capturing the current frame's mutable cells for `var_names` (in order) and push it.\n"
+        "- `['GET_UP', idx]` / `['SET_UP', idx]`: read/write the `idx`-th captured cell of the current closure (`SET_UP` pops the value).\n"
+        "- `['CALL', argc]`: pop closure `cl`, then pop `argc` arguments (pushed left-to-right; leave them on the callee's operand stack in the same order so the callee can `STORE` or operate on them!), push new call frame.\n"
+        "- `['RET']`: pop return value, pop frame, push return value onto caller's stack.\n"
+        "- `['JUMP', pc]`: set current frame's `pc = pc`.\n"
+        "- `['TRY', catch_pc]`: push exception handler `(frame_depth, stack_height, catch_pc)`.\n"
+        "- `['END_TRY']`: pop the top exception handler.\n"
+        "- `['THROW']`: pop exception value `exc`, unwind call frames and operand stacks to the most recent active `TRY` handler, restore its `stack_height`, push `exc`, and set its frame's `pc = catch_pc`.\n"
+        "- `['PRINT']`: pop value and append to output list; `['HALT']`: stop and return output list.\n\n"
         "Return ONLY a single ```python code block defining `run_vm(program)`."
     )
     spec_tests = [{"args": a, "expected": e} for a, e in tests]

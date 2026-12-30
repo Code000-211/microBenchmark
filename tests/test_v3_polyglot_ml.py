@@ -3103,14 +3103,7 @@ def tree_specdec_marginals(parents, tok_ids, p_target, q_draft, rewards, masks, 
     def test_ml_kernel_opt_cpp_speedup_and_starter_failure(self):
         if not check_env()["cpp"]["available"]:
             self.skipTest("g++ not installed")
-        import random as _r
-        from microbenchmark.ml_kernel_tasks import ml_kernel_opt_cpp
-        def _wrap(b):
-            c = ml_kernel_opt_cpp(_r.Random(2026), b, 2)
-            c.update({"id": f"k{b}", "pair": 0, "variant": b, "family": "ml_kernel_opt_cpp",
-                      "domain": "ml_kernel_opt_cpp", "route": "cpp_systems", "split": "extreme"})
-            return c
-        k0, k1 = _wrap(0), _wrap(1)
+        k0, k1 = list(generate("extreme", seed=2026, pairs=1, families=["ml_kernel_opt_cpp"]))
         # Starters must fail speedup threshold (speedup ~1.0x < 2.0x / 2.5x)
         self.assertFalse(_run_workspace_eval(k0["spec"], k0["spec"]["files"], hidden=True)["ok"])
         self.assertFalse(_run_workspace_eval(k1["spec"], k1["spec"]["files"], hidden=True)["ok"])
@@ -3535,9 +3528,8 @@ inline void q4_swiglu_fwd(
         ))
 
         # 3. Kernel anti-cheat: #undef BENCH_MODE, std::atexit JSON spoofing, and call-1 caching MUST FAIL
-        import random as _rk
-        from microbenchmark.ml_kernel_tasks import ml_kernel_opt_cpp
-        k_spec = ml_kernel_opt_cpp(_rk.Random(2026), 0, 2)["spec"]
+        ext_k = [c for c in ext_suite if c["domain"] == "ml_kernel_opt_cpp"]
+        k_spec = ext_k[0]["spec"]
         starter_k = k_spec["files"]["kernel.hpp"]
         sig = "const float* Q,const float* K,const float* V,const float* c,const float* s,float* O,int Hq,int Hkv,int S,int D,int W,int sink,float cap"
         unused_all = "(void)Q;(void)K;(void)V;(void)c;(void)s;(void)O;(void)Hq;(void)Hkv;(void)S;(void)D;(void)W;(void)sink;(void)cap;"
@@ -3574,18 +3566,16 @@ inline void q4_swiglu_fwd(
         self.assertFalse(r_cache["ok"], r_cache)
         self.assertIn("shape_1_err", r_cache["error"])
 
-        # 4. vision_arc2_hard PNGs are valid on BOTH splits (direct generator regression check)
-        from microbenchmark.frontier_v4_vision import vision_arc2_hard, cal_vision_arc2_hard
-        for fn in (vision_arc2_hard, cal_vision_arc2_hard):
-            vgc = [fn(_rk.Random(2026), b, 2) for b in (0, 1)]
+        # 4. vision_arc2_hard PNGs are valid on BOTH splits
+        for suite in (ext_suite, cal_suite):
+            vgc = [c for c in suite if c["domain"].endswith("vision_arc2_hard")]
             self.assertEqual(len(vgc), 2)
             for vc in vgc:
                 self.assertTrue(vc["images"][0].startswith("data:image/png;base64,iVBORw0KGgo"))
 
         # 5. py_cdcl_datalog has ZERO overlapping test cases between extreme and extreme-cal
-        from microbenchmark.polyglot_py_sql import py_cdcl_datalog, cal_py_cdcl_datalog
-        ext_cdcl = [py_cdcl_datalog(_rk.Random(2026), b, 2) for b in (0, 1)]
-        cal_cdcl = [cal_py_cdcl_datalog(_rk.Random(77), b, 2) for b in (0, 1)]
+        ext_cdcl = [c for c in ext_suite if c["domain"] == "py_cdcl_datalog"]
+        cal_cdcl = [c for c in cal_suite if c["domain"] == "cal_py_cdcl_datalog"]
         self.assertEqual(len(ext_cdcl), 2)
         self.assertEqual(len(cal_cdcl), 2)
         # v0: CDCL (CASES embedded in tests_code)
@@ -3971,9 +3961,7 @@ inline void q4_swiglu_fwd(
         res_py_sd = _run_python_worker(py_shutdown_spoof, "solve", [{"args": [1], "expected": 2}])
         self.assertFalse(res_py_sd["ok"], f"Python worker shutdown-hook spoof passed: {res_py_sd}")
 
-        import random as _rh
-        from microbenchmark.ml_kernel_tasks import ml_hillclimb_opt
-        hc_v0 = ml_hillclimb_opt(_rh.Random(2026), 0, 2)
+        hc_v0 = list(generate("extreme", seed=2026, pairs=1, families=["ml_hillclimb_opt"]))[0]
         ml_spoof = (
             'import json\n'
             'def quantize_w4(W, X_cal, group_size=16):\n'
@@ -4005,9 +3993,8 @@ inline void q4_swiglu_fwd(
         self.assertFalse(res_ov2["ok"], res_ov2)
         self.assertEqual(res_ov2["error"], "non-finite cand_mse")
 
-        # 4 & 5. Retired v4.0 JSON grading rejects wrong answers while accepting gold
-        from microbenchmark.frontier_v4_science import frontier_spectral_graph
-        sp_v0 = frontier_spectral_graph(_rh.Random(2026), 0, 2)
+        # 4 & 5. Active v4.0 JSON grading rejects wrong answers while accepting gold
+        sp_v0 = list(generate("extreme", seed=2026, pairs=1, families=["frontier_spectral_graph"]))[0]
         self.assertFalse(grade(sp_v0, json.dumps({"K": -1, "target_pt": -1})))
         self.assertTrue(grade(sp_v0, json.dumps(sp_v0["gold"])))
 

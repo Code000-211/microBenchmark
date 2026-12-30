@@ -445,12 +445,12 @@ def _make_opt_sql(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_sql_query_plan", "sql_opt", "databases", "sql")
+@_reg("v5", "opt_sql_query_plan", "sql_opt", "databases", "sql")
 def opt_sql_query_plan(r, b, d):
     return _make_opt_sql(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_sql_query_plan", "sql_opt", "databases", "sql")
+@_reg("v5_cal", "cal_opt_sql_query_plan", "sql_opt", "databases", "sql")
 def cal_opt_sql_query_plan(r, b, d):
     return _make_opt_sql(r, b, cal=True)
 
@@ -900,12 +900,12 @@ def _make_opt_physics(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_physics_control", "physics_opt", "physics_control", "python")
+@_reg("v5", "opt_physics_control", "physics_opt", "physics_control", "python")
 def opt_physics_control(r, b, d):
     return _make_opt_physics(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_physics_control", "physics_opt", "physics_control", "python")
+@_reg("v5_cal", "cal_opt_physics_control", "physics_opt", "physics_control", "python")
 def cal_opt_physics_control(r, b, d):
     return _make_opt_physics(r, b, cal=True)
 
@@ -1265,12 +1265,12 @@ def _make_opt_decision(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_decision_bayes", "decision_bayes", "decision_reasoning", "python")
+@_reg("v5", "opt_decision_bayes", "decision_bayes", "decision_reasoning", "python")
 def opt_decision_bayes(r, b, d):
     return _make_opt_decision(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_decision_bayes", "decision_bayes", "decision_reasoning", "python")
+@_reg("v5_cal", "cal_opt_decision_bayes", "decision_bayes", "decision_reasoning", "python")
 def cal_opt_decision_bayes(r, b, d):
     return _make_opt_decision(r, b, cal=True)
 
@@ -1753,12 +1753,12 @@ def _make_opt_agentic(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_agentic_ops", "agentic_ops", "agentic_planning", "python")
+@_reg("v5", "opt_agentic_ops", "agentic_ops", "agentic_planning", "python")
 def opt_agentic_ops(r, b, d):
     return _make_opt_agentic(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_agentic_ops", "agentic_ops", "agentic_planning", "python")
+@_reg("v5_cal", "cal_opt_agentic_ops", "agentic_ops", "agentic_planning", "python")
 def cal_opt_agentic_ops(r, b, d):
     return _make_opt_agentic(r, b, cal=True)
 
@@ -2350,11 +2350,11 @@ def _make_opt_ann(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_vector_ann", "vector_ann", "retrieval_infra", "rust")
+@_reg("v5", "opt_vector_ann", "vector_ann", "retrieval_infra", "rust")
 def opt_vector_ann(r, b, d):
     return _make_opt_ann(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_vector_ann", "vector_ann", "retrieval_infra", "rust")
+@_reg("v5_cal", "cal_opt_vector_ann", "vector_ann", "retrieval_infra", "rust")
 def cal_opt_vector_ann(r, b, d):
     return _make_opt_ann(r, b, cal=True)

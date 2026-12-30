@@ -278,12 +278,12 @@ def _make_opt_flash_attn(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_flash_attn_cpp", "cpp_systems", "llm_kernels", "cpp")
+@_reg("v5", "opt_flash_attn_cpp", "cpp_systems", "llm_kernels", "cpp")
 def opt_flash_attn_cpp(r, b, d):
     return _make_opt_flash_attn(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_flash_attn_cpp", "cpp_systems", "llm_kernels", "cpp")
+@_reg("v5_cal", "cal_opt_flash_attn_cpp", "cpp_systems", "llm_kernels", "cpp")
 def cal_opt_flash_attn_cpp(r, b, d):
     return _make_opt_flash_attn(r, b, cal=True)
 
@@ -662,12 +662,12 @@ def _make_opt_int4_gemv(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_int4_gemv_cpp", "cpp_systems", "llm_kernels", "cpp")
+@_reg("v5", "opt_int4_gemv_cpp", "cpp_systems", "llm_kernels", "cpp")
 def opt_int4_gemv_cpp(r, b, d):
     return _make_opt_int4_gemv(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_int4_gemv_cpp", "cpp_systems", "llm_kernels", "cpp")
+@_reg("v5_cal", "cal_opt_int4_gemv_cpp", "cpp_systems", "llm_kernels", "cpp")
 def cal_opt_int4_gemv_cpp(r, b, d):
     return _make_opt_int4_gemv(r, b, cal=True)
 
@@ -828,12 +828,12 @@ def _make_opt_quantizer(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_llm_quantizer", "python_backend", "ml_opt", "python")
+@_reg("v5", "opt_llm_quantizer", "python_backend", "ml_opt", "python")
 def opt_llm_quantizer(r, b, d):
     return _make_opt_quantizer(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_llm_quantizer", "python_backend", "ml_opt", "python")
+@_reg("v5_cal", "cal_opt_llm_quantizer", "python_backend", "ml_opt", "python")
 def cal_opt_llm_quantizer(r, b, d):
     return _make_opt_quantizer(r, b, cal=True)
 
@@ -1009,11 +1009,11 @@ def _make_opt_sci_ml(r, b, cal=False):
     return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
 
 
-@_reg("extreme", "opt_scientific_ml", "python_backend", "ml_opt", "python")
+@_reg("v5", "opt_scientific_ml", "python_backend", "ml_opt", "python")
 def opt_scientific_ml(r, b, d):
     return _make_opt_sci_ml(r, b, cal=False)
 
 
-@_reg("extreme_cal", "cal_opt_scientific_ml", "python_backend", "ml_opt", "python")
+@_reg("v5_cal", "cal_opt_scientific_ml", "python_backend", "ml_opt", "python")
 def cal_opt_scientific_ml(r, b, d):
     return _make_opt_sci_ml(r, b, cal=True)

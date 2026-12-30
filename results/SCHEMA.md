@@ -19,18 +19,15 @@ Each file in `results/*.json` describes one benchmark run. All fields below are 
   "config_sha256": "<optional sha256 hex of the config>",
   "lossless": true,
   "overall": {
-    "n": 20,
-    "scoring_mode": "points",
-    "total_points": 1544.7,
-    "max_points": 2000,
-    "mean_points": 77.23,
-    "accuracy": 0.95,
-    "overall_score": 77.23,
-    "token_efficiency_score": 12.87,
-    "mean_completion_tokens": 5120.0,
+    "n": 100,
+    "accuracy": 0.74,
+    "overall_score": 74.0,
+    "token_efficiency_score": 47.57,
+    "mean_completion_tokens": 569.1,
     "cutoffs": 0,
     "loop_guards": 0,
-    "mean_kernel_speedup": 10.70
+    "test_pass_rate": 0.85,
+    "mean_kernel_speedup": 11.462
   },
   "languages": {},
   "categories": {},
@@ -47,9 +44,9 @@ Attach the exact serving/build config using **either** field (not both; `config*
 
 Optional companion fields:
 
-- `suite_version`: optional version tag (e.g. `"v5.0"` for the current 20-task / `2,000`-point continuous-quality suite, `"v4.0-legacy"` for archived 64-task runs under `results/legacy-v4.0/`, `"v3.2-legacy"`, `"v3.1-legacy"`, `"v3-legacy"`, `"v2-legacy"`, `"v1-legacy"`). Defaults to `"v5.0"` in `results/`.
-- `overall.scoring_mode` / `total_points` / `max_points` / `mean_points`: emitted automatically by `microbenchmark report` for `v5.0` points-based runs (`0–100` pts per task, `total_points` out of `2,000`, `overall_score == mean_points`). Per-category, per-language, and per-domain entries also include `total_points`, `max_points`, and `mean_points`.
-- `languages`: optional per-programming-language scorecard (`cpp`, `python`, `rust`, `go`, `typescript`; `sql` on legacy suites).
+- `suite_version`: optional version tag (`"v5.0"` for the live 30-task `3,000`-point continuous optimization suite, `"v4.0"` for the live 64-task frontier suite, or `"v3.2-legacy"` / `"v3.1-legacy"` / `"v3-legacy"` / `"v2-legacy"` / `"v1-legacy"` for archived runs under `results/legacy-*/`). Auto-detected in `results/` from `scoring_mode == "points"` / `suite == "v5"` (`"v5.0"`) vs. standard suites (`"v4.0"`).
+- `overall.scoring_mode` / `total_points` / `max_points` / `mean_points`: emitted automatically for `v5` continuous-quality optimization runs (`scoring_mode: "points"`, `max_points: 3000`, `overall_score == mean_points == total_points / n`).
+- `languages`: optional per-programming-language scorecard (`cpp`, `rust`, `go`, `typescript`, `python`, `sql`) with `n`, `accuracy`, `cutoffs`, and `test_pass_rate`.
 - `config_sha256` / `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact config text (verified in CI).
 - `lossless`: optional boolean claim (`true` / `false`).
 - `model` / `quantization`: may be omitted or set to `"auto"` when an attached config allows auto-detection.

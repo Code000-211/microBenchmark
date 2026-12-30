@@ -19,71 +19,116 @@ from . import frontier_v4_code  # noqa: F401 - register v4 Pillar 2a: FrontierCo
 from . import frontier_v4_systems  # noqa: F401 - register v4 Pillar 2b: Terminal-Bench & DeepRSI kernels/ML
 from . import frontier_v4_knowledge  # noqa: F401 - register v4 Pillar 3: AA-Omniscience, Briefcase & Tools
 from . import frontier_v4_vision  # noqa: F401 - register v4 Pillar 4: ARC-AGI-2 & Hard Multimodal Vision
-from . import frontier_v5_kernels_ml  # noqa: F401 - register v5.0 Continuous Optimization: Kernels & ML
-from . import frontier_v5_algo_sys  # noqa: F401 - register v5.0 Continuous Optimization: Codec, Algos, Compilers & Systems
-from . import frontier_v5_extended  # noqa: F401 - register Continuous Optimization: SQL, Physics/Control, Decision/Bayes, Agentic Ops & Vector ANN
+from . import frontier_v5_kernels_ml  # noqa: F401 - register v5 Continuous Optimization: Kernels & ML
+from . import frontier_v5_algo_sys  # noqa: F401 - register v5 Continuous Optimization: Codec, Algos, Compilers & Systems
+from . import frontier_v5_extended  # noqa: F401 - register v5 Continuous Optimization: SQL, Physics/Control, Decision/Bayes, Agentic Ops & Vector ANN
 from .horizon import LONG, TRAIN_LONG
 
-# Pure Continuous-Quality Optimization Suite:
-# 15 fast continuous 0–100-point optimization families (30 tasks = 3,000 max points) across 10 categories & 6 languages
-# in `extreme`, and their 15 completely disjoint `cal_*` mirrors (30 tasks = 3,000 max points) in `extreme_cal`.
-V5_EXTREME_FAMILIES = frozenset({
-    "opt_flash_attn_cpp", "opt_int4_gemv_cpp",
-    "opt_llm_quantizer", "opt_scientific_ml",
-    "opt_lossless_codec", "opt_combinatorial",
-    "opt_rust_graph_sat", "opt_go_scheduler",
-    "opt_vm_superopt", "opt_ts_ast_opt",
-    "opt_sql_query_plan", "opt_physics_control",
-    "opt_decision_bayes", "opt_agentic_ops",
-    "opt_vector_ann",
-})
-V5_EXTREME_CAL_FAMILIES = frozenset(f"cal_{f}" for f in V5_EXTREME_FAMILIES)
+# Retire saturated v1/v2/v3.1/v3.2 families from v4 `extreme` & `extreme-cal` so both v4 suites
+# remain exact 64-task Frontier benchmarks (32 families x 2 variants) right alongside v5 (30 tasks, 3,000 pts)!
+for _ret in (
+    # v3.1 -> v3.2 retired
+    "segtree_beats_full", "bug_witness_set", "repo_multifile_bug", "oi_dsu_rollback", "oi_tree_hld",
+    "agentic_long_ctx", "nolima_semantic_8", "tool_recovery_hard", "tool_chain_incident",
+    "lb_min_cost_flow", "sql_fifo_split", "vision_chart_qa", "vision_grid_path",
+    "world_knowledge_hard", "policy_dag_split", "parallel_tool_guard",
+    "abstention_underdet", "sycophancy_proof_trap", "rcpsp_optimal",
+    "arc_object_physics", "bayes_info_exact", "ts_reactive_sched", "go_concurrency_race",
+    # v3.2 -> v4.0 retired
+    "biased_3way_race", "burnside_necklace", "cpp_repo_debug", "cpp_sbo_hashmap",
+    "creative_constrained", "de_en_thousands_subj", "frob_5coin_dio", "fsm_blackbox_induct",
+    "go_repo_debug", "indirect_injection_pair", "markov_cond_var", "minimax_imperfect",
+    "ml_autograd_exact", "ml_systems_roofline", "mrcr_8needle_state", "multi_hop_release_notes",
+    "poset_count_8", "rust_repo_debug", "simpsons_paradox_exact", "sql_temporal_graph",
+    "state_patch_strict", "tool_saga_orchestrator", "ts_parser_diff", "tsptw_9",
+    "vision_graph_crossing",
+):
+    BANK["extreme"].pop(_ret, None)
+for _ret in (
+    # v3.1 -> v3.2 retired
+    "cal_fp8_arith", "cal_bug_witness", "cal_repo_multifile", "cal_oi_dsu_rollback", "cal_oi_tree_hld",
+    "cal_agentic_long_ctx", "cal_nolima_semantic_8", "cal_tool_recovery_hard", "cal_tool_chain_deploy",
+    "cal_hm_infer", "cal_sql_lifo_wash", "cal_vision_chart_qa", "cal_vision_grid_path",
+    "cal_world_knowledge", "cal_policy_dag_16", "cal_parallel_tool_guard",
+    "cal_abstention_underdet", "cal_sycophancy_proof_trap", "cal_rcpsp_12",
+    "cal_arc_object_physics", "cal_bayes_info_exact", "cal_ts_reactive_sched", "cal_go_concurrency_race",
+    # v3.2 -> v4.0 retired
+    "cal_biased_race_4way", "cal_burnside_bracelet", "cal_cpp_repo_debug", "cal_cpp_sbo_hashmap",
+    "cal_creative_constrained", "cal_de_en_localize", "cal_frob_6coin", "cal_fsm_blackbox_induct",
+    "cal_go_repo_debug", "cal_indirect_injection", "cal_mantel_haenszel", "cal_markov_cond_var",
+    "cal_minimax_imperfect", "cal_ml_autograd_exact", "cal_ml_systems_roofline", "cal_mrcr_8needle_state",
+    "cal_poset_count_10", "cal_release_memos_10", "cal_rust_repo_debug", "cal_sql_temporal_graph",
+    "cal_state_patch_bfs", "cal_tool_saga_orchestrator", "cal_ts_parser_diff", "cal_tsptw_11",
+    "cal_vision_graph_crossing",
+):
+    BANK["extreme_cal"].pop(_ret, None)
 
-for _k in [k for k in list(BANK["extreme"]) if k not in V5_EXTREME_FAMILIES]:
-    BANK["extreme"].pop(_k, None)
-for _k in [k for k in list(BANK["extreme_cal"]) if k not in V5_EXTREME_CAL_FAMILIES]:
-    BANK["extreme_cal"].pop(_k, None)
+V5_FAMILIES = frozenset(BANK["v5"])
+V5_CAL_FAMILIES = frozenset(BANK["v5_cal"])
 
 CODING_LANGUAGE_FAMILIES = {
-    "cpp": ("opt_flash_attn_cpp", "opt_int4_gemv_cpp",
-            "cal_opt_flash_attn_cpp", "cal_opt_int4_gemv_cpp"),
-    "rust": ("opt_rust_graph_sat", "opt_vector_ann",
-             "cal_opt_rust_graph_sat", "cal_opt_vector_ann"),
-    "go": ("opt_go_scheduler", "cal_opt_go_scheduler"),
-    "typescript": ("opt_ts_ast_opt", "cal_opt_ts_ast_opt"),
-    "sql": ("opt_sql_query_plan", "cal_opt_sql_query_plan"),
-    "python": ("opt_llm_quantizer", "opt_scientific_ml", "opt_lossless_codec", "opt_combinatorial", "opt_vm_superopt",
-               "opt_physics_control", "opt_decision_bayes", "opt_agentic_ops",
-               "cal_opt_llm_quantizer", "cal_opt_scientific_ml", "cal_opt_lossless_codec", "cal_opt_combinatorial", "cal_opt_vm_superopt",
-               "cal_opt_physics_control", "cal_opt_decision_bayes", "cal_opt_agentic_ops"),
+    "cpp": (
+        "fc_mvcc_btree", "tb_build_crypt_debug", "ml_kernel_opt_cpp", "ml_flash_attn_cpp",
+        "cal_fc_mvcc_btree", "cal_tb_build_crypt_debug", "cal_ml_kernel_opt_cpp", "cal_ml_flash_attn_cpp",
+        "opt_flash_attn_cpp", "opt_int4_gemv_cpp",
+        "cal_opt_flash_attn_cpp", "cal_opt_int4_gemv_cpp",
+    ),
+    "rust": (
+        "rust_lifetimes_arena", "fc_ssa_compiler",
+        "cal_rust_lifetimes_arena", "cal_fc_ssa_compiler",
+        "opt_rust_graph_sat", "opt_vector_ann",
+        "cal_opt_rust_graph_sat", "cal_opt_vector_ann",
+    ),
+    "go": (
+        "fc_raft_consensus", "cal_fc_raft_consensus",
+        "opt_go_scheduler", "cal_opt_go_scheduler",
+    ),
+    "typescript": (
+        "fc_ts_typechecker", "cal_fc_ts_typechecker",
+        "opt_ts_ast_opt", "cal_opt_ts_ast_opt",
+    ),
+    "sql": (
+        "fc_sql_mvcc_window", "cal_fc_sql_mvcc_window",
+        "opt_sql_query_plan", "cal_opt_sql_query_plan",
+    ),
+    "python": (
+        "py_cdcl_datalog", "fc_py_jit_vm", "tb_linux_forensics", "ml_hillclimb_opt", "ml_lora_svd_opt",
+        "cal_py_cdcl_datalog", "cal_fc_py_jit_vm", "cal_tb_linux_forensics", "cal_ml_hillclimb_opt", "cal_ml_lora_svd_opt",
+        "opt_llm_quantizer", "opt_scientific_ml", "opt_lossless_codec", "opt_combinatorial", "opt_vm_superopt",
+        "opt_physics_control", "opt_decision_bayes", "opt_agentic_ops",
+        "cal_opt_llm_quantizer", "cal_opt_scientific_ml", "cal_opt_lossless_codec", "cal_opt_combinatorial", "cal_opt_vm_superopt",
+        "cal_opt_physics_control", "cal_opt_decision_bayes", "cal_opt_agentic_ops",
+    ),
 }
 
 POLYGLOT_EXTREME_FAMILIES = (
-    "opt_flash_attn_cpp", "opt_int4_gemv_cpp",
-    "opt_llm_quantizer", "opt_scientific_ml",
-    "opt_lossless_codec", "opt_combinatorial",
-    "opt_rust_graph_sat", "opt_go_scheduler",
-    "opt_vm_superopt", "opt_ts_ast_opt",
-    "opt_sql_query_plan", "opt_physics_control",
-    "opt_decision_bayes", "opt_agentic_ops",
-    "opt_vector_ann",
+    "fc_mvcc_btree",
+    "rust_lifetimes_arena", "fc_ssa_compiler",
+    "fc_raft_consensus",
+    "fc_ts_typechecker",
+    "py_cdcl_datalog", "fc_py_jit_vm",
+    "fc_sql_mvcc_window",
 )
 
 ML_KERNEL_EXTREME_FAMILIES = (
-    "opt_flash_attn_cpp", "opt_int4_gemv_cpp", "opt_llm_quantizer", "opt_scientific_ml",
+    "ml_kernel_opt_cpp", "ml_flash_attn_cpp", "ml_hillclimb_opt", "ml_lora_svd_opt",
 )
 
 SUITES = {
+    "v5": ("v5", 1),
+    "v5-cal": ("v5_cal", 1),
+    "v4": ("extreme", 1),
+    "v4-cal": ("extreme_cal", 1),
+    "extreme": ("extreme", 1),
+    "extreme-cal": ("extreme_cal", 1),
+    "coding-polyglot": ("extreme", 1),
+    "ml-kernels": ("extreme", 1),
     "transfer": ("transfer", 4),
     "flash": ("eval", 2), "core": ("eval", 6), "release": ("eval", 20),
     "long": ("eval", 1), "train-long": ("train", 1), "train": ("train", 10),
     "calibration": ("calibration", 5), "holdout": ("holdout", 5),
     "comprehensive": ("comprehensive", 2),
     "hard": ("hard", 1),
-    "extreme": ("extreme", 1),
-    "extreme-cal": ("extreme_cal", 1),
-    "coding-polyglot": ("extreme", 1),
-    "ml-kernels": ("extreme", 1),
     "code-exec": ("comprehensive", 2),
     "safety": ("comprehensive", 2),
     "multilingual": ("comprehensive", 2),
@@ -129,7 +174,7 @@ def catalog(suite):
     return bank
 
 
-DEFAULT_SUITE = "extreme"
+DEFAULT_SUITE = "v5"
 
 
 def generate(suite=DEFAULT_SUITE, seed=42, pairs=None, difficulty=2, turns=16, records=0, families=(),

@@ -247,11 +247,10 @@ class TestLeaderboard(unittest.TestCase):
 
     def test_current_eval_families_have_specific_summary_descriptions(self):
         from microbenchmark.cases import BANK
-        from microbenchmark.leaderboard import load_legacy_v40_results
         results_dir = Path(__file__).resolve().parent.parent / "results"
-        keys = set(BANK["extreme"]) | {
+        keys = set(BANK["extreme"]) | set(BANK["v5"]) | {
             key
-            for entry in (load_results(results_dir) + load_legacy_v40_results(results_dir))
+            for entry in load_results(results_dir)
             for key in (entry.get("domains") or {})
         }
         self.assertTrue(keys)
@@ -332,9 +331,13 @@ class TestLeaderboard(unittest.TestCase):
 
     def test_repo_results_all_valid(self):
         from microbenchmark.leaderboard import (
+            is_v5_entry,
             load_legacy_results,
             load_legacy_v1_results,
             load_legacy_v2_results,
+            load_legacy_v32_results,
+            load_legacy_v31_results,
+            load_legacy_v3_results,
         )
         results_dir = Path(__file__).resolve().parent.parent / "results"
         entries = load_results(results_dir)
@@ -342,31 +345,27 @@ class TestLeaderboard(unittest.TestCase):
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
-        from microbenchmark.leaderboard import (
-            load_legacy_v40_results,
-            load_legacy_v32_results,
-            load_legacy_v31_results,
-            load_legacy_v3_results,
-        )
-        v40 = load_legacy_v40_results(results_dir)
+        v4_live = [e for e in entries if not is_v5_entry(e)]
+        v5_live = [e for e in entries if is_v5_entry(e)]
+        self.assertGreaterEqual(len(v4_live), 48)
+        self.assertTrue(all(e.get("suite_version") == "v4.0" for e in v4_live))
+        self.assertTrue(all(e.get("suite_version") == "v5.0" for e in v5_live))
         v32 = load_legacy_v32_results(results_dir)
         v31 = load_legacy_v31_results(results_dir)
         v3 = load_legacy_v3_results(results_dir)
         v2 = load_legacy_v2_results(results_dir)
         v1 = load_legacy_v1_results(results_dir)
-        self.assertGreaterEqual(len(v40), 48)
         self.assertGreaterEqual(len(v32), 7)
         self.assertGreaterEqual(len(v31), 2)
         self.assertGreaterEqual(len(v2), 14)
         self.assertGreaterEqual(len(v1), 7)
-        self.assertTrue(all(e.get("suite_version") == "v4.0-legacy" for e in v40))
         self.assertTrue(all(e.get("suite_version") == "v3.2-legacy" for e in v32))
         self.assertTrue(all(e.get("suite_version") == "v3.1-legacy" for e in v31))
         self.assertTrue(all(e.get("suite_version") == "v3-legacy" for e in v3))
         self.assertTrue(all(e.get("suite_version") == "v2-legacy" for e in v2))
         self.assertTrue(all(e.get("suite_version") == "v1-legacy" for e in v1))
         legacy = load_legacy_results(results_dir)
-        self.assertEqual(len(legacy), len(v40) + len(v32) + len(v31) + len(v3) + len(v2) + len(v1))
+        self.assertEqual(len(legacy), len(v32) + len(v31) + len(v3) + len(v2) + len(v1))
         html_v2 = render_leaderboard_html(
             v2,
             is_legacy=True,
@@ -480,12 +479,14 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("--judge-url and --judge-model", proc.stderr)
 
-        # 6. `generate <output>` defaults to `extreme` (30 tasks in pure continuous-quality suite)
+        # 6. `generate <output>` defaults to `v5` (30 tasks, 3,000 pts) while `v4` / `extreme` runs 64 tasks
         import json as _json
         import tempfile as _tf
         from microbenchmark.dataset import DEFAULT_SUITE, generate
-        self.assertEqual(DEFAULT_SUITE, "extreme")
+        self.assertEqual(DEFAULT_SUITE, "v5")
         self.assertEqual(len(list(generate())), 30)
+        self.assertEqual(len(list(generate("v4"))), 64)
+        self.assertEqual(len(list(generate("extreme"))), 64)
         with _tf.TemporaryDirectory() as tmp:
             out_mf = str(Path(tmp) / "default.jsonl")
             gp = subprocess.run(
@@ -495,7 +496,7 @@ class TestLeaderboard(unittest.TestCase):
             )
             self.assertEqual(gp.returncode, 0, gp.stderr)
             meta_out = _json.loads(gp.stdout)
-            self.assertEqual(meta_out["suite"], "extreme")
+            self.assertEqual(meta_out["suite"], "v5")
             self.assertEqual(meta_out["tasks"], 30)
 
     def test_radiance_yaml_config_and_lossless_checks(self):

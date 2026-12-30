@@ -2211,13 +2211,16 @@ pub fn query_hybrid_index<F: FnMut(usize) -> f32>(
 
 class TestV5ContinuousOptSuite(unittest.TestCase):
     def test_v5_30_tasks_parity_and_zero_leakage(self):
-        ext = list(generate("extreme", seed=42, pairs=1))
-        cal = list(generate("extreme-cal", seed=42, pairs=1))
+        ext = list(generate("v5", seed=42, pairs=1))
+        cal = list(generate("v5-cal", seed=42, pairs=1))
+        v4 = list(generate("v4", seed=42, pairs=1))
         self.assertEqual(len(ext), 30)
         self.assertEqual(len(cal), 30)
+        self.assertEqual(len(v4), 64)
         self.assertEqual(len({c["domain"] for c in ext}), 15)
         self.assertEqual(len({c["domain"] for c in cal}), 15)
         self.assertFalse({c["domain"] for c in ext} & {c["domain"] for c in cal})
+        self.assertFalse({c["domain"] for c in ext} & {c["domain"] for c in v4})
         self.assertTrue(all(c.get("scoring") == "points" for c in ext))
         self.assertTrue(all(c.get("scoring") == "points" for c in cal))
 
@@ -2233,7 +2236,7 @@ class TestV5ContinuousOptSuite(unittest.TestCase):
         self.assertIsNotNone(check_sql_opt_safety("CREATE INDEX i1 ON t(a);", max_indexes=2))
 
     def test_v5_all_starters_score_zero_and_references_score_high(self):
-        ext = list(generate("extreme", seed=42, pairs=1))
+        ext = list(generate("v5", seed=42, pairs=1))
         agent_refs = {
             ("opt_flash_attn_cpp", 0): ("attn.hpp", _REF_FLASH_ATTN, 35.0),
             ("opt_flash_attn_cpp", 1): ("attn.hpp", _REF_FLASH_ATTN, 35.0),
@@ -2297,7 +2300,7 @@ class TestV5ContinuousOptSuite(unittest.TestCase):
 
     def test_v5_points_metrics_submission_and_leaderboard_rendering(self):
         from microbenchmark.cases import digest
-        ext = list(generate("extreme", seed=42, pairs=1))
+        ext = list(generate("v5", seed=42, pairs=1))
         cfg = {
             "manifest": "v5-test", "seeds": [42], "temperature": 1.0,
             "max_tokens": 131072, "extra": {}, "model": "OptModel", "label": "v5",
@@ -2332,7 +2335,7 @@ class TestV5ContinuousOptSuite(unittest.TestCase):
             self.assertAlmostEqual(ov["total_points"], 2250.0, places=1)
             self.assertAlmostEqual(ov["overall_score"], 75.0, places=2)
             sub = build_submission(
-                rep, model="OptModel", quantization="API", suite="extreme",
+                rep, model="OptModel", quantization="API", suite="v5",
                 backend="antigravity", hardware="cloud", label="v5",
             )
             validate_submission(sub)
