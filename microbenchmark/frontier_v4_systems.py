@@ -843,10 +843,10 @@ This 4-module Python package implements a crash-safe, two-phase Distributed Saga
   3. **Phase 2 (Durable Commit Decision & Roll-Forward)**: Once all steps are reserved, transition `RUNNING -> COMMIT_DECIDED` and log `SAGA_COMMIT_DECISION` to WAL FIRST. Then for each step: log `STEP_COMMITTED`, call `ledger.commit_hold(hold_op)` and `ledger.credit(to, amount, credit_op)`. Finally transition `COMMIT_DECIDED -> COMMITTED`, log `SAGA_COMMITTED`, and return `{"saga_id": saga_id, "status": "COMMITTED", "error": None}`.
   - Note: NEVER catch `CrashInjectedError` — let simulated crashes abort the process mid-execution!
 - `recover() -> dict`:
-  - Rebuilds `self.ledger` from `self.initial_balances`, resets `self.sagas = {}` and `self.compensation_log = []`, reads all valid WAL records via `self.wal.read_records()` (raising `WalCorruptionError` on mid-log corruption, truncating torn tails), and replays `CHECKPOINT` and saga records in order.
+  - Rebuilds `self.ledger` from `self.initial_balances`, resets `self.sagas = {}` and `self.compensation_log = []`, reads all valid WAL records via `self.wal.read_records()` (raising `WalCorruptionError` on mid-log corruption, truncating torn tails), and replays `CHECKPOINT` and saga records in order (replaying historical `STEP_COMPENSATED` records updates ledger/state only and does NOT append to `self.compensation_log`).
   - Then resolves all non-terminal sagas in sorted `saga_id` order:
     - **`COMMIT_DECIDED` -> Roll Forward**: idempotently commit all remaining holds & credits (logging `STEP_COMMITTED` for any step not yet committed), transition to `COMMITTED`, log `SAGA_COMMITTED`.
-    - **`RUNNING` or `COMPENSATING` -> Presumed Abort**: transition to `COMPENSATING` (if `RUNNING`, log `SAGA_COMPENSATING`), compensate all uncompensated reserved steps in **strict LIFO order** (logging `STEP_COMPENSATED`, releasing holds, appending `(saga_id, step_id)` to `self.compensation_log`), transition to `ABORTED`, log `SAGA_ABORTED`.
+    - **`RUNNING` or `COMPENSATING` -> Presumed Abort**: transition to `COMPENSATING` (if `RUNNING`, log `SAGA_COMPENSATING`), compensate ONLY uncompensated reserved steps in **strict LIFO order** (logging `STEP_COMPENSATED` to WAL, releasing holds, appending `(saga_id, step_id)` to `self.compensation_log`), transition to `ABORTED`, log `SAGA_ABORTED`.
   - Returns `{"rolled_forward": int, "aborted": int, "committed_total": int, "aborted_total": int}`.
 - `checkpoint() -> int`:
   - Snapshots `ledger.snapshot()` plus all terminal (`COMMITTED`/`ABORTED`) sagas, collects all WAL records belonging to currently non-terminal sagas so in-doubt sagas remain recoverable, and calls `self.wal.checkpoint(snapshot, active_records)`.
@@ -1338,10 +1338,16 @@ try:
     except CrashInjectedError:
         crashed = True
     buf.crash_after = None
+    pre_recs = WriteAheadLog(DiskBuffer(buf.data)).read_records()
     c2 = SagaCoordinator(init, WriteAheadLog(buf))
     rec = c2.recover()
+    post_recs = WriteAheadLog(DiskBuffer(buf.data)).read_records()
+    new_comp_steps = [r["step_id"] for _, r in post_recs[len(pre_recs):] if r.get("type") == "STEP_COMPENSATED"]
     if (crashed and rec["aborted"] == 1
-            and c2.compensation_log == [("s_half_comp", "k1")]
+            and new_comp_steps == ["k1"]
+            and c2.sagas["s_half_comp"].status == "ABORTED"
+            and c2.sagas["s_half_comp"].compensated_steps == ["k2", "k1"]
+            and c2.compensation_log in ([("s_half_comp", "k1")], [("s_half_comp", "k2"), ("s_half_comp", "k1")])
             and c2.ledger.balances == init
             and c2.ledger.available("A") == {b0}
             and c2.ledger.available("B") == 200):

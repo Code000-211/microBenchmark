@@ -7,6 +7,8 @@
 4. `frontier_de_en_legal`  / `cal_frontier_de_en_legal`  (multilingual: DE<->EN legal/financial precision & Konjunktiv)
 5. `frontier_formal_prose` / `cal_frontier_formal_prose` (creative: multi-invariant executive brief w/ acrostic+lipogram)
 """
+import random
+
 from .cases import BANK
 
 DEFAULT_CAP = 131072
@@ -52,7 +54,7 @@ def _make_omniscience(r, b, cal=False):
     """v5.0 16-question Algebraic Nullspace, Modular/CRT & Integer-Pinching Identifiability Audit
     (8 uniquely determined exact integers + 8 subtle ABSTAIN, mathematically self-verified)."""
     if b == 1:
-        r.randrange(1, 1000)
+        r = random.Random(f"omni-v1:{r.getrandbits(64)}")
     names = ["A", "B", "C", "D", "E", "F"]
     # True integer state for the 6-variable rank-4 linear system
     x0 = [r.randrange(12, 48) for _ in range(6)]
@@ -243,7 +245,7 @@ def _make_briefcase(r, b, cal=False):
     3-stage chained EUR amendment, double rescission, 2-hop transfer chain + vetoed transfer,
     deferred drafts, and 3 unresolved policy contradictions mixed with 2 superseded policy updates."""
     if b == 1:
-        r.randrange(1, 1000)
+        r = random.Random(f"briefcase-v1:{r.getrandbits(64)}")
     depts = (
         (["R&D", "Infra", "Security", "Ops", "Platform"] if b == 0 else ["ML", "Cloud", "SecOps", "Data", "Core"])
         if not cal
@@ -367,7 +369,7 @@ def cal_aa_briefcase_audit(r, b, d):
 
 def _make_adv_tool_chain(r, b, cal=False):
     if b == 1:
-        r.randrange(1, 1000)
+        r = random.Random(f"advtool-v1:{r.getrandbits(64)}")
     svc_pool = (["vault-api", "ledger-core", "auth-edge"] if b == 0 else ["signer-svc", "token-mint", "audit-gw"]) if not cal else (["kms-node", "pay-router", "id-broker"] if b == 0 else ["hsm-proxy", "cert-ca", "policy-gw"])
     svc = r.choice(svc_pool)
     inc_id = f"INC-{r.randrange(4100, 6500) if b == 0 else r.randrange(6501, 8900)}"

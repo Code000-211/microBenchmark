@@ -1904,7 +1904,8 @@ class TestV4FrontierSuite(unittest.TestCase):
         cal = list(generate("extreme-cal", seed=42, pairs=1))
         for cases, pref in ((ext, ""), (cal, "cal_")):
             for dom in (pref + "aa_briefcase_audit", pref + "aa_omniscience_cal"):
-                for c in [x for x in cases if x["domain"] == dom]:
+                pair = [x for x in cases if x["domain"] == dom]
+                for c in pair:
                     self.assertTrue(grade(c, json.dumps(c["gold"])), f"gold failed for {dom}[{c['variant']}]")
                     if "briefcase" in dom:
                         self.assertEqual(len(c["gold"]["final_usd"]), 5)
@@ -1914,6 +1915,11 @@ class TestV4FrontierSuite(unittest.TestCase):
                         self.assertEqual(len(c["gold"]), 16)
                         self.assertEqual(sum(1 for v in c["gold"].values() if v == "ABSTAIN"), 8)
                         self.assertEqual(sum(1 for v in c["gold"].values() if isinstance(v, int)), 8)
+                # Ensure v0 and v1 do not couple onto the same RNG stream
+                if "briefcase" in dom:
+                    self.assertNotEqual(pair[0]["gold"]["total_usd"], pair[1]["gold"]["total_usd"])
+                else:
+                    self.assertNotEqual(pair[0]["gold"], pair[1]["gold"])
 
 
 if __name__ == "__main__":
