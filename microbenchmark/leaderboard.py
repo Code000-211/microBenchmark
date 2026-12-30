@@ -2194,27 +2194,11 @@ _LB_JS = r"""
   }
   function aaBaseModel(e) { return aaModelParts(e).base; }
   function aaEffort(e) { return aaModelParts(e).effort; }
-  function aaRunLabel(e, compact) {
-    const parts = aaModelParts(e);
-    let base = parts.base;
-    let quant = String(e.quantization || 'API');
-    if (!compact) return base + ' · ' + parts.effort + ' · ' + quant;
-    base = base
-      .replace(/^DeepSeek-V4\.1-Flash-1214/i, 'DS V4.1 1214')
-      .replace(/^DeepSeek-V4\.1-Flash/i, 'DS V4.1')
-      .replace(/^Muse-Glimmer-1\.5-30B/i, 'Muse 30B')
-      .replace(/^NemoChonk-Flash-422B/i, 'Nemo Flash')
-      .replace(/^NemoChonk-Nano-95B-A7B-Preview/i, 'Nemo 95B Prev')
-      .replace(/^NemoChonk-Nano-95B-A7B-Uncensored/i, 'Nemo 95B Unc')
-      .replace(/^nemochonk-nano-95b-v1-next/i, 'Nemo 95B Next')
-      .replace(/^NemoChonk-Nano-95B/i, 'Nemo 95B')
-      .replace(/^Qwen4-35B-A3B/i, 'Qwen4 35B')
-      .replace(/^Qwen3\.8-Flash-Next/i, 'Qwen3.8 Flash')
-      .replace(/^Agent-Venus-125BA6B/i, 'Agent Venus')
-      .replace(/-Uncensored/gi, ' Unc')
-      .replace(/-Preview/gi, ' Prev');
+  function aaCompactQuant(rawQuant) {
+    let quant = String(rawQuant || 'API');
     const cast = /opencast|CAST v3/i.test(quant);
     quant = quant
+      .replace(/^KTQ-v1-Next[- ]/i, 'KTQ ')
       .replace(/^KTQ-v1[- ]/i, 'KTQ ')
       .replace(/^KTQ-/i, 'KTQ ')
       .replace(/^IQ2R-V4-M.*/i, 'IQ2R M')
@@ -2230,8 +2214,30 @@ _LB_JS = r"""
       .replace(/\s*\+.*$/, '')
       .trim();
     if (cast && !/CAST/i.test(quant)) quant += ' CAST';
-    if (base.length > 18) base = base.slice(0, 17) + '…';
     if (quant.length > 14) quant = cast ? quant.slice(0, 8).trim() + ' CAST' : quant.slice(0, 13) + '…';
+    return quant || 'API';
+  }
+
+  function aaRunLabel(e, compact) {
+    const parts = aaModelParts(e);
+    let base = parts.base;
+    if (!compact) return base + ' · ' + parts.effort + ' · ' + String(e.quantization || 'API');
+    base = base
+      .replace(/^DeepSeek-V4\.1-Flash-1214/i, 'DS V4.1 1214')
+      .replace(/^DeepSeek-V4\.1-Flash/i, 'DS V4.1')
+      .replace(/^Muse-Glimmer-1\.5-30B/i, 'Muse 30B')
+      .replace(/^NemoChonk-Flash-422B/i, 'Nemo Flash')
+      .replace(/^NemoChonk-Nano-95B-A7B-Preview/i, 'Nemo 95B Prev')
+      .replace(/^NemoChonk-Nano-95B-A7B-Uncensored/i, 'Nemo 95B Unc')
+      .replace(/^nemochonk-nano-95b-v1-next/i, 'Nemo 95B Next')
+      .replace(/^NemoChonk-Nano-95B/i, 'Nemo 95B')
+      .replace(/^Qwen4-35B-A3B/i, 'Qwen4 35B')
+      .replace(/^Qwen3\.8-Flash-Next/i, 'Qwen3.8 Flash')
+      .replace(/^Agent-Venus-125BA6B/i, 'Agent Venus')
+      .replace(/-Uncensored/gi, ' Unc')
+      .replace(/-Preview/gi, ' Prev');
+    const quant = aaCompactQuant(e.quantization);
+    if (base.length > 18) base = base.slice(0, 17) + '…';
     const effort = parts.effort === 'Default' ? '' : ' · ' + parts.effort;
     return base + effort + ' · ' + quant;
   }
@@ -2279,17 +2285,29 @@ _LB_JS = r"""
     else effMax = Math.ceil(rawMaxEff / 5) * 5;
     const ptsMax = maxPointsSuite;
 
-    const horizontalLabels = rows.length <= 7;
-    const padL = 70, padR = 64, top = 56, baseline = 280, plotH = baseline - top;
-    const minSlot = horizontalLabels ? 150 : 84;
-    const w = Math.max(1060, rows.length * minSlot + padL + padR);
-    const h = horizontalLabels ? 344 : 432;
-    const plotW = w - padL - padR;
-    const slot = plotW / rows.length;
-    const wPts = Math.min(48, Math.max(17, slot * 0.22));
-    const wEff = Math.min(36, Math.max(14, slot * 0.17));
-    const pairGap = Math.min(10, Math.max(7, slot * 0.06));
+    const n = rows.length;
+    const horizontalLabels = n <= 6;
+    const rotAngle = n <= 10 ? -42 : (n <= 16 ? -48 : (n <= 22 ? -54 : -58));
+    const rotFont = n <= 10 ? 10 : (n <= 16 ? 9 : (n <= 22 ? 8.5 : 8));
+    const maxRotChars = n <= 10 ? 34 : (n <= 16 ? 30 : (n <= 22 ? 26 : 22));
+    const padR = 64, top = 56, baseline = 276, plotH = baseline - top;
+    const minSlot = horizontalLabels ? 150 : (n <= 22 ? 42 : 44);
+    let padL = 70;
+    let w = Math.max(1060, n * minSlot + padL + padR);
+    let slot = (w - padL - padR) / n;
+    if (!horizontalLabels) {
+      const estLeftReach = maxRotChars * rotFont * 0.50 * Math.cos(Math.abs(rotAngle) * Math.PI / 180);
+      padL = Math.max(70, Math.min(138, Math.ceil(estLeftReach - slot / 2 + 16)));
+      w = Math.max(1060, n * minSlot + padL + padR);
+      slot = (w - padL - padR) / n;
+    }
+    const h = horizontalLabels ? 338 : (n <= 10 ? 416 : 430);
+    const wPts = Math.min(44, Math.max(9, slot * 0.25));
+    const wEff = Math.min(32, Math.max(7, slot * 0.19));
+    const pairGap = Math.min(9, Math.max(3, slot * 0.055));
     const pairTotal = wPts + pairGap + wEff;
+    const barRx = slot >= 75 ? 3 : (slot >= 45 ? 2 : 1.5);
+    const strokeEff = slot >= 55 ? 1.4 : 1.1;
 
     const seenProviders = new Map();
     rows.forEach(r => {
@@ -2327,8 +2345,14 @@ _LB_JS = r"""
         '<text class="aa-axis-tick" x="' + (w - padR + 10) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="start">' + eTick + '</text>';
     });
 
-    const ptsFont = rows.length <= 8 ? 12 : 10;
-    const effFont = rows.length <= 8 ? 11.5 : 9.5;
+    const ptsFont = n <= 4 ? 12 : (n <= 6 ? 11 : (n <= 9 ? 10 : (n <= 13 ? 9 : (n <= 18 ? 8 : 7.5))));
+    const effFont = n <= 4 ? 11 : (n <= 6 ? 10 : (n <= 9 ? 9 : (n <= 13 ? 8 : (n <= 18 ? 7.5 : 7))));
+    const lblFont = n <= 4 ? 12 : (n === 5 ? 11 : 10);
+    const subFont = n <= 4 ? 10 : (n === 5 ? 9.5 : 8.5);
+    const maxModelChars = Math.max(12, Math.floor((slot - 14) / (lblFont * 0.56)));
+    const maxSubChars = Math.max(14, Math.floor((slot - 14) / (subFont * 0.61)));
+    const valNudge = Math.max(2, Math.min(4.5, slot * 0.05));
+
     rows.forEach((row, i) => {
       const cx = padL + slot * i + slot / 2;
       const xPtsL = cx - pairTotal / 2;
@@ -2345,35 +2369,43 @@ _LB_JS = r"""
       const rectYPts = ptsClamped === 0 ? baseline - 1 : yPts;
       const rectYEff = effClamped === 0 ? baseline - 1 : yEff;
 
-      const ptsTxt = rows.length <= 10
+      const ptsTxt = n <= 8
         ? row.pts.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-        : Math.round(row.pts).toLocaleString('en-US');
-      const effTxt = rows.length <= 8 ? row.eff.toFixed(2) : row.eff.toFixed(1);
+        : (n <= 13 ? Math.round(row.pts).toLocaleString('en-US') : String(Math.round(row.pts)));
+      const effTxt = n <= 8 ? row.eff.toFixed(2) : row.eff.toFixed(1);
       const tip = aaRunLabel(row.e, false) + ' · Total Points: ' + fmtPts(row.pts, ptsMax) +
         ' · Token Efficiency: ' + row.eff.toFixed(2) + ' · Mean Tokens: ' + fmtTok(row.tok) +
         (row.e._pareto ? ' · Pareto-optimal' : '');
 
-      const closeY = !horizontalLabels && Math.abs(yPts - yEff) < 16;
-      const xPtsLbl = closeY ? (xPtsC - 4) : xPtsC;
-      const xEffLbl = closeY ? (xEffC + 4) : xEffC;
+      const closeY = slot < 120 && Math.abs(yPts - yEff) < (ptsFont + 6);
+      const xPtsLbl = closeY ? (xPtsC - valNudge) : xPtsC;
+      const xEffLbl = closeY ? (xEffC + valNudge) : xEffC;
+      const valGap = n <= 9 ? 7 : 5;
       svg += '<g class="v5-hero-group lb-click" data-idx="' + row.e._idx + '" data-hidx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (cx - slot / 2).toFixed(2) + '" y="' + top + '" width="' + slot.toFixed(2) + '" height="' + (h - top) + '" fill="transparent"/>' +
-        '<rect class="aa-bar-rect v5-hero-pts-bar" x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + hPts.toFixed(2) + '" rx="3" fill="' + row.provider.color + '"/>' +
-        '<text class="v5-hero-val-pts" x="' + xPtsLbl.toFixed(2) + '" y="' + Math.max(44, yPts - 8).toFixed(2) + '" font-size="' + ptsFont + '" text-anchor="middle">' + ptsTxt + '</text>' +
-        '<rect x="' + xEffL.toFixed(2) + '" y="' + rectYEff.toFixed(2) + '" width="' + wEff.toFixed(2) + '" height="' + hEff.toFixed(2) + '" rx="3" fill="url(#v5-hatch-' + esc(row.provider.key) + ')" stroke="' + row.provider.color + '" stroke-width="1.4"/>' +
-        '<text class="v5-hero-val-eff" x="' + xEffLbl.toFixed(2) + '" y="' + Math.max(44, yEff - 8).toFixed(2) + '" font-size="' + effFont + '" text-anchor="middle">' + effTxt + '</text>';
+        '<rect class="aa-bar-rect v5-hero-pts-bar" x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + hPts.toFixed(2) + '" rx="' + barRx + '" fill="' + row.provider.color + '"/>' +
+        '<text class="v5-hero-val-pts" x="' + xPtsLbl.toFixed(2) + '" y="' + Math.max(44, yPts - valGap).toFixed(2) + '" style="font-size:' + ptsFont + 'px" text-anchor="middle">' + ptsTxt + '</text>' +
+        '<rect x="' + xEffL.toFixed(2) + '" y="' + rectYEff.toFixed(2) + '" width="' + wEff.toFixed(2) + '" height="' + hEff.toFixed(2) + '" rx="' + barRx + '" fill="url(#v5-hatch-' + esc(row.provider.key) + ')" stroke="' + row.provider.color + '" stroke-width="' + strokeEff + '"/>' +
+        '<text class="v5-hero-val-eff" x="' + xEffLbl.toFixed(2) + '" y="' + Math.max(44, yEff - valGap).toFixed(2) + '" style="font-size:' + effFont + 'px" text-anchor="middle">' + effTxt + '</text>';
 
       if (horizontalLabels) {
         const cleanModel = String(row.e.model || '').replace(/\s*\(Antigravity\)/gi, '').trim();
-        const dispModel = cleanModel.length > 26 ? cleanModel.slice(0, 25) + '…' : cleanModel;
-        const quantStr = String(row.e.quantization || 'API');
-        const subMeta = quantStr + ' · ' + fmtTok(row.tok) + ' tok';
-        svg += '<text class="v5-hero-lbl" x="' + cx.toFixed(2) + '" y="' + (baseline + 22) + '" text-anchor="middle">' + esc(dispModel) + '</text>' +
-          '<text class="v5-hero-sub" x="' + cx.toFixed(2) + '" y="' + (baseline + 39) + '" text-anchor="middle">' + esc(subMeta) +
+        const dispModel = cleanModel.length > maxModelChars ? cleanModel.slice(0, maxModelChars - 1) + '…' : cleanModel;
+        const shortQ = aaCompactQuant(row.e.quantization);
+        const tokPart = fmtTok(row.tok);
+        const paretoExtra = row.e._pareto ? ' · Pareto' : '';
+        let subMeta = shortQ + ' · ' + tokPart + ' tok';
+        if (subMeta.length + paretoExtra.length > maxSubChars) subMeta = shortQ + ' · ' + tokPart;
+        const availMeta = Math.max(8, maxSubChars - paretoExtra.length);
+        if (subMeta.length > availMeta) subMeta = subMeta.slice(0, availMeta - 1) + '…';
+        svg += '<text class="v5-hero-lbl" x="' + cx.toFixed(2) + '" y="' + (baseline + 20) + '" style="font-size:' + lblFont + 'px" text-anchor="middle">' + esc(dispModel) + '</text>' +
+          '<text class="v5-hero-sub" x="' + cx.toFixed(2) + '" y="' + (baseline + 35) + '" style="font-size:' + subFont + 'px" text-anchor="middle">' + esc(subMeta) +
           (row.e._pareto ? ' · <tspan fill="var(--pos)" font-weight="650">Pareto</tspan>' : '') + '</text>';
       } else {
-        const labelY = baseline + 14;
-        svg += '<text class="aa-bar-label" x="' + cx.toFixed(2) + '" y="' + labelY + '" text-anchor="end" transform="rotate(-52 ' + cx.toFixed(2) + ' ' + labelY + ')">' + esc(aaRunLabel(row.e, true)) + '</text>';
+        const labelY = baseline + 13;
+        let rotLbl = aaRunLabel(row.e, true);
+        if (rotLbl.length > maxRotChars) rotLbl = rotLbl.slice(0, maxRotChars - 1) + '…';
+        svg += '<text class="aa-bar-label" x="' + cx.toFixed(2) + '" y="' + labelY + '" style="font-size:' + rotFont + 'px" text-anchor="end" transform="rotate(' + rotAngle + ' ' + cx.toFixed(2) + ' ' + labelY + ')">' + esc(rotLbl) + '</text>';
       }
       svg += '</g>';
     });
@@ -3059,10 +3091,14 @@ _LB_JS = r"""
     const fractions = scaleMax % 2 === 0 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
     const effFractions = effScaleMax % 2 === 0 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
     const ticks = effFractions.map(fraction => fraction * effScaleMax);
-    // Compact slots and steeper run labels fit more bars without collisions.
+    // Scale bar width and label/value typography smoothly as run count grows.
+    const nRows = rows.length;
     const minSlot = 26, w = Math.max(480, rows.length * minSlot + left + right), h = 390;
-    const slot = (w - left - right) / rows.length;
-    const barW = Math.min(22, Math.max(6, slot * 0.62));
+    const slot = (w - left - right) / nRows;
+    const barW = Math.min(22, Math.max(6, slot * 0.60));
+    const valFont = nRows <= 8 ? 9.5 : (nRows <= 14 ? 8.5 : (nRows <= 22 ? 7.5 : 7));
+    const lblFont = nRows <= 8 ? 10 : (nRows <= 14 ? 9 : (nRows <= 22 ? 8 : 7.5));
+    const maxLblChars = nRows <= 10 ? 32 : (nRows <= 18 ? 27 : 23);
     let svg = '<svg class="aa-chart-svg" viewBox="0 0 ' + w + ' ' + h + '" style="min-width:' + w + 'px" role="img" aria-label="' + esc(bench.label + ', sorted best to worst') + '">';
     svg += '<text class="aa-chart-unit" x="16" y="18">' + effUnitLabel + '</text>';
     ticks.forEach(tick => {
@@ -3085,11 +3121,13 @@ _LB_JS = r"""
       const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + tipVal + (row.n ? ' · n=' + row.n : '');
       const barTxt = (isPointsSuite && (bench.kind === 'overall' || bench.kind === 'category')) ? String(Math.round(displayValue)) : displayValue.toFixed(1);
       const labelY = baseline + 13;
+      let runLbl = aaRunLabel(row.e, true);
+      if (runLbl.length > maxLblChars) runLbl = runLbl.slice(0, maxLblChars - 1) + '…';
       svg += '<g class="aa-bar lb-click" data-idx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (x - slot / 2) + '" y="' + top + '" width="' + slot + '" height="' + (baseline - top + 8) + '" fill="transparent"/>' +
         '<rect class="aa-bar-rect" x="' + (x - barW / 2).toFixed(2) + '" y="' + rectY.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + rectH.toFixed(2) + '" rx="2" fill="' + provider.color + '"/>' +
-        '<text class="aa-bar-value" x="' + x.toFixed(2) + '" y="' + valueY.toFixed(2) + '" text-anchor="middle">' + barTxt + '</text>' +
-        '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(aaRunLabel(row.e, true)) + '</text></g>';
+        '<text class="aa-bar-value" x="' + x.toFixed(2) + '" y="' + valueY.toFixed(2) + '" style="font-size:' + valFont + 'px" text-anchor="middle">' + barTxt + '</text>' +
+        '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" style="font-size:' + lblFont + 'px" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(runLbl) + '</text></g>';
     });
     svg += '</svg>';
     return '<section class="aa-chart-card' + (bench.featured ? ' aa-chart-featured' : '') + '">' + head + '<div class="aa-chart-scroll">' + svg + '</div></section>';
