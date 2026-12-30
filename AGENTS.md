@@ -16,7 +16,7 @@ This file gives coding and evaluation agents the exact layout, commands, invaria
   - `code_exec.py` & `polyglot_exec.py` — Sandboxed Python/C++20/Rust/Go/TS/SQL evaluators forwarding continuous `score` (`0..100`), `metric_name`, `metric_value`, and `speedup`.
   - `agent_harness.py` — Multi-turn scoped workspace (`list_files`, `read_file`, `write_file`, `run_check`, `submit`; `max_agent_turns = 5` in `v5`).
   - `leaderboard.py` & `html_report.py` — Submission builder/validator (`CURRENT_SUITE_VERSION = "v5.0"`, `LIVE_V4_VERSION = "v4.0"`, `is_v5_entry()`) and offline HTML generator.
-- `scripts/build_site.py` — Rebuilds all `docs/*.html` pages from `results/` (`docs/index.html` = live `v4.0`, `docs/v5.html` = live `v5.0`, plus `legacy-v3.2..v1.html` and `report.html`).
+- `scripts/build_site.py` — Rebuilds all `docs/*.html` pages from `results/` (`docs/index.html` = live `v5.0`, `docs/v4.html` = live `v4.0`, plus `legacy-v3.2..v1.html` and `report.html`).
 - `results/` — Official leaderboard JSON submissions:
   - `results/*.json` — **BOTH live `v5.0` (`suite: "v5"`, `scoring_mode: "points"`, 30 tasks / 3,000 pts) AND live `v4.0` (`suite: "v4"` or `"extreme"`, 64 tasks).** Routed automatically via `is_v5_entry()`.
   - `results/legacy-v3.2/`, `legacy-v3.1/`, `legacy-v3/`, `legacy-v2/`, `legacy/` — Archived older snapshots.

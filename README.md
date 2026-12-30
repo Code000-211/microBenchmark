@@ -1,6 +1,6 @@
 # microBenchmark (`v5.0` & `v4.0` — Live Dual-Suite LLM Benchmark)
 
-**[Live `v4.0` Leaderboard (64 Tasks)](https://code000-211.github.io/microBenchmark/)** · **[Live `v5.0` Leaderboard (30 Opt Tasks · 3,000 Pts)](https://code000-211.github.io/microBenchmark/v5.html)** · **[Legacy `v3.2`](https://code000-211.github.io/microBenchmark/legacy-v3.2.html)** · **[Legacy `v3.1`](https://code000-211.github.io/microBenchmark/legacy-v3.1.html)** · **[Legacy `v2`](https://code000-211.github.io/microBenchmark/legacy-v2.html)** · **[Legacy `v1`](https://code000-211.github.io/microBenchmark/legacy-v1.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
+**[Live `v5.0` Leaderboard (30 Opt Tasks · 3,000 Pts)](https://code000-211.github.io/microBenchmark/)** · **[Live `v4.0` Leaderboard (64 Tasks)](https://code000-211.github.io/microBenchmark/v4.html)** · **[Legacy `v3.2`](https://code000-211.github.io/microBenchmark/legacy-v3.2.html)** · **[Legacy `v3.1`](https://code000-211.github.io/microBenchmark/legacy-v3.1.html)** · **[Legacy `v2`](https://code000-211.github.io/microBenchmark/legacy-v2.html)** · **[Legacy `v1`](https://code000-211.github.io/microBenchmark/legacy-v1.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
 
 A zero-dependency, contamination-free LLM benchmark shipping **two complementary live suites side-by-side** in the CLI and on the leaderboard:
 
@@ -49,7 +49,7 @@ python3 -m microbenchmark report stock.jsonl \
 python3 -m microbenchmark compare stock.jsonl cand.jsonl --table
 python3 -m microbenchmark compare stock.jsonl cand.jsonl --json-out cmp.json --html-out cmp.html
 
-# Rebuild docs/ from results/*.json (builds both live v4.0 index.html and live v5.0 v5.html)
+# Rebuild docs/ from results/*.json (builds live v5.0 index.html and live v4.0 v4.html)
 python3 scripts/build_site.py
 ```
 
@@ -74,8 +74,8 @@ python3 -m microbenchmark generate v5 subset.jsonl \
 ## Leaderboard submissions
 
 Both live tracks live in `results/*.json` and are routed automatically by `scripts/build_site.py`:
-- **Live `v5.0` (30 tasks · 3,000 max pts):** https://code000-211.github.io/microBenchmark/v5.html (`suite: "v5"`, `scoring_mode: "points"`)
-- **Live `v4.0` (64 tasks · Frontier + Vision):** https://code000-211.github.io/microBenchmark/ (`suite: "v4"` or `"extreme"`)
+- **Live `v5.0` (30 tasks · 3,000 max pts):** https://code000-211.github.io/microBenchmark/ (`suite: "v5"`, `scoring_mode: "points"`)
+- **Live `v4.0` (64 tasks · Frontier + Vision):** https://code000-211.github.io/microBenchmark/v4.html (`suite: "v4"` or `"extreme"`)
 - **Legacy (`v3.2`, `v3.1`, `v3.0`, `v2`, `v1`):** accessible via the Legacy dropdown (`results/legacy-v3.2/`, `results/legacy-v3.1/`, `results/legacy-v3/`, `results/legacy-v2/`, `results/legacy/`)
 
 Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md), [results/SCHEMA.md](results/SCHEMA.md), and [AGENTS.md](AGENTS.md)).
