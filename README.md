@@ -1,6 +1,6 @@
 # microBenchmark
 
-**[Live Leaderboard (`v5.0` · 56 Frontier tasks)](https://code000-211.github.io/microBenchmark/)** · **[Legacy `v4.0`](https://code000-211.github.io/microBenchmark/legacy-v4.0.html)** · **[Legacy `v3.2`](https://code000-211.github.io/microBenchmark/legacy-v3.2.html)** · **[Legacy `v3.1`](https://code000-211.github.io/microBenchmark/legacy-v3.1.html)** · **[Legacy `v2`](https://code000-211.github.io/microBenchmark/legacy-v2.html)** · **[Legacy `v1`](https://code000-211.github.io/microBenchmark/legacy-v1.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
+**[Live Leaderboard (`v4.0` · 64 Frontier tasks)](https://code000-211.github.io/microBenchmark/)** · **[Legacy `v3.2`](https://code000-211.github.io/microBenchmark/legacy-v3.2.html)** · **[Legacy `v3.1`](https://code000-211.github.io/microBenchmark/legacy-v3.1.html)** · **[Legacy `v2`](https://code000-211.github.io/microBenchmark/legacy-v2.html)** · **[Legacy `v1`](https://code000-211.github.io/microBenchmark/legacy-v1.html)** · **[Latest Report](https://code000-211.github.io/microBenchmark/report.html)** · **[Submit a Result](CONTRIBUTING.md)**
 
 A zero-dependency, contamination-free frontier benchmark suite built to answer three practical questions before you burn an afternoon of GPU time:
 
@@ -10,21 +10,15 @@ A zero-dependency, contamination-free frontier benchmark suite built to answer t
 
 Every task is generated deterministically in pure Python stdlib and graded against exact math, isolated compilers/runtimes (`g++`, `rustc -D warnings` with `#![forbid(unsafe_code)]`, `go test -race`, Node 22 native TypeScript, Python `python -I`, SQLite), interleaved `-O2`/`-O3` A/B kernel timing, or strict structural checks. No LLM-as-judge required.
 
-## What's new in `v5.0` (Anti-Saturation Frontier Suite)
+## What's new in `v4.0` (Frontier Suite)
 
-- **56 high-signal unsaturated Frontier tasks** (`28 families × 2 paired variants`), plus `extreme-cal` — a 100% disjoint 56-task calibration mirror enforced by `audit`. All 48 previous `v4.0` submissions (plus `v3.2`, `v3.1`, `v3.0`, `v2`, and `v1`) are preserved in the Legacy dropdown.
-- **Retired 5 saturated / 0%-signal families** (`aa_tool_adversarial`, `tb_build_crypt_debug`, `tb_linux_forensics`, `frontier_de_en_legal`, `vision_circuit_plot`) and **hardened 4 saturated families + added 1 multi-file distributed systems family**:
-  - **`tb_distributed_saga` (`agentic_tools`, 4-file Python repo):** WAL CRC32 framing + torn-tail truncation + monotonic checkpoint compaction, two-phase idempotent ledger holds, LIFO compensation state machine, and presumed-abort / roll-forward crash recovery across 6 coupled cross-file bugs.
-  - **`fc_sql_mvcc_window` (SQLite):** Split-adjusted FIFO realized PnL + remaining cost basis (v0) and condensed SCC-DAG longest-path weight in pure recursive SQL (v1).
-  - **`fc_py_jit_vm` (Python):** Stack bytecode VM with multi-level upvalue forwarding and full `TRY/CATCH/FINALLY` cross-frame unwinding with `RET` interception/override.
-  - **`aa_briefcase_audit` (`grounding`):** 36 shuffled corporate memos, 5 departments, 3 currencies, date-gated FX locks, 3-stage chained EUR amendment, double rescission, 2-hop transfer chain + vetoed proposal, and 3 unresolved policy contradictions mixed with 2 superseded policy updates.
-  - **`aa_omniscience_cal` (`safety`):** 16-question algebraic nullspace (rank-4 in 6 unknowns), CRT/non-coprime modular, quadratic-residue, and tight integer-bound pinching identifiability audit (8 exact integers + 8 subtle `ABSTAIN`).
-- **Polyglot FrontierCode (6 languages, 24/56 = 43% of the suite):**
-  - **C++20 (6 tasks):** MVCC + Serializable Snapshot Isolation (SSI) with SQL savepoints & range-scan phantom detection (`fc_mvcc_btree`), plus 4 DeepRSI C++20 LLM kernel tasks.
+- **64 high-signal Frontier tasks** (`32 families × 2 paired variants`), plus `extreme-cal` — a 100% disjoint 64-task calibration mirror enforced by `audit`. Previous `v3.2`, `v3.1`, `v3.0`, `v2`, and `v1` submissions are preserved in the Legacy dropdown.
+- **Polyglot FrontierCode (6 languages, 28/64 = 44% of the suite):**
+  - **C++20 (8 tasks):** MVCC + Serializable Snapshot Isolation (SSI) with SQL savepoints & range-scan phantom detection (`fc_mvcc_btree`), big-endian streaming wire-protocol + 64-bit anti-replay sliding window (`tb_build_crypt_debug`), plus 4 DeepRSI C++20 LLM kernel tasks.
   - **Rust (4 tasks, `#![forbid(unsafe_code)]`):** CFG dominators, dominance frontiers & Wegman-Zadeck SCCP (`fc_ssa_compiler`), lifetimes & arena allocator (`rust_lifetimes_arena`).
   - **Go (2 tasks, `go test -race`):** Raft §5.3–5.4 + Figure 8 consensus (`fc_raft_consensus`).
-  - **Python (10 tasks):** Multi-level upvalue & `TRY/CATCH/FINALLY` bytecode VM (`fc_py_jit_vm`), CDCL SAT & stratified Datalog (`py_cdcl_datalog`), 4-file distributed saga WAL recovery (`tb_distributed_saga`), plus 4 DeepRSI ML tasks.
-  - **TypeScript (2 tasks) & SQL / SQLite (2 tasks):** Coinductive equirecursive subtyping (`fc_ts_typechecker`), split-adjusted FIFO + SCC-DAG longest-path SQL (`fc_sql_mvcc_window`).
+  - **Python (10 tasks):** Closure/upvalue + exception-unwinding bytecode VM (`fc_py_jit_vm`), CDCL SAT & stratified Datalog (`py_cdcl_datalog`), multi-shard billing forensics (`tb_linux_forensics`), plus 4 DeepRSI ML tasks.
+  - **TypeScript (2 tasks) & SQL / SQLite (2 tasks):** Coinductive equirecursive subtyping (`fc_ts_typechecker`), FIFO tax-lot accounting & recursive SCCs (`fc_sql_mvcc_window`).
 - **DeepRSI ML & LLM Kernels (`ml_kernels`, 8 tasks):**
   - **C++20 LLM Kernels:** Causal RoPE FlashAttention beating an *already pre-rotated* baseline (`>= 4.5×/5.0×` via AVX2/FMA, `ml_flash_attn_cpp`) and Fused INT4 SwiGLU/GEMV inference kernel (`>= 13.5×`, `ml_kernel_opt_cpp`).
   - **Scientific ML Discovery (pure Python stdlib):** Unknown-DGP sparse non-linear outlier regression (`R² >= 0.94`) & structural-break harmonic time-series forecasting (`NRMSE <= 0.16`, `ml_lora_svd_opt`), plus unknown-DGP ML hillclimbing (`ml_hillclimb_opt`).
@@ -55,7 +49,7 @@ Every task is generated deterministically in pure Python stdlib and graded again
 python3 -m microbenchmark check-env
 python3 -m microbenchmark list
 
-# Generate the full 56-task 'extreme' v5.0 manifest (default suite)
+# Generate the full 64-task 'extreme' v4.0 manifest (default suite)
 python3 -m microbenchmark generate extreme tasks.jsonl --seed 42
 
 # Run against any OpenAI-compatible endpoint (2 seeds by default, LoopGuard ON; --no-cap to omit max_tokens)
@@ -75,11 +69,11 @@ python3 scripts/build_site.py
 
 ## Running Specific Tasks, Categories, or Languages
 
-You don't have to run all 56 tasks when testing or iterating locally — `generate` supports filtering by **category**, **language**, **exact task family**, or **text-only**:
+You don't have to run all 64 tasks when testing or iterating locally — `generate` supports filtering by **category**, **language**, **exact task family**, or **text-only**:
 
 ```bash
 # 1. Filter by category (--categories)
-# Available: coding_exec ml_kernels math_science reasoning multimodal agentic_tools grounding safety creative
+# Available: coding_exec ml_kernels math_science reasoning multimodal agentic_tools grounding safety multilingual creative
 python3 -m microbenchmark generate extreme ml_and_code.jsonl \
   --categories ml_kernels coding_exec --seed 42
 
@@ -104,14 +98,14 @@ python3 -m microbenchmark run subset.jsonl out.jsonl \
   --base-url http://127.0.0.1:8098/v1 --model your-model --label test --allow-exec --seeds 42
 ```
 
-*(Filtered manifests are for fast local testing and debugging — official leaderboard PR submissions require the full 56-task `extreme` manifest.)*
+*(Filtered manifests are for fast local testing and debugging — official leaderboard PR submissions require the full 64-task `extreme` manifest.)*
 
 ### Recommended run presets
 
 Match `--workers` to your server's parallel slots (`max_slots`). Bump `--timeout` up from the `120s` default if your model thinks for a long time inside `<think>…</think>`.
 
 ```bash
-# Standard v5.0 run (2 seeds, temp=1.0, 128k cap, LoopGuard ON, 4 parallel requests)
+# Standard v4.0 run (2 seeds, temp=1.0, 128k cap, LoopGuard ON, 4 parallel requests)
 python3 -m microbenchmark run tasks.jsonl run.jsonl \
   --base-url http://127.0.0.1:8098/v1 --model your-model \
   --label stock --allow-exec --workers 4 --timeout 600
@@ -132,8 +126,8 @@ python3 -m microbenchmark run tasks.jsonl run.jsonl \
 
 ## Leaderboard submissions
 
-- **Current (`v5.0` · 56 tasks):** https://code000-211.github.io/microBenchmark/ (`results/*.json`)
-- **Legacy (`v4.0`, `v3.2`, `v3.1`, `v3.0`, `v2`, `v1`):** accessible via the Legacy dropdown (`results/legacy-v4.0/`, `results/legacy-v3.2/`, `results/legacy-v3.1/`, `results/legacy-v3/`, `results/legacy-v2/`, `results/legacy/`)
+- **Current (`v4.0` · 64 tasks):** https://code000-211.github.io/microBenchmark/ (`results/*.json`)
+- **Legacy (`v3.2`, `v3.1`, `v3.0`, `v2`, `v1`):** accessible via the Legacy dropdown (`results/legacy-v3.2/`, `results/legacy-v3.1/`, `results/legacy-v3/`, `results/legacy-v2/`, `results/legacy/`)
 
 Open a PR adding one summary JSON to `results/` (see [CONTRIBUTING.md](CONTRIBUTING.md), [results/SCHEMA.md](results/SCHEMA.md), and [AGENTS.md](AGENTS.md)). CI validates the schema, verifies the efficiency formula, runs the unit tests, and rebuilds GitHub Pages on merge.
 

@@ -1,25 +1,24 @@
 # AGENTS.md — Agent Guide for `microBenchmark`
 
-This file gives coding and evaluation agents the exact layout, commands, invariants, and submission rules for **microBenchmark (`v5.0`)**.
+This file gives coding and evaluation agents the exact layout, commands, invariants, and submission rules for **microBenchmark (`v4.0`)**.
 
 ## 1. Repository Layout
 
 - `microbenchmark/` — Core pure-Python stdlib package (no external pip dependencies):
   - `__main__.py` — CLI entry point (`python3 -m microbenchmark <list|check-env|generate|run|report|compare|audit>`).
-  - `dataset.py` — Suite registry (`extreme` = 56 active `v5.0` tasks, `extreme-cal` = 56 disjoint mirror tasks), filtering (`--categories`, `--languages`, `--families`, `--coding-only`, `--text-only`), and retired-family list.
+  - `dataset.py` — Suite registry (`extreme` = 64 active `v4.0` tasks, `extreme-cal` = 64 disjoint mirror tasks), filtering (`--categories`, `--languages`, `--families`, `--coding-only`, `--text-only`), and retired-family list.
   - `frontier_v4_science.py` — Pillar 1: SPN/ARX cryptanalysis, 5×5 & 6×6 defective Jordan-block modular matrix powers, 4-quadrant ARC-AGI-2 text induction.
-  - `frontier_v4_code.py` — Pillar 2a: 6-language FrontierCode (`fc_mvcc_btree` C++20, `fc_ssa_compiler` Rust, `fc_raft_consensus` Go, `fc_ts_typechecker` TypeScript, `fc_sql_mvcc_window` SQLite split-FIFO & SCC-DAG longest-path, `fc_py_jit_vm` Python multi-level upvalue & TRY/CATCH/FINALLY VM).
-  - `frontier_v4_systems.py` — Pillar 2b: Terminal-Bench (`tb_distributed_saga` 4-file WAL/Saga crash recovery) and DeepRSI (`ml_flash_attn_cpp`, `ml_lora_svd_opt`).
-  - `frontier_v4_knowledge.py` — Pillar 3: AA-Omniscience 16-Q algebraic/CRT/pinching audit (`aa_omniscience_cal`), 36-doc Briefcase (`aa_briefcase_audit`), formal prose (`frontier_formal_prose`).
-  - `frontier_v4_vision.py` — Pillar 4: 4-quadrant visual ARC-AGI-2 PNGs (`vision_arc2_hard`), 16-gate crossed-wire logic circuits (`vision_cad_3view`).
+  - `frontier_v4_code.py` — Pillar 2a: 6-language FrontierCode (`fc_mvcc_btree` C++20, `fc_ssa_compiler` Rust, `fc_raft_consensus` Go, `fc_ts_typechecker` TypeScript, `fc_sql_mvcc_window` SQLite, `fc_py_jit_vm` Python).
+  - `frontier_v4_systems.py` — Pillar 2b: Terminal-Bench (`tb_linux_forensics`, `tb_build_crypt_debug`) and DeepRSI (`ml_flash_attn_cpp`, `ml_lora_svd_opt`).
+  - `frontier_v4_knowledge.py` — Pillar 3: AA-Omniscience (`aa_omniscience_cal`), 18-doc Briefcase (`aa_briefcase_audit`), adversarial DAG tools (`aa_tool_adversarial`), DE↔EN legal, formal prose.
+  - `frontier_v4_vision.py` — Pillar 4: 4-quadrant visual ARC-AGI-2 PNGs (`vision_arc2_hard`), 14-/16-gate crossed-wire logic circuits (`vision_cad_3view`, `vision_circuit_plot`).
   - `cases.py` — Strict grading (`grade`), diagnostic grading (`diagnose`, `_extract_json_relaxed`), and rubric checks.
   - `runner.py` — OpenAI-compatible runner, Streaming LoopGuard, `is_refusal_row()`, and `load_runs()`.
   - `metrics.py` — `report()`, `compare()`, `overall_score`, `token_efficiency_score`, `refusals`, `loop_guards`, `mean_kernel_speedup`.
-  - `leaderboard.py` & `html_report.py` — Submission builder/validator (`CURRENT_SUITE_VERSION = "v5.0"`) and offline HTML site generator.
+  - `leaderboard.py` & `html_report.py` — Submission builder/validator (`CURRENT_SUITE_VERSION = "v4.0"`) and offline HTML site generator.
 - `scripts/build_site.py` — Rebuilds all `docs/*.html` pages from `results/`.
 - `results/` — Official leaderboard JSON submissions:
-  - `results/*.json` — **Current `v5.0` (`suite_version: "v5.0"`, 56 tasks) ONLY.**
-  - `results/legacy-v4.0/` — Archived `v4.0` (`suite_version: "v4.0-legacy"`, 64 tasks).
+  - `results/*.json` — **Current `v4.0` (`suite_version: "v4.0"`, 64 tasks) ONLY.**
   - `results/legacy-v3.2/` — Archived `v3.2` (`suite_version: "v3.2-legacy"`, 64 tasks).
   - `results/legacy-v3.1/` — Archived `v3.1` (`suite_version: "v3.1-legacy"`, 100 tasks).
   - `results/legacy-v3/` — Archived `v3.0` (`suite_version: "v3-legacy"`, 100 tasks).
@@ -33,7 +32,7 @@ This file gives coding and evaluation agents the exact layout, commands, invaria
 # 1. Verify local toolchains (g++, rustc, go, node 22+, python3, sqlite3)
 python3 -m microbenchmark check-env
 
-# 2. Generate a manifest (full v5.0 extreme = 56 tasks)
+# 2. Generate a manifest (full v4.0 extreme = 64 tasks)
 python3 -m microbenchmark generate extreme tasks.jsonl --seed 42
 
 # 3. Generate a filtered subset for fast local iteration
@@ -67,8 +66,7 @@ python3 -m unittest discover -s tests -v
 
 ### Submitting Benchmark Results (PRs)
 1. **Match the exact suite version:** Check which commit/version the run was executed on!
-   - `v5.0` (56 tasks, current): place in `results/` with `"suite_version": "v5.0"`.
-   - `v4.0` (64 tasks): place in `results/legacy-v4.0/` with `"suite_version": "v4.0-legacy"`.
+   - `v4.0` (64 tasks, current): place in `results/` with `"suite_version": "v4.0"`.
    - `v3.2` (64 tasks): place in `results/legacy-v3.2/` with `"suite_version": "v3.2-legacy"`.
    - `v3.1` (100 tasks): place in `results/legacy-v3.1/` with `"suite_version": "v3.1-legacy"`.
    - **Never** put a `v3.1` run into `results/legacy-v3/` or `results/`.

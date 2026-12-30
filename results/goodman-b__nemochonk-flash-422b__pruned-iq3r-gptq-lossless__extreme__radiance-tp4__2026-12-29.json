@@ -1,0 +1,400 @@
+{
+  "schema_version": 1,
+  "suite_version": "v4.0",
+  "model": "NemoChonk-Flash-422B",
+  "quantization": "Pruned-IQ3R-GPTQ (lossless)",
+  "suite": "extreme",
+  "max_tokens": 131072,
+  "label": "nemochonk-flash-422b-pruned-iq3r-gptq-tp4-w28-lossless",
+  "backend": "radiance",
+  "hardware": "4x AMD Radeon AI PRO R9700 32GB (TP4, 210W)",
+  "date": "2026-12-29",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.640625,
+    "overall_score": 64.06,
+    "token_efficiency_score": 1.64,
+    "mean_completion_tokens": 38861.95,
+    "cutoffs": 5,
+    "completed_accuracy": 0.694915,
+    "content_accuracy": 0.640625,
+    "format_accuracy": 0.703125,
+    "pair_accuracy": 0.53125,
+    "test_pass_rate": 0.815476,
+    "mean_wall_s": 1064.843,
+    "mean_kernel_speedup": 19.248
+  },
+  "submitter": "goodman-b",
+  "notes": "100% lossless bf16 KV + f32 checkpoints, tp-wire exact, reasoning_effort=high (default), 512K ctx, c=8, Radiance 2.14.0 (Wave 28 TP4 optimizations), 4x R9700 32GB (210W/-70mV), v4.0 extreme (418d7dc), seed=42, temp=1.0, cap=131072, --allow-exec, n=64, 0 errors. Compares against earlier lossy fp8 KV run (60.94% -> 64.06%, cutoffs 10 -> 5, TE 1.50 -> 1.64).",
+  "config": "# NemoChonk-Flash-422B Pruned-IQ3R-GPTQ (100% lossless bf16 KV + f32 checkpoints) --\n# single-model extract from the 4x AMD Radeon AI PRO R9700 32GB (TP4, 210W/-70mV)\n# server fleet config (Radiance 2.14.0 + Wave 28 TP4 optimizations, ABI 54).\n# Other fleet models, fleet-current pool, allow-host and groups removed.\n# Relevant container env: RADIANCE_HOME, RADIANCE_IQR_MIXED_K=1,\n# RADIANCE_MOE_PREATTN_PREFETCH=1, RADIANCE_DCUT_SCHED=1.\n\nserver:\n  host: 0.0.0.0\n  port: 8000\n\nscheduler:\n  warm-up: false\n  swap-hold: 30s\n  load-timeout: 180s\n\nmemory:\n  gpu-headroom-mib: 128\n  host-mib: 184320\n\nmodels:\n  nemochonk-flash-422b-TP4:\n    model: /srv/models/nemochonk-flash-422b/nemochonk-flash-422b-pruned-iq3r-gptq.rad\n    preload: false\n    pin: false\n    priority: 10\n    park: {vram: none, ram: never, restore: auto}\n    tp: 4\n    tp-wire: exact\n    weight-prefetch: \"on\"\n    placement: expert_tiered\n    copyless-residents: true\n    host-pool-mib: 151552\n    weights-disk-tier: false\n    vision-tower-placement: disk\n    embedding-placement: ram\n    kv-cache-dtype: bf16\n    max-model-len: 524288\n    max-num-seqs: 8\n    max-num-batched-tokens: 4096\n    prefill-span: 1\n    prefill-staging: \"off\"\n    prefill-tail-snapshot: \"on\"\n    prefix-cache-mib: 24576\n    prefix-cache-ttl: 0\n    prefix-resume: nearest\n    checkpoint-interval: 8192\n    checkpoint-slots: 64\n    checkpoint-policy: geometric-backoff\n    checkpoint-dtype: f32\n    num-speculative-tokens: 3\n    draft-window: fixed\n    draft-coupling: \"on\"\n    draft-verify: traversal\n    draft-depth: adaptive\n    draft-depth-stop: 0.30\n    draft-depth-load: \"on\"\n    draft-depth-load-from: 2\n    draft-suffix: \"on\"\n    plugin-options:\n      mistrallarge5:\n        draft-vocab: /srv/models/nemochonk-flash-422b/nemochonk-draft-vocab.txt\n        draft-vocab-rows: 32768\n        expert-split: width\n    temp: 1.0\n    top-p: 1.0\n    min-p: 0.005\n    reasoning-effort-map: \"off=none,minimal=low,medium=high,xhigh=max\"\n",
+  "config_sha256": "f67b4b7c5525610b7ac0a9a96a145a286868388bdefbd614bbc965c263922b89",
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 0.75,
+      "test_pass_rate": 0.875,
+      "mean_kernel_speedup": 19.248
+    },
+    "go": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "python": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.4,
+      "test_pass_rate": 0.683333
+    },
+    "rust": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.75
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    }
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.666667,
+      "test_pass_rate": 1.0
+    },
+    "coding_exec": {
+      "n": 16,
+      "accuracy": 0.875,
+      "cutoffs": 0,
+      "content_accuracy": 0.875,
+      "format_accuracy": 0.625,
+      "test_pass_rate": 0.875
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 1,
+      "content_accuracy": 0.7,
+      "format_accuracy": 0.9
+    },
+    "ml_kernels": {
+      "n": 8,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "format_accuracy": 0.25,
+      "test_pass_rate": 0.604167,
+      "mean_kernel_speedup": 19.248
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 3,
+      "content_accuracy": 0.1,
+      "format_accuracy": 0.7
+    },
+    "reasoning": {
+      "n": 6,
+      "accuracy": 0.666667,
+      "cutoffs": 1,
+      "content_accuracy": 0.666667,
+      "format_accuracy": 0.833333
+    },
+    "safety": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "aa_briefcase_audit": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_omniscience_cal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_tool_adversarial": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_electrodyn_qft": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_stat_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "fc_mvcc_btree": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_py_jit_vm": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_raft_consensus": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_sql_mvcc_window": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ssa_compiler": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ts_typechecker": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "frontier_de_en_legal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_logic": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "frontier_formal_prose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_game_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_number_theory": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_pde_asymptotics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "frontier_spectral_graph": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "ml_flash_attn_cpp": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "mean_kernel_speedup": 33.231
+    },
+    "ml_hillclimb_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.416667
+    },
+    "ml_kernel_opt_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5,
+      "mean_kernel_speedup": 5.265
+    },
+    "ml_lora_svd_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5
+    },
+    "py_cdcl_datalog": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.5
+    },
+    "rust_lifetimes_arena": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.5
+    },
+    "tb_build_crypt_debug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_linux_forensics": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "vision_arc2_hard": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "vision_cad_3view": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_circuit_plot": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_voxel_3d": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    }
+  }
+}
