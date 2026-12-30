@@ -68,6 +68,16 @@ _AA_DOMAIN_LABELS = {
     "ml_hillclimb_opt": "ML Hill Climb",
     "ml_kernel_opt_cpp": "INT4 SwiGLU C++20",
     "ml_lora_svd_opt": "LoRA SVD Optimization",
+    "opt_combinatorial": "NP-Hard VRPTW & MoE",
+    "opt_flash_attn_cpp": "RoPE FlashAttention C++20",
+    "opt_go_scheduler": "Go LLM Batch Scheduler",
+    "opt_int4_gemv_cpp": "GQA & INT4 SwiGLU C++20",
+    "opt_llm_quantizer": "Low-Bit LLM Quantizer",
+    "opt_lossless_codec": "Zero-Dep Lossless Codec",
+    "opt_rust_graph_sat": "Rust Max-3SAT & Min-Cut",
+    "opt_scientific_ml": "Scientific ML Discovery",
+    "opt_ts_ast_opt": "TypeScript AST Optimizer",
+    "opt_vm_superopt": "Register IR Superoptimizer",
     "py_cdcl_datalog": "CDCL + Datalog",
     "rust_lifetimes_arena": "Rust Lifetimes & Arena",
     "tb_build_crypt_debug": "Build Crypt Debug",
@@ -106,6 +116,16 @@ _AA_DOMAIN_DESCRIPTIONS = {
     "ml_hillclimb_opt": "Beats AWQ+GPTQ held-out MSE by at least 13.5× in v0; v1 targets log loss ≤0.285, AUROC ≥0.950, and runtime limits.",
     "ml_kernel_opt_cpp": "Optimizes C++20 GQA attention and group-32 INT4 dual-matrix SwiGLU kernels for correctness and large verified speedups.",
     "ml_lora_svd_opt": "Fits robust nonlinear regression in v0 and forecasts structural-break harmonic series in v1 under accuracy and runtime thresholds; no LoRA or SVD.",
+    "opt_combinatorial": "Continuous 0–100 pt NP-hard optimization: capacitated VRPTW in v0 and balanced MoE expert-to-GPU placement minimizing cross-GPU affinity cut and load imbalance in v1.",
+    "opt_flash_attn_cpp": "Continuous 0–100 pt C++20 causal RoPE FlashAttention kernel optimization scored asymptotically by interleaved A/B speedup above the pre-rotated starter.",
+    "opt_go_scheduler": "Continuous 0–100 pt deterministic Go discrete-event LLM continuous-batching and LRU KV prefix-cache scheduler minimizing weighted job completion time.",
+    "opt_int4_gemv_cpp": "Continuous 0–100 pt C++20 fused sliding-window + sink GQA (v0) and group-32 INT4 dual-matrix SwiGLU GEMV (v1) scored asymptotically by A/B speedup.",
+    "opt_llm_quantizer": "Continuous 0–100 pt hardware-independent outlier-aware transformer weight quantizer (<=3.625 / <=3.125 bpw) scored by activation-weighted output SQNR gain in dB.",
+    "opt_lossless_codec": "Continuous 0–100 pt pure-Python lossless compression codec (zlib/lzma/bz2 forbidden) on structured telemetry (v0) and Markov byte streams (v1).",
+    "opt_rust_graph_sat": "Continuous 0–100 pt safe-Rust (#![forbid(unsafe_code)]) weighted Max-3SAT solver (v0) and balanced graph min-bisection optimizer (v1) scored above random expectation.",
+    "opt_scientific_ml": "Continuous 0–100 pt unknown-DGP sparse non-linear outlier regression (v0, log-MSE/R² curve) and structural-break multi-harmonic forecasting (v1, log-NRMSE curve).",
+    "opt_ts_ast_opt": "Continuous 0–100 pt TypeScript expression/let/if AST optimizer scored by exact dynamic weighted op-cost reduction across hidden integer environments.",
+    "opt_vm_superopt": "Continuous 0–100 pt deterministic Python register-IR cycle superoptimizer scored by exact VM cycle speedup under strict output equivalence.",
     "py_cdcl_datalog": "Implements CDCL SAT with assumptions and minimal UNSAT cores in v0, and stratified Datalog with recursion, negation, aggregates, and arithmetic in v1.",
     "rust_lifetimes_arena": "Builds a safe zero-copy PikeVM regex engine in v0 and row-polymorphic Hindley–Milner inference with extensible records in v1.",
     "tb_build_crypt_debug": "Repairs C++20 big-endian framing, keyed FNV MAC validation, overflow handling, replay windows, and streamed frame decoding.",
@@ -873,6 +893,14 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
         if val is not None:
             if isinstance(val, bool) or not isinstance(val, int) or not 0 <= val <= n:
                 raise ValueError(f"{origin}: 'overall.{opt_cnt}' must be an integer in [0, n]")
+    if ov.get("max_points") is not None:
+        mp = ov["max_points"]
+        if isinstance(mp, bool) or not isinstance(mp, int) or mp < 1:
+            raise ValueError(f"{origin}: 'overall.max_points' must be a positive integer")
+        tp = ov.get("total_points")
+        if tp is not None:
+            if isinstance(tp, bool) or not isinstance(tp, (int, float)) or not math.isfinite(tp) or not 0.0 <= tp <= mp + 1e-6:
+                raise ValueError(f"{origin}: 'overall.total_points' must be in [0, max_points]")
     return obj
 
 
@@ -920,6 +948,12 @@ def _compact_metrics_map(raw_map):
             item["loop_guards"] = int(m["loop_guards"])
         if m.get("refusals") is not None:
             item["refusals"] = int(m["refusals"])
+        if m.get("total_points") is not None and not isinstance(m.get("total_points"), bool):
+            item["total_points"] = round(float(m["total_points"]), 1)
+        if m.get("max_points") is not None and not isinstance(m.get("max_points"), bool):
+            item["max_points"] = int(m["max_points"])
+        if m.get("mean_points") is not None and not isinstance(m.get("mean_points"), bool):
+            item["mean_points"] = round(float(m["mean_points"]), 2)
         out[str(key)] = item
     return out
 
@@ -971,6 +1005,14 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
         overall["loop_guards"] = int(ov["loop_guards"])
     if ov.get("refusals") is not None and not isinstance(ov.get("refusals"), bool):
         overall["refusals"] = int(ov["refusals"])
+    if ov.get("scoring_mode") == "points" or ov.get("max_points") is not None:
+        overall["scoring_mode"] = "points"
+        if ov.get("max_points") is not None:
+            overall["max_points"] = int(ov["max_points"])
+        if ov.get("total_points") is not None:
+            overall["total_points"] = round(float(ov["total_points"]), 1)
+        if ov.get("mean_points") is not None:
+            overall["mean_points"] = round(float(ov["mean_points"]), 2)
 
     max_tokens = None if cfg.get("no_cap") else cfg.get("max_tokens")
     entry = {
@@ -1943,6 +1985,15 @@ _LB_JS = r"""
   // Start with one run per base model; explicit toggles switch to a custom selection.
   let aaSelectionMode = 'best';
   const hasVisionSuite = allData.some(e => e._vision_score != null);
+  const isPointsSuite = allData.some(e => (e.overall && (e.overall.scoring_mode === 'points' || e.overall.max_points != null)));
+  const maxPointsSuite = isPointsSuite
+    ? Math.max(100, ...allData.map(e => Number((e.overall && e.overall.max_points) || 0)))
+    : 100;
+  function fmtPts(v, mx) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    const base = v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return mx ? (base + ' / ' + Number(mx).toLocaleString('en-US')) : base;
+  }
   let paretoMetric = hasVisionSuite ? 'text' : 'overall';
   let activeSortKey = 'score';
   let activeSortDir = -1;
@@ -2017,6 +2068,7 @@ _LB_JS = r"""
 
   const CAT_LABELS = {
     agentic_tools: 'Tools', coding_exec: 'Coding', coding: 'Coding', ml_kernels: 'ML & Kernels',
+    llm_kernels: 'LLM Kernels', ml_opt: 'ML Opt', algorithms: 'Algorithms', compilers: 'Compilers', systems: 'Systems',
     math_science: 'Math', grounding: 'Grounding', language: 'Language', reasoning: 'Reasoning',
     multimodal: 'Vision', safety: 'Safety', multilingual: 'Multiling.', creative: 'Creative',
   };
@@ -2116,6 +2168,10 @@ _LB_JS = r"""
   }
 
   function metricVal(e, m) {
+    if (isPointsSuite && m === 'overall') {
+      if (e.overall && typeof e.overall.total_points === 'number') return e.overall.total_points;
+      return (e.overall.overall_score / 100) * maxPointsSuite;
+    }
     if (m === 'text') return e._text_score != null ? e._text_score : e.overall.overall_score;
     if (m === 'noref') return e._noref_score != null ? e._noref_score : (e._text_score != null ? e._text_score : e.overall.overall_score);
     if (m === 'vision') return e._vision_score != null ? e._vision_score : null;
@@ -2133,7 +2189,7 @@ _LB_JS = r"""
     if (fZoom && fZoom.checked && plotItems.length >= 4) {
       const ys0 = plotItems.map(e => metricVal(e, paretoMetric)).sort((a, b) => a - b);
       const med = ys0[Math.floor(ys0.length / 2)];
-      const cut = med - 28;
+      const cut = med - (isPointsSuite ? 0.28 * maxPointsSuite : 28);
       const kept = plotItems.filter(e => metricVal(e, paretoMetric) >= cut);
       if (kept.length >= 3 && kept.length < plotItems.length) {
         hiddenOutliers = plotItems.length - kept.length;
@@ -2141,13 +2197,15 @@ _LB_JS = r"""
       }
     }
 
-    const w = 1220, h = 420, padL = 58, padR = 40, padT = 24, padB = 46;
+    const w = 1220, h = 420, padL = 66, padR = 40, padT = 24, padB = 46;
     const plotW = w - padL - padR, plotH = h - padT - padB;
     const tokOf = e => Math.max(200, Number(e.overall.mean_completion_tokens) || 200);
     const lxs = plotItems.map(e => Math.log10(tokOf(e)));
     const ys = plotItems.map(e => metricVal(e, paretoMetric));
     const minLX = Math.min(...lxs) - 0.10, maxLX = Math.max(...lxs) + 0.14;
-    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, 100, 0.14, 12, 6);
+    const yHardMax = isPointsSuite ? maxPointsSuite : 100;
+    const yMinSpan = isPointsSuite ? Math.max(100, maxPointsSuite * 0.12) : 12;
+    const [minY, maxY, yTicks] = niceRange(Math.min(...ys), Math.max(...ys), 0, yHardMax, 0.14, yMinSpan, 6);
     const sx = tok => padL + ((Math.log10(Math.max(200, tok)) - minLX) / Math.max(1e-6, maxLX - minLX)) * plotW;
     const sy = val => (h - padB) - ((val - minY) / Math.max(1e-6, maxY - minY)) * plotH;
     const fmtY = v => Math.abs(v - Math.round(v)) < 1e-6 ? v.toFixed(0) : v.toFixed(1);
@@ -2284,7 +2342,9 @@ _LB_JS = r"""
       seenProviders.set(p.prov.name, p.prov.color);
       const ov = p.e.overall;
       const yVal = metricVal(p.e, paretoMetric);
-      const tip = p.e.model + ' (' + p.e.quantization + ') · ' + paretoMetric.toUpperCase() + ': ' + yVal.toFixed(2) + '% · ' + fmtTok(tokOf(p.e)) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2);
+      const tip = isPointsSuite
+        ? (p.e.model + ' (' + p.e.quantization + ') · Points: ' + fmtPts(yVal, maxPointsSuite) + ' · ' + fmtTok(tokOf(p.e)) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2))
+        : (p.e.model + ' (' + p.e.quantization + ') · ' + paretoMetric.toUpperCase() + ': ' + yVal.toFixed(2) + '% · ' + fmtTok(tokOf(p.e)) + ' tok · Eff ' + ov.token_efficiency_score.toFixed(2));
       svg += '<g class="lb-click lb-pdot" data-idx="' + p.e._idx + '" data-pidx="' + p.e._idx + '" role="button" tabindex="0"><title>' + esc(tip) + '</title>';
       if (Math.abs((p.ly - 4) - p.y) > 9) {
         svg += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + (p.lx + (p.anchor === 'end' ? 3 : -3)).toFixed(1) + '" y2="' + (p.ly - 3).toFixed(1) + '" stroke="var(--muted)" stroke-width="0.9" opacity="0.45"/>';
@@ -2301,9 +2361,11 @@ _LB_JS = r"""
     });
 
     // Axes & labels
-    const yLbl = paretoMetric === 'text' ? 'Overall Score — No Vision (%)'
+    const yLbl = isPointsSuite
+      ? ('Total Points (out of ' + maxPointsSuite.toLocaleString('en-US') + ' · ↑ better)')
+      : (paretoMetric === 'text' ? 'Overall Score — No Vision (%)'
       : (paretoMetric === 'noref' ? 'Overall Score — Excl. Refusals (%)'
-      : (paretoMetric === 'vision' ? 'Vision Score — Multimodal (%)' : 'All-Tasks Score incl. Vision (%)'));
+      : (paretoMetric === 'vision' ? 'Vision Score — Multimodal (%)' : 'All-Tasks Score incl. Vision (%)')));
     svg += '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
     svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="var(--border)" stroke-width="1.4"/>';
     svg += '<text x="' + (padL + plotW / 2).toFixed(1) + '" y="' + (h - 8) + '" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean Output Tokens per Task (Log Scale · ← More Efficient)</text>';
@@ -2455,7 +2517,7 @@ _LB_JS = r"""
   function aaBenchmarks(items) {
     const benchmarks = [{
       key: '__overall__', kind: 'overall', group: 'Overall',
-      label: hasVisionSuite ? 'Overall (No Vision)' : 'Overall Score',
+      label: isPointsSuite ? 'Total Points' : (hasVisionSuite ? 'Overall (No Vision)' : 'Overall Score'),
     }];
     const hasTokenEfficiency = items.some(e => {
       const value = (e.overall || {}).token_efficiency_score;
@@ -2507,12 +2569,16 @@ _LB_JS = r"""
       raw = (e.overall || {}).token_efficiency_score;
       n = null;
     } else if (bench.kind === 'overall') {
-      raw = hasVisionSuite && e._text_score != null ? e._text_score : e.overall.overall_score;
+      if (isPointsSuite) {
+        raw = (e.overall && typeof e.overall.total_points === 'number') ? e.overall.total_points : (e.overall.overall_score / 100) * maxPointsSuite;
+      } else {
+        raw = hasVisionSuite && e._text_score != null ? e._text_score : e.overall.overall_score;
+      }
       n = e.overall.n;
     } else {
       const source = bench.kind === 'domain' ? (e.domains || {}) : (e.categories || {});
       const metric = source[bench.key];
-      raw = metric && metric.accuracy != null ? metric.accuracy * 100 : null;
+      raw = metric && metric.mean_points != null ? metric.mean_points : (metric && metric.accuracy != null ? metric.accuracy * 100 : null);
       n = metric && metric.n;
     }
     if (raw == null || !isFinite(Number(raw)) || ((bench.kind === 'kernel' || bench.kind === 'efficiency') && Number(raw) < 0)) {
@@ -2574,6 +2640,10 @@ _LB_JS = r"""
   function aaBenchSubtitle(bench, items) {
     if (bench.kind === 'efficiency') return 'Score ÷ (1 + mean tokens / 1,024) · higher is better';
     if (bench.kind === 'kernel') return 'Absolute mean C++20 SIMD A/B result';
+    if (isPointsSuite) {
+      if (bench.kind === 'overall') return 'Sum of continuous 0–100 task points (max ' + maxPointsSuite.toLocaleString('en-US') + ')';
+      return (bench.kind === 'category' ? 'Category' : bench.group) + ' · continuous 0–100 pts';
+    }
     if (bench.kind === 'overall') return 'Strict accuracy' + (hasVisionSuite ? ' · vision excluded' : '');
     return (bench.kind === 'category' ? 'Category' : bench.group) + ' · strict accuracy';
   }
@@ -2646,18 +2716,22 @@ _LB_JS = r"""
     // Keep absolute-metric scales stable across run toggles within active filters.
     const hasAbsoluteScale = bench.kind === 'kernel' || bench.kind === 'efficiency';
     const scaleMax = hasAbsoluteScale ? aaAbsoluteScaleMax(allItems || items, bench) : 100;
+    const effScaleMax = (isPointsSuite && bench.kind === 'overall') ? maxPointsSuite : scaleMax;
     const unit = bench.kind === 'kernel' ? '×' : (bench.kind === 'efficiency' ? ' pts' : '%');
     const unitLabel = unit.trim();
+    const effUnit = (isPointsSuite && bench.kind !== 'kernel') ? ' pts' : unit;
+    const effUnitLabel = isPointsSuite ? effUnit.trim() : unitLabel;
     const fractions = scaleMax % 2 === 0 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
-    const ticks = fractions.map(fraction => fraction * scaleMax);
+    const effFractions = effScaleMax % 2 === 0 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
+    const ticks = effFractions.map(fraction => fraction * effScaleMax);
     // Compact slots and steeper run labels fit more bars without collisions.
     const minSlot = 26, w = Math.max(480, rows.length * minSlot + left + right), h = 390;
     const slot = (w - left - right) / rows.length;
     const barW = Math.min(22, Math.max(6, slot * 0.62));
     let svg = '<svg class="aa-chart-svg" viewBox="0 0 ' + w + ' ' + h + '" style="min-width:' + w + 'px" role="img" aria-label="' + esc(bench.label + ', sorted best to worst') + '">';
-    svg += '<text class="aa-chart-unit" x="16" y="18">' + unitLabel + '</text>';
+    svg += '<text class="aa-chart-unit" x="16" y="18">' + effUnitLabel + '</text>';
     ticks.forEach(tick => {
-      const y = baseline - (tick / scaleMax) * plotH;
+      const y = baseline - (tick / effScaleMax) * plotH;
       svg += '<line class="aa-grid-line" x1="16" y1="' + y + '" x2="' + (w - 16) + '" y2="' + y + '"/>' +
         '<text class="aa-axis-tick" x="62" y="' + (y + 3) + '" text-anchor="end">' + aaFormatAxisTick(tick) + '</text>';
     });
@@ -2665,18 +2739,21 @@ _LB_JS = r"""
       const x = left + slot * i + slot / 2;
       const displayValue = Number(aaFormatValue(row.value));
       const value = Math.max(0, Math.min(scaleMax, displayValue));
-      const y = baseline - (value / scaleMax) * plotH;
+      const plotVal = Math.max(0, Math.min(effScaleMax, displayValue));
+      const y = baseline - (plotVal / effScaleMax) * plotH;
       // Rounded geometry keeps labels 8px above their bars and equal values aligned.
       const valueY = Math.max(14, y - 8);
-      const rectY = value === 0 ? baseline - 1 : y;
-      const rectH = value === 0 ? 1 : Math.max(2, baseline - y);
+      const rectY = plotVal === 0 ? baseline - 1 : y;
+      const rectH = plotVal === 0 ? 1 : Math.max(2, baseline - y);
       const provider = getAAProvider(row.e);
-      const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + aaFormatValue(row.value) + unit + (row.n ? ' · n=' + row.n : '');
+      const tipVal = isPointsSuite ? (aaFormatValue(row.value) + effUnit) : (aaFormatValue(row.value) + unit);
+      const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + tipVal + (row.n ? ' · n=' + row.n : '');
+      const barTxt = (isPointsSuite && bench.kind === 'overall') ? String(Math.round(displayValue)) : displayValue.toFixed(1);
       const labelY = baseline + 13;
       svg += '<g class="aa-bar lb-click" data-idx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (x - slot / 2) + '" y="' + top + '" width="' + slot + '" height="' + (baseline - top + 8) + '" fill="transparent"/>' +
         '<rect class="aa-bar-rect" x="' + (x - barW / 2).toFixed(2) + '" y="' + rectY.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + rectH.toFixed(2) + '" rx="2" fill="' + provider.color + '"/>' +
-        '<text class="aa-bar-value" x="' + x.toFixed(2) + '" y="' + valueY.toFixed(2) + '" text-anchor="middle">' + displayValue.toFixed(1) + '</text>' +
+        '<text class="aa-bar-value" x="' + x.toFixed(2) + '" y="' + valueY.toFixed(2) + '" text-anchor="middle">' + barTxt + '</text>' +
         '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(aaRunLabel(row.e, true)) + '</text></g>';
     });
     svg += '</svg>';
@@ -2886,12 +2963,14 @@ _LB_JS = r"""
       const locList = items.filter(e => String(e.quantization || '').toUpperCase() !== 'API');
       const topLoc = locList.length ? locList.sort((a, b) => (hasVisionSuite ? (b._text_score - a._text_score) : (b.overall.overall_score - a.overall.overall_score)))[0] : null;
       const ovVal = hasVisionSuite ? topOv._text_score : topOv.overall.overall_score;
-      const c1 = '<div class="card highlight"><div class="label">' + (hasVisionSuite ? 'Top Overall (No Vision)' : 'Top Overall Score') + '</div><div class="value">' + ovVal.toFixed(2) + '%</div><div class="meta">' + esc(topOv.model + ' · ' + topOv.quantization) + '</div></div>';
+      const c1 = isPointsSuite
+        ? '<div class="card highlight"><div class="label">Top Total Points</div><div class="value">' + fmtPts(topOv.overall.total_points ?? (ovVal / 100 * maxPointsSuite), maxPointsSuite) + '</div><div class="meta">' + esc(topOv.model + ' · ' + topOv.quantization) + '</div></div>'
+        : '<div class="card highlight"><div class="label">' + (hasVisionSuite ? 'Top Overall (No Vision)' : 'Top Overall Score') + '</div><div class="value">' + ovVal.toFixed(2) + '%</div><div class="meta">' + esc(topOv.model + ' · ' + topOv.quantization) + '</div></div>';
       const c2 = hasVisionSuite
         ? '<div class="card sky-card"><div class="label">Top Score (Excl. Refusals)</div><div class="value">' + (topNr._noref_score ?? topNr.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topNr.model) + (topNr._txt_refusals ? (' · ' + topNr._txt_refusals + ' refused') : ' · 0 refusals') + '</div></div>'
         : '<div class="card sky-card"><div class="label">Top Token-Efficiency</div><div class="value">' + topEff.overall.token_efficiency_score.toFixed(2) + '</div><div class="meta">' + esc(topEff.model + ' · ' + topEff.quantization) + '</div></div>';
       const c3 = topLoc
-        ? '<div class="card gold-card"><div class="label">' + (hasVisionSuite ? 'Top Local Quant (No Vision)' : 'Top Local Quant #1') + '</div><div class="value">' + (hasVisionSuite ? topLoc._text_score : topLoc.overall.overall_score).toFixed(2) + '%</div><div class="meta">' + esc(topLoc.model + ' (' + topLoc.quantization + ')') + '</div></div>'
+        ? '<div class="card gold-card"><div class="label">' + (isPointsSuite ? 'Top Local Model' : (hasVisionSuite ? 'Top Local Quant (No Vision)' : 'Top Local Quant #1')) + '</div><div class="value">' + (isPointsSuite ? fmtPts(topLoc.overall.total_points ?? (topLoc.overall.overall_score / 100 * maxPointsSuite), maxPointsSuite) : ((hasVisionSuite ? topLoc._text_score : topLoc.overall.overall_score).toFixed(2) + '%')) + '</div><div class="meta">' + esc(topLoc.model + ' (' + topLoc.quantization + ')') + '</div></div>'
         : '<div class="card gold-card"><div class="label">Top Token-Efficiency</div><div class="value">' + topEff.overall.token_efficiency_score.toFixed(2) + '</div><div class="meta">' + esc(topEff.model + ' · ' + topEff.quantization) + '</div></div>';
       const c4 = topK
         ? '<div class="card rose-card"><div class="label">Fastest C++20 SIMD Kernel</div><div class="value">' + topK.overall.mean_kernel_speedup.toFixed(2) + '×</div><div class="meta">' + esc(topK.model) + ' · A/B verified</div></div>'
@@ -3104,7 +3183,9 @@ _LB_JS = r"""
     if (e.notes) html += '<div class="lb-detail-notes">' + esc(e.notes) + '</div>';
 
     const kpis = [
-      ['Overall Score', numStr(ov.overall_score), 'Acc ' + pctStr(ov.accuracy)],
+      isPointsSuite
+        ? ['Total Points', fmtPts(ov.total_points ?? (ov.overall_score / 100 * maxPointsSuite), ov.max_points || maxPointsSuite), numStr(ov.overall_score) + ' avg pts/task']
+        : ['Overall Score', numStr(ov.overall_score), 'Acc ' + pctStr(ov.accuracy)],
       ['Token-Efficiency', numStr(ov.token_efficiency_score), numStr(ov.mean_completion_tokens, 1) + ' tok avg'],
       ['Cutoffs', String(ov.cutoffs != null ? ov.cutoffs : 0) + '/' + String(ov.n != null ? ov.n : '?'), ov.completed_accuracy != null ? ('Completed ' + pctStr(ov.completed_accuracy)) : ''],
     ];
@@ -3481,8 +3562,26 @@ def render_leaderboard_html(
     oc_filter_html = '<label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label>' if has_any_oc else ""
     show_noref_col = has_refusals or has_vision
 
-    c1_lbl = "Top Overall (No Vision)" if has_vision else "Top Overall Score"
-    c1_val = (_num(tv_tuples[0][0]) + "%" if has_vision else _num(best_score["overall"]["overall_score"]) + "%") if best_score else "—"
+    has_points = (not is_any_legacy and tab == "v3" and not ranked) or any(
+        (e.get("overall") or {}).get("scoring_mode") == "points" or (e.get("overall") or {}).get("max_points") is not None
+        for e in ranked
+    )
+    max_pts_suite = max((int((e.get("overall") or {}).get("max_points") or 0) for e in ranked), default=2000) or 2000
+
+    def _fmt_pts(val, mx=None):
+        if val is None:
+            return "—"
+        s = f"{float(val):,.1f}"
+        return f"{s} / {int(mx):,}" if mx else s
+
+    c1_lbl = "Top Total Points" if has_points else ("Top Overall (No Vision)" if has_vision else "Top Overall Score")
+    if best_score and has_points:
+        b_tp = best_score["overall"].get("total_points")
+        if b_tp is None:
+            b_tp = (float(best_score["overall"]["overall_score"]) / 100.0) * max_pts_suite
+        c1_val = _fmt_pts(b_tp, best_score["overall"].get("max_points") or max_pts_suite)
+    else:
+        c1_val = (_num(tv_tuples[0][0]) + "%" if has_vision else _num(best_score["overall"]["overall_score"]) + "%") if best_score else "—"
 
     if show_noref_col and best_noref_pair:
         nr_e, (nr_txt, nr_unb, nr_vis, nr_ref) = best_noref_pair
@@ -3505,9 +3604,16 @@ def render_leaderboard_html(
         l_sub = f'{escape(le["model"])} ({escape(le["quantization"])})'
         if l_vis is not None:
             l_sub += f' · Vis {l_vis:.0f}%'
+        if has_points:
+            l_tp = le["overall"].get("total_points")
+            if l_tp is None:
+                l_tp = (float(le["overall"]["overall_score"]) / 100.0) * max_pts_suite
+            l_disp = _fmt_pts(l_tp, le["overall"].get("max_points") or max_pts_suite)
+        else:
+            l_disp = f"{l_val:.2f}%"
         c3_html = (
-            f'<div class="card gold-card"><div class="label">{"Top Local Quant (No Vision)" if has_vision else "Top Local Quant #1"}</div>'
-            f'<div class="value">{l_val:.2f}%</div>'
+            f'<div class="card gold-card"><div class="label">{"Top Local Model" if has_points else ("Top Local Quant (No Vision)" if has_vision else "Top Local Quant #1")}</div>'
+            f'<div class="value">{l_disp}</div>'
             f'<div class="meta">{l_sub}</div></div>'
         )
     else:
@@ -3547,7 +3653,8 @@ def render_leaderboard_html(
         '</div>'
     ) if (local_entries and api_entries) else ""
 
-    lang_cols = ("cpp", "python", "rust", "go", "typescript", "sql")
+    all_lang_cols = ("cpp", "python", "rust", "go", "typescript", "sql")
+    lang_cols = tuple(lk for lk in all_lang_cols if any(lk in (e.get("languages") or {}) for e in ranked)) or all_lang_cols
     lang_hdrs = {"cpp": "C++", "python": "Py", "rust": "Rs", "go": "Go", "typescript": "TS", "sql": "SQL"}
     extra_sort_opts = ""
     if show_noref_col:
@@ -3557,7 +3664,7 @@ def render_leaderboard_html(
     if has_kernel:
         extra_sort_opts += '<option value="kernel:-1">Sort: Kernel Speedup ↓</option>'
 
-    ov_th_lbl = "Overall (No Vis)" if has_vision else "Overall"
+    ov_th_lbl = "Total Points" if has_points else ("Overall (No Vis)" if has_vision else "Overall")
     th_cols = ['<th>#</th>', '<th class="left">Model &amp; Config</th>', f'<th class="sortable" data-sort="score">{ov_th_lbl}</th>']
     if show_noref_col:
         th_cols.append('<th class="sortable" data-sort="noref">Excl. Refusals</th>')
@@ -3616,7 +3723,7 @@ def render_leaderboard_html(
         '<option value="missing">No config</option>'
         '</select>'
         '<select id="lb-sort">'
-        f'<option value="score:-1">Sort: {"Overall (No Vision)" if has_vision else "Overall Score"} ↓</option>'
+        f'<option value="score:-1">Sort: {"Total Points" if has_points else ("Overall (No Vision)" if has_vision else "Overall Score")} ↓</option>'
         f'{extra_sort_opts}'
         '<option value="eff:-1">Sort: Token-Efficiency ↓</option>'
         '<option value="fmt:-1">Sort: Format Accuracy ↓</option>'
@@ -3695,9 +3802,18 @@ def render_leaderboard_html(
             lmap = e.get("languages") or {}
             for lk in lang_cols:
                 ld = lmap.get(lk)
-                lacc = ld.get("accuracy") if isinstance(ld, dict) else None
+                lacc = (ld.get("mean_points") / 100.0 if (has_points and ld.get("mean_points") is not None) else ld.get("accuracy")) if isinstance(ld, dict) else None
                 lang_data_attrs += f' data-lang-{lk}="{lacc if lacc is not None else -1}"'
                 extra_tds.append(_hm_td(lacc))
+
+        if has_points:
+            e_tp = ov.get("total_points")
+            if e_tp is None:
+                e_tp = (float(ov["overall_score"]) / 100.0) * max_pts_suite
+            e_mp = int(ov.get("max_points") or max_pts_suite)
+            sc_disp_html = f'<strong>{float(e_tp):,.1f}</strong> <span class="muted">/ {e_mp:,}</span>'
+        else:
+            sc_disp_html = f'<strong>{_num(primary_sc)}%</strong>'
 
         body.append(
             f'<tr class="lb-row-click{oc_cls}" data-idx="{i - 1}" tabindex="0" data-search="{escape(search_txt)}" data-suite="{escape(e["suite"])}" '
@@ -3719,7 +3835,7 @@ def render_leaderboard_html(
             f'<span>{escape(e["backend"])} · {escape(e["hardware"])}</span>'
             f'<span>· {escape(e["suite"])} [{escape(ver_txt)}] ({escape(cap_txt)})</span></div>'
             f'</div></td>'
-            f'<td><div class="lb-score-col"><strong>{_num(primary_sc)}%</strong>'
+            f'<td><div class="lb-score-col">{sc_disp_html}'
             f'<span class="lb-score-bar{oc_cls}"><span style="width:{sc_pct:.1f}%"></span></span></div></td>'
             f'{"".join(extra_tds)}'
             f'<td>{_pct(fmt_num) if fmt_num is not None else "—"}</td>'

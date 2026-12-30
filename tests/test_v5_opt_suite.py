@@ -1,0 +1,1605 @@
+"""Comprehensive reference-solution, starter-0pt, parity, and points-leaderboard tests for v5.0 Continuous-Quality Suite."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from microbenchmark.agent_harness import AgentWorkspace
+from microbenchmark.code_exec import evaluate_code
+from microbenchmark.dataset import generate
+from microbenchmark.leaderboard import build_submission, render_leaderboard_html, validate_submission
+from microbenchmark.metrics import report as report_run
+
+
+_REF_FLASH_ATTN = r'''#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <immintrin.h>
+#include <vector>
+
+__attribute__((target("avx2,fma")))
+static inline float fast_expf_s(float x) {
+    x = std::max(-80.0f, std::min(80.0f, x));
+    float kf = std::floor(x * 1.4426950408889634f + 0.5f);
+    int k = static_cast<int>(kf);
+    float r = x - kf * 0.6931471805599453f;
+    float p = 1.0f + r * (1.0f + r * (0.5f + r * (0.16666667f + r * 0.041666668f)));
+    uint32_t bits = static_cast<uint32_t>(k + 127) << 23;
+    float scale;
+    std::memcpy(&scale, &bits, sizeof(scale));
+    return p * scale;
+}
+
+__attribute__((target("avx2,fma")))
+static inline float hsum256(__m256 v) {
+    __m128 lo = _mm256_castps256_ps128(v);
+    __m128 hi = _mm256_extractf128_ps(v, 1);
+    lo = _mm_add_ps(lo, hi);
+    __m128 sh = _mm_movehdup_ps(lo);
+    lo = _mm_add_ps(lo, sh);
+    sh = _mm_movehl_ps(sh, lo);
+    lo = _mm_add_ss(lo, sh);
+    return _mm_cvtss_f32(lo);
+}
+
+__attribute__((target("avx2,fma")))
+inline void causal_flash_attention(const float* __restrict Q, const float* __restrict K,
+                                   const float* __restrict V, float* __restrict O, int N, int D) {
+    const float scale = 1.0f / std::sqrt(static_cast<float>(D));
+    const int half = D / 2;
+    std::vector<float> Qr(N * D), Kr(N * D);
+    for (int k = 0; k < half; ++k) {
+        float freq = std::pow(10000.0f, -2.0f * k / static_cast<float>(D));
+        float cf = std::cos(freq), sf = std::sin(freq);
+        float c = 1.0f, s = 0.0f;
+        for (int i = 0; i < N; ++i) {
+            float q0 = Q[i * D + 2 * k], q1 = Q[i * D + 2 * k + 1];
+            float k0 = K[i * D + 2 * k], k1 = K[i * D + 2 * k + 1];
+            Qr[i * D + 2 * k] = q0 * c - q1 * s; Qr[i * D + 2 * k + 1] = q0 * s + q1 * c;
+            Kr[i * D + 2 * k] = k0 * c - k1 * s; Kr[i * D + 2 * k + 1] = k0 * s + k1 * c;
+            float nc = c * cf - s * sf, ns = s * cf + c * sf;
+            c = nc; s = ns;
+        }
+    }
+    alignas(32) float scores[1024];
+    alignas(32) float acc[128];
+    for (int i = 0; i < N; ++i) {
+        const float* __restrict qi = Qr.data() + i * D;
+        float mx = -1e30f;
+        int j = 0;
+        for (; j + 3 <= i; j += 4) {
+            const float* __restrict k0 = Kr.data() + (j + 0) * D;
+            const float* __restrict k1 = Kr.data() + (j + 1) * D;
+            const float* __restrict k2 = Kr.data() + (j + 2) * D;
+            const float* __restrict k3 = Kr.data() + (j + 3) * D;
+            __m256 s0 = _mm256_setzero_ps(), s1 = _mm256_setzero_ps();
+            __m256 s2 = _mm256_setzero_ps(), s3 = _mm256_setzero_ps();
+            for (int d = 0; d < D; d += 8) {
+                __m256 qv = _mm256_loadu_ps(qi + d);
+                s0 = _mm256_fmadd_ps(qv, _mm256_loadu_ps(k0 + d), s0);
+                s1 = _mm256_fmadd_ps(qv, _mm256_loadu_ps(k1 + d), s1);
+                s2 = _mm256_fmadd_ps(qv, _mm256_loadu_ps(k2 + d), s2);
+                s3 = _mm256_fmadd_ps(qv, _mm256_loadu_ps(k3 + d), s3);
+            }
+            float a0 = hsum256(s0) * scale, a1 = hsum256(s1) * scale;
+            float a2 = hsum256(s2) * scale, a3 = hsum256(s3) * scale;
+            scores[j] = a0; scores[j + 1] = a1; scores[j + 2] = a2; scores[j + 3] = a3;
+            mx = std::max(mx, std::max(std::max(a0, a1), std::max(a2, a3)));
+        }
+        for (; j <= i; ++j) {
+            const float* __restrict kj = Kr.data() + j * D;
+            __m256 s0 = _mm256_setzero_ps();
+            for (int d = 0; d < D; d += 8) s0 = _mm256_fmadd_ps(_mm256_loadu_ps(qi + d), _mm256_loadu_ps(kj + d), s0);
+            float s = hsum256(s0) * scale;
+            scores[j] = s;
+            if (s > mx) mx = s;
+        }
+        float se = 0.0f;
+        for (int d = 0; d < D; d += 8) _mm256_storeu_ps(acc + d, _mm256_setzero_ps());
+        for (int jj = 0; jj <= i; ++jj) {
+            float w = fast_expf_s(scores[jj] - mx);
+            se += w;
+            __m256 wv = _mm256_set1_ps(w);
+            const float* __restrict vj = V + jj * D;
+            for (int d = 0; d < D; d += 8) {
+                __m256 av = _mm256_loadu_ps(acc + d);
+                av = _mm256_fmadd_ps(wv, _mm256_loadu_ps(vj + d), av);
+                _mm256_storeu_ps(acc + d, av);
+            }
+        }
+        __m256 inv = _mm256_set1_ps(1.0f / se);
+        float* __restrict oi = O + i * D;
+        for (int d = 0; d < D; d += 8) _mm256_storeu_ps(oi + d, _mm256_mul_ps(_mm256_loadu_ps(acc + d), inv));
+    }
+}
+'''
+
+_REF_GQA = r'''#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <immintrin.h>
+
+__attribute__((target("avx2,fma")))
+static inline float fast_expf_g(float x) {
+    x = std::max(-80.0f, std::min(80.0f, x));
+    float kf = std::floor(x * 1.4426950408889634f + 0.5f);
+    int k = static_cast<int>(kf);
+    float r = x - kf * 0.6931471805599453f;
+    float p = 1.0f + r * (1.0f + r * (0.5f + r * (0.16666667f + r * 0.041666668f)));
+    uint32_t bits = static_cast<uint32_t>(k + 127) << 23;
+    float scale;
+    std::memcpy(&scale, &bits, sizeof(scale));
+    return p * scale;
+}
+
+__attribute__((target("avx2,fma")))
+static inline float fast_tanhf_g(float x) {
+    if (x > 6.0f) return 1.0f;
+    if (x < -6.0f) return -1.0f;
+    float e2 = fast_expf_g(2.0f * x);
+    return (e2 - 1.0f) / (e2 + 1.0f);
+}
+
+__attribute__((target("avx2,fma")))
+static inline float hsum256_g(__m256 v) {
+    __m128 lo = _mm256_castps256_ps128(v);
+    __m128 hi = _mm256_extractf128_ps(v, 1);
+    lo = _mm_add_ps(lo, hi);
+    __m128 sh = _mm_movehdup_ps(lo);
+    lo = _mm_add_ps(lo, sh);
+    sh = _mm_movehl_ps(sh, lo);
+    lo = _mm_add_ss(lo, sh);
+    return _mm_cvtss_f32(lo);
+}
+
+__attribute__((target("avx2,fma")))
+inline void gqa_sink_window_fwd(
+    const float* __restrict Q, const float* __restrict K, const float* __restrict V, float* __restrict Out,
+    int Hq, int Hkv, int S, int D, int W, int sink, float softcap)
+{
+    const int grp = Hq / Hkv;
+    const float sc_fac = 1.0f / (std::sqrt(static_cast<float>(D)) * softcap);
+    alignas(32) float scores[512];
+    int js[512];
+    alignas(32) float acc[128];
+    for (int h = 0; h < Hq; ++h) {
+        const int kvh = h / grp;
+        const float* __restrict Qh = Q + h * S * D;
+        const float* __restrict Kh = K + kvh * S * D;
+        const float* __restrict Vh = V + kvh * S * D;
+        float* __restrict Oh = Out + h * S * D;
+        for (int i = 0; i < S; ++i) {
+            const float* __restrict qi = Qh + i * D;
+            const int w0 = std::max(0, i - W + 1);
+            const int s_end = std::min(sink, w0);
+            int cnt = 0;
+            for (int j = 0; j < s_end; ++j) js[cnt++] = j;
+            for (int j = w0; j <= i; ++j) js[cnt++] = j;
+            float mx = -1e30f;
+            for (int u = 0; u < cnt; ++u) {
+                const float* __restrict kj = Kh + js[u] * D;
+                __m256 s0 = _mm256_setzero_ps();
+                for (int d = 0; d < D; d += 8) s0 = _mm256_fmadd_ps(_mm256_loadu_ps(qi + d), _mm256_loadu_ps(kj + d), s0);
+                float v = softcap * fast_tanhf_g(hsum256_g(s0) * sc_fac);
+                scores[u] = v;
+                if (v > mx) mx = v;
+            }
+            float se = 0.0f;
+            for (int d = 0; d < D; d += 8) _mm256_storeu_ps(acc + d, _mm256_setzero_ps());
+            for (int u = 0; u < cnt; ++u) {
+                float w = fast_expf_g(scores[u] - mx);
+                se += w;
+                __m256 wv = _mm256_set1_ps(w);
+                const float* __restrict vj = Vh + js[u] * D;
+                for (int d = 0; d < D; d += 8) {
+                    _mm256_storeu_ps(acc + d, _mm256_fmadd_ps(wv, _mm256_loadu_ps(vj + d), _mm256_loadu_ps(acc + d)));
+                }
+            }
+            __m256 inv = _mm256_set1_ps(1.0f / se);
+            float* __restrict oi = Oh + i * D;
+            for (int d = 0; d < D; d += 8) _mm256_storeu_ps(oi + d, _mm256_mul_ps(_mm256_loadu_ps(acc + d), inv));
+        }
+    }
+}
+'''
+
+_REF_INT4_SWIGLU = r'''#pragma once
+#include <cmath>
+#include <cstdint>
+#include <immintrin.h>
+
+__attribute__((target("avx2,fma")))
+static inline float hsum256_s(__m256 v) {
+    __m128 lo = _mm256_castps256_ps128(v);
+    __m128 hi = _mm256_extractf128_ps(v, 1);
+    lo = _mm_add_ps(lo, hi);
+    __m128 sh = _mm_movehdup_ps(lo);
+    lo = _mm_add_ps(lo, sh);
+    sh = _mm_movehl_ps(sh, lo);
+    lo = _mm_add_ss(lo, sh);
+    return _mm_cvtss_f32(lo);
+}
+
+__attribute__((target("avx2,fma")))
+inline void int4_swiglu_fwd(
+    const float* __restrict X, const uint8_t* __restrict Wg_q, const float* __restrict Sg,
+    const uint8_t* __restrict Wu_q, const float* __restrict Su, float* __restrict Out, int B, int N, int K)
+{
+    const int halfK = K / 2;
+    const int groups = K / 32;
+    alignas(32) float wg_buf[1024], wu_buf[1024];
+    for (int n = 0; n < N; ++n) {
+        const uint8_t* __restrict wg = Wg_q + n * halfK;
+        const uint8_t* __restrict wu = Wu_q + n * halfK;
+        const float* __restrict sg = Sg + n * groups;
+        const float* __restrict su = Su + n * groups;
+        // Decode weight row ONCE across entire batch B!
+        for (int g = 0; g < groups; ++g) {
+            float scg = sg[g], scu = su[g];
+            int k0 = g * 32;
+            const uint8_t* pwg = wg + g * 16;
+            const uint8_t* pwu = wu + g * 16;
+            for (int j = 0; j < 16; ++j) {
+                uint8_t bg = pwg[j], bu = pwu[j];
+                wg_buf[k0 + 2 * j] = static_cast<float>(int(bg & 0xF) - 8) * scg;
+                wg_buf[k0 + 2 * j + 1] = static_cast<float>(int(bg >> 4) - 8) * scg;
+                wu_buf[k0 + 2 * j] = static_cast<float>(int(bu & 0xF) - 8) * scu;
+                wu_buf[k0 + 2 * j + 1] = static_cast<float>(int(bu >> 4) - 8) * scu;
+            }
+        }
+        int b = 0;
+        for (; b + 3 < B; b += 4) {
+            const float* __restrict x0 = X + (b + 0) * K;
+            const float* __restrict x1 = X + (b + 1) * K;
+            const float* __restrict x2 = X + (b + 2) * K;
+            const float* __restrict x3 = X + (b + 3) * K;
+            __m256 g0 = _mm256_setzero_ps(), u0 = _mm256_setzero_ps();
+            __m256 g1 = _mm256_setzero_ps(), u1 = _mm256_setzero_ps();
+            __m256 g2 = _mm256_setzero_ps(), u2 = _mm256_setzero_ps();
+            __m256 g3 = _mm256_setzero_ps(), u3 = _mm256_setzero_ps();
+            for (int k = 0; k < K; k += 8) {
+                __m256 wgv = _mm256_load_ps(wg_buf + k);
+                __m256 wuv = _mm256_load_ps(wu_buf + k);
+                __m256 xv0 = _mm256_loadu_ps(x0 + k);
+                __m256 xv1 = _mm256_loadu_ps(x1 + k);
+                __m256 xv2 = _mm256_loadu_ps(x2 + k);
+                __m256 xv3 = _mm256_loadu_ps(x3 + k);
+                g0 = _mm256_fmadd_ps(xv0, wgv, g0); u0 = _mm256_fmadd_ps(xv0, wuv, u0);
+                g1 = _mm256_fmadd_ps(xv1, wgv, g1); u1 = _mm256_fmadd_ps(xv1, wuv, u1);
+                g2 = _mm256_fmadd_ps(xv2, wgv, g2); u2 = _mm256_fmadd_ps(xv2, wuv, u2);
+                g3 = _mm256_fmadd_ps(xv3, wgv, g3); u3 = _mm256_fmadd_ps(xv3, wuv, u3);
+            }
+            float ga[4] = {hsum256_s(g0), hsum256_s(g1), hsum256_s(g2), hsum256_s(g3)};
+            float ua[4] = {hsum256_s(u0), hsum256_s(u1), hsum256_s(u2), hsum256_s(u3)};
+            for (int t = 0; t < 4; ++t) Out[(b + t) * N + n] = (ga[t] / (1.0f + std::exp(-ga[t]))) * ua[t];
+        }
+        for (; b < B; ++b) {
+            const float* __restrict xb = X + b * K;
+            __m256 g0 = _mm256_setzero_ps(), u0 = _mm256_setzero_ps();
+            for (int k = 0; k < K; k += 8) {
+                __m256 xv = _mm256_loadu_ps(xb + k);
+                g0 = _mm256_fmadd_ps(xv, _mm256_load_ps(wg_buf + k), g0);
+                u0 = _mm256_fmadd_ps(xv, _mm256_load_ps(wu_buf + k), u0);
+            }
+            float gs = hsum256_s(g0), us = hsum256_s(u0);
+            Out[b * N + n] = (gs / (1.0f + std::exp(-gs))) * us;
+        }
+    }
+}
+'''
+
+_REF_QUANTIZER = r'''import math, struct
+
+def quantize(W, X, max_bytes: int) -> bytes:
+    """Mixed-precision outlier-channel (8-bit) + per-row symmetric quantizer (pure Python stdlib)."""
+    R, C = len(W), len(W[0])
+    M = len(X)
+    col_e = [sum(X[m][j] * X[m][j] for m in range(M)) for j in range(C)]
+    n_hi = 6
+    hi_cols = sorted(sorted(range(C), key=lambda j: -col_e[j])[:n_hi])
+    hi_set = set(hi_cols)
+    lo_cols = [j for j in range(C) if j not in hi_set]
+    # Header (6B) + hi_cols (n_hi) + per-row fp16 (hsc, lsc) = R*4B + hi 8-bit (R*n_hi) + lo bits_lo
+    # For R=64, C=64, n_hi=6: 6 + 6 + 256 + 384 = 652B.
+    # 2-bit lo: 64*58*2/8 = 928B -> 1580B <= 1600B!
+    # 3-bit lo: 64*58*3/8 = 1392B -> 2044B. With n_hi=6 at 6-bit (288B) + 2-bit lo: 1484B.
+    # Check if we can afford more 8-bit outlier columns within max_bytes at bits_lo=2:
+    while n_hi < 12:
+        cand_hi = n_hi + 1
+        cand_bytes = 6 + cand_hi + R * 4 + R * cand_hi + (R * (C - cand_hi) * 2 + 7) // 8
+        if cand_bytes <= max_bytes:
+            n_hi = cand_hi
+        else:
+            break
+    hi_cols = sorted(sorted(range(C), key=lambda j: -col_e[j])[:n_hi])
+    hi_set = set(hi_cols)
+    lo_cols = [j for j in range(C) if j not in hi_set]
+    bits_lo = 2
+    header = bytearray(struct.pack("<HHBB", R, C, n_hi, bits_lo))
+    for j in hi_cols:
+        header.append(j)
+    row_meta = bytearray()
+    hi_bytes = bytearray()
+    acc = 0
+    shift = 0
+    for i in range(R):
+        row = W[i]
+        hmax = max(abs(row[j]) for j in hi_cols)
+        hsc = hmax / 127.0 if hmax > 0 else 1.0
+        lvals = sorted(abs(row[j]) for j in lo_cols)
+        lmax = lvals[max(0, len(lvals) - 2)]
+        lsc = lmax / 1.5 if lmax > 0 else 1.0
+        row_meta.extend(struct.pack("<ee", hsc, lsc))
+        hsc_f, lsc_f = struct.unpack("<ee", row_meta[-4:])
+        inv_h = 1.0 / hsc_f if hsc_f > 1e-12 else 0.0
+        inv_l = 1.0 / lsc_f if lsc_f > 1e-12 else 0.0
+        for j in hi_cols:
+            q = int(round(row[j] * inv_h))
+            q = -127 if q < -127 else (127 if q > 127 else q)
+            hi_bytes.append(q + 128)
+        for j in lo_cols:
+            # 2-bit symmetric levels: {-1.5, -0.5, +0.5, +1.5} * lsc
+            q = int(round(row[j] * inv_l + 1.5))
+            q = 0 if q < 0 else (3 if q > 3 else q)
+            acc |= (q << shift)
+            shift += 2
+    nlo = (shift + 7) // 8
+    return bytes(header) + bytes(row_meta) + bytes(hi_bytes) + acc.to_bytes(nlo, "little")
+
+def dequantize(blob: bytes):
+    R, C, n_hi, bits_lo = struct.unpack_from("<HHBB", blob, 0)
+    off = 6
+    hi_cols = list(blob[off:off + n_hi])
+    off += n_hi
+    hi_set = set(hi_cols)
+    lo_cols = [j for j in range(C) if j not in hi_set]
+    meta = []
+    for _ in range(R):
+        meta.append(struct.unpack_from("<ee", blob, off))
+        off += 4
+    hi_raw = blob[off:off + R * n_hi]
+    off += R * n_hi
+    acc = int.from_bytes(blob[off:], "little")
+    out = [[0.0] * C for _ in range(R)]
+    hidx = 0
+    for i in range(R):
+        hsc, lsc = meta[i]
+        row = out[i]
+        for j in hi_cols:
+            row[j] = (hi_raw[hidx] - 128) * hsc
+            hidx += 1
+        for j in lo_cols:
+            q = acc & 3
+            acc >>= 2
+            row[j] = (q - 1.5) * lsc
+    return out
+'''
+
+_REF_CODEC = r'''import struct
+
+def compress(data: bytes) -> bytes:
+    """Fast hash-chain LZSS + varint token compressor (pure Python stdlib, zero zlib)."""
+    n = len(data)
+    out = bytearray(struct.pack("<I", n))
+    pos = 0
+    head = {}
+    lit_buf = bytearray()
+
+    def flush_lits():
+        nonlocal lit_buf
+        i = 0
+        m = len(lit_buf)
+        while i < m:
+            chunk = min(127, m - i)
+            out.append(chunk)  # bit 7 == 0 -> literal run of `chunk` bytes
+            out.extend(lit_buf[i:i + chunk])
+            i += chunk
+        lit_buf = bytearray()
+
+    while pos < n:
+        best_len = 0
+        best_dist = 0
+        if pos + 4 <= n:
+            key = data[pos:pos + 4]
+            cands = head.get(key)
+            if cands:
+                # Search up to 8 most recent candidates within 65535 window
+                for prev in reversed(cands[-8:]):
+                    dist = pos - prev
+                    if dist > 65535:
+                        break
+                    ml = 4
+                    lim = min(130, n - pos)
+                    while ml < lim and data[prev + ml] == data[pos + ml]:
+                        ml += 1
+                    if ml > best_len:
+                        best_len = ml
+                        best_dist = dist
+                        if ml == lim:
+                            break
+            if cands is None:
+                head[key] = [pos]
+            else:
+                cands.append(pos)
+                if len(cands) > 16:
+                    del cands[:8]
+        if best_len >= 4:
+            flush_lits()
+            out.append(0x80 | (best_len - 3))
+            out.extend(struct.pack("<H", best_dist))
+            for k in range(1, best_len):
+                if pos + k + 4 <= n:
+                    kk = data[pos + k:pos + k + 4]
+                    lst = head.get(kk)
+                    if lst is None:
+                        head[kk] = [pos + k]
+                    else:
+                        lst.append(pos + k)
+                        if len(lst) > 16:
+                            del lst[:8]
+            pos += best_len
+        else:
+            lit_buf.append(data[pos])
+            pos += 1
+    flush_lits()
+    return bytes(out)
+
+def decompress(blob: bytes) -> bytes:
+    (n,) = struct.unpack_from("<I", blob, 0)
+    off = 4
+    out = bytearray()
+    m = len(blob)
+    while off < m:
+        tag = blob[off]
+        off += 1
+        if tag & 0x80:
+            length = (tag & 0x7F) + 3
+            (dist,) = struct.unpack_from("<H", blob, off)
+            off += 2
+            start = len(out) - dist
+            for i in range(length):
+                out.append(out[start + i])
+        else:
+            out.extend(blob[off:off + tag])
+            off += tag
+    return bytes(out[:n])
+'''
+
+_REF_VRPTW = r'''import math
+
+def solve_vrptw(depot, customers, capacity, vehicle_cost):
+    N = len(customers)
+    def dist(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1])
+
+    def route_cost(rt):
+        if not rt:
+            return 0.0
+        load = 0
+        t = 0.0
+        pos = depot
+        dsum = 0.0
+        for idx in rt:
+            x, y, dem, ready, due, svc = customers[idx]
+            load += dem
+            if load > capacity:
+                return None
+            d = dist(pos, (x, y))
+            dsum += d
+            t = max(t + d, ready)
+            if t > due + 1e-9:
+                return None
+            t += svc
+            pos = (x, y)
+        return dsum + dist(pos, depot) + vehicle_cost
+
+    # Sequential greedy insertion ordered by due_time
+    unvisited = set(range(N))
+    routes = []
+    while unvisited:
+        seed = min(unvisited, key=lambda i: customers[i][4])
+        rt = [seed]
+        unvisited.remove(seed)
+        while True:
+            best_gain = 1e18
+            best_cand = None
+            cur_c = route_cost(rt)
+            for idx in list(unvisited):
+                for pos in range(len(rt) + 1):
+                    cand = rt[:pos] + [idx] + rt[pos:]
+                    cc = route_cost(cand)
+                    if cc is not None:
+                        delta = cc - cur_c
+                        if delta < best_gain:
+                            best_gain = delta
+                            best_cand = (idx, cand)
+            if best_cand is None:
+                break
+            idx, rt = best_cand
+            unvisited.remove(idx)
+        routes.append(rt)
+
+    # Inter-route relocate local search
+    improved = True
+    while improved:
+        improved = False
+        for a in range(len(routes)):
+            for i in range(len(routes[a])):
+                node = routes[a][i]
+                ra_new = routes[a][:i] + routes[a][i + 1:]
+                ca_old = route_cost(routes[a])
+                ca_new = route_cost(ra_new)
+                if ca_new is None:
+                    continue
+                for b in range(len(routes)):
+                    if b == a:
+                        continue
+                    cb_old = route_cost(routes[b])
+                    for j in range(len(routes[b]) + 1):
+                        rb_new = routes[b][:j] + [node] + routes[b][j:]
+                        cb_new = route_cost(rb_new)
+                        if cb_new is not None and (ca_new + cb_new) < (ca_old + cb_old) - 1e-6:
+                            routes[a] = ra_new
+                            routes[b] = rb_new
+                            routes = [rt for rt in routes if rt]
+                            improved = True
+                            break
+                    if improved:
+                        break
+                if improved:
+                    break
+            if improved:
+                break
+    return routes
+'''
+
+_REF_MOE_PLACE = r'''import random
+
+def place_experts(affinity, loads, num_gpus):
+    E = len(loads)
+    per_gpu = E // num_gpus
+    mean_load = sum(loads) / num_gpus
+    rng = random.Random(42)
+
+    def eval_cost(assign):
+        gloads = [0.0] * num_gpus
+        for i, g in enumerate(assign):
+            gloads[g] += loads[i]
+        comm = 0.0
+        for i in range(E):
+            gi = assign[i]
+            row = affinity[i]
+            for j in range(i + 1, E):
+                if gi != assign[j]:
+                    comm += row[j]
+        imb = sum((gl - mean_load) ** 2 for gl in gloads) / mean_load
+        return comm + 2.0 * imb
+
+    best_assign = [i % num_gpus for i in range(E)]
+    best_cost = eval_cost(best_assign)
+    for restart in range(6):
+        assign = [i // per_gpu for i in range(E)]
+        rng.shuffle(assign)
+        gloads = [0.0] * num_gpus
+        for i, g in enumerate(assign):
+            gloads[g] += loads[i]
+        # Greedy steep-descent pairwise swaps
+        for _ in range(180):
+            improved = False
+            best_d = -1e-6
+            best_pair = None
+            for i in range(E):
+                gi = assign[i]
+                li = loads[i]
+                row_i = affinity[i]
+                for j in range(i + 1, E):
+                    gj = assign[j]
+                    if gi == gj:
+                        continue
+                    lj = loads[j]
+                    row_j = affinity[j]
+                    # Delta comm when swapping i (gi->gj) and j (gj->gi)
+                    dc = 0.0
+                    for k in range(E):
+                        if k == i or k == j:
+                            continue
+                        gk = assign[k]
+                        if gk == gi:
+                            dc += row_i[k] - row_j[k]
+                        elif gk == gj:
+                            dc += row_j[k] - row_i[k]
+                    old_imb = ((gloads[gi] - mean_load) ** 2 + (gloads[gj] - mean_load) ** 2)
+                    ni = gloads[gi] - li + lj
+                    nj = gloads[gj] - lj + li
+                    new_imb = ((ni - mean_load) ** 2 + (nj - mean_load) ** 2)
+                    delta = dc + 2.0 * (new_imb - old_imb) / mean_load
+                    if delta < best_d:
+                        best_d = delta
+                        best_pair = (i, j)
+            if best_pair is None:
+                break
+            i, j = best_pair
+            gi, gj = assign[i], assign[j]
+            assign[i], assign[j] = gj, gi
+            gloads[gi] += loads[j] - loads[i]
+            gloads[gj] += loads[i] - loads[j]
+        c = eval_cost(assign)
+        if c < best_cost:
+            best_cost = c
+            best_assign = assign[:]
+    return best_assign
+'''
+
+_REF_RUST_MAXSAT = r'''#![forbid(unsafe_code)]
+
+pub fn solve_maxsat(n_vars: usize, clauses: &[(i32, i32, i32, u64)]) -> Vec<bool> {
+    let mut occ: Vec<Vec<usize>> = vec![Vec::new(); n_vars];
+    for (ci, &(a, b, c, _)) in clauses.iter().enumerate() {
+        occ[a.unsigned_abs() as usize - 1].push(ci);
+        occ[b.unsigned_abs() as usize - 1].push(ci);
+        occ[c.unsigned_abs() as usize - 1].push(ci);
+    }
+    let eval_clause = |ci: usize, sol: &[bool]| -> bool {
+        let (a, b, c, _) = clauses[ci];
+        let f = |lit: i32| {
+            let i = lit.unsigned_abs() as usize - 1;
+            if lit > 0 { sol[i] } else { !sol[i] }
+        };
+        f(a) || f(b) || f(c)
+    };
+    let mut best_sol = vec![false; n_vars];
+    let mut best_w = 0u64;
+    let mut st: u64 = 0xdeadbeef12345678;
+    let mut nxt = || -> u64 {
+        st ^= st << 13; st ^= st >> 7; st ^= st << 17; st
+    };
+    for _ in 0..8 {
+        let mut sol: Vec<bool> = (0..n_vars).map(|_| (nxt() & 1) == 1).collect();
+        let mut sat_cnt: Vec<u8> = vec![0; clauses.len()];
+        let mut cur_w: u64 = 0;
+        for (ci, &(a, b, c, w)) in clauses.iter().enumerate() {
+            let mut sc = 0u8;
+            for lit in [a, b, c] {
+                let i = lit.unsigned_abs() as usize - 1;
+                if (lit > 0) == sol[i] { sc += 1; }
+            }
+            sat_cnt[ci] = sc;
+            if sc > 0 { cur_w += w; }
+        }
+        // WalkSAT + greedy local search
+        for _step in 0..6000 {
+            let mut best_v = None;
+            let mut best_gain: i64 = 0;
+            for v in 0..n_vars {
+                let mut gain: i64 = 0;
+                sol[v] = !sol[v];
+                for &ci in &occ[v] {
+                    let was = sat_cnt[ci] > 0;
+                    let now = eval_clause(ci, &sol);
+                    let w = clauses[ci].3 as i64;
+                    if now && !was { gain += w; }
+                    else if !now && was { gain -= w; }
+                }
+                sol[v] = !sol[v];
+                if gain > best_gain {
+                    best_gain = gain;
+                    best_v = Some(v);
+                }
+            }
+            let flip_v = if let Some(v) = best_v {
+                v
+            } else {
+                // Pick an unsatisfied clause and flip its highest-gain variable
+                let mut unsat = Vec::new();
+                for (ci, &sc) in sat_cnt.iter().enumerate() {
+                    if sc == 0 { unsat.push(ci); }
+                }
+                if unsat.is_empty() { break; }
+                let ci = unsat[(nxt() as usize) % unsat.len()];
+                let (a, b, c, _) = clauses[ci];
+                let cands = [a.unsigned_abs() as usize - 1, b.unsigned_abs() as usize - 1, c.unsigned_abs() as usize - 1];
+                cands[(nxt() as usize) % 3]
+            };
+            sol[flip_v] = !sol[flip_v];
+            for &ci in &occ[flip_v] {
+                let (a, b, c, w) = clauses[ci];
+                let was = sat_cnt[ci] > 0;
+                let mut sc = 0u8;
+                for lit in [a, b, c] {
+                    let i = lit.unsigned_abs() as usize - 1;
+                    if (lit > 0) == sol[i] { sc += 1; }
+                }
+                sat_cnt[ci] = sc;
+                if sc > 0 && !was { cur_w += w; }
+                else if sc == 0 && was { cur_w -= w; }
+            }
+            if cur_w > best_w {
+                best_w = cur_w;
+                best_sol = sol.clone();
+            }
+        }
+    }
+    best_sol
+}
+'''
+
+_REF_RUST_MINCUT = r'''#![forbid(unsafe_code)]
+
+pub fn min_bisection(n: usize, edges: &[(usize, usize, u64)]) -> Vec<bool> {
+    let mut adj: Vec<Vec<(usize, u64)>> = vec![Vec::new(); n];
+    for &(u, v, w) in edges {
+        adj[u].push((v, w));
+        adj[v].push((u, w));
+    }
+    let eval_cut = |side: &[bool]| -> u64 {
+        let mut c = 0u64;
+        for &(u, v, w) in edges {
+            if side[u] != side[v] { c += w; }
+        }
+        c
+    };
+    let mut best_side = vec![false; n];
+    for i in 0..(n / 2) { best_side[i] = true; }
+    let mut best_cut = eval_cut(&best_side);
+    let mut st: u64 = 0x123456789abcdef0;
+    let mut nxt = || -> u64 {
+        st ^= st << 13; st ^= st >> 7; st ^= st << 17; st
+    };
+    for _ in 0..10 {
+        let mut perm: Vec<usize> = (0..n).collect();
+        for i in (1..n).rev() {
+            let j = (nxt() as usize) % (i + 1);
+            perm.swap(i, j);
+        }
+        let mut side = vec![false; n];
+        for i in 0..(n / 2) { side[perm[i]] = true; }
+        // Kernighan-Lin style steepest swap passes
+        for _pass in 0..40 {
+            let mut dval = vec![0i64; n];
+            for u in 0..n {
+                let mut ext = 0i64;
+                let mut intr = 0i64;
+                for &(v, w) in &adj[u] {
+                    if side[u] != side[v] { ext += w as i64; } else { intr += w as i64; }
+                }
+                dval[u] = ext - intr;
+            }
+            let mut wmat = vec![vec![0i64; n]; n];
+            for &(u, v, w) in edges {
+                wmat[u][v] = w as i64;
+                wmat[v][u] = w as i64;
+            }
+            let mut improved = false;
+            loop {
+                let mut best_g = 0i64;
+                let mut pair = None;
+                for u in 0..n {
+                    if !side[u] { continue; }
+                    for v in 0..n {
+                        if side[v] { continue; }
+                        let g = dval[u] + dval[v] - 2 * wmat[u][v];
+                        if g > best_g {
+                            best_g = g;
+                            pair = Some((u, v));
+                        }
+                    }
+                }
+                if let Some((u, v)) = pair {
+                    side[u] = false;
+                    side[v] = true;
+                    improved = true;
+                    for x in 0..n {
+                        if x == u || x == v { continue; }
+                        if side[x] {
+                            dval[x] += 2 * wmat[x][u] - 2 * wmat[x][v];
+                        } else {
+                            dval[x] += 2 * wmat[x][v] - 2 * wmat[x][u];
+                        }
+                    }
+                    // recompute u, v directly
+                    for &t in &[u, v] {
+                        let mut ext = 0i64;
+                        let mut intr = 0i64;
+                        for &(nb, w) in &adj[t] {
+                            if side[t] != side[nb] { ext += w as i64; } else { intr += w as i64; }
+                        }
+                        dval[t] = ext - intr;
+                    }
+                } else {
+                    break;
+                }
+            }
+            if !improved { break; }
+        }
+        let c = eval_cut(&side);
+        if c < best_cut {
+            best_cut = c;
+            best_side = side;
+        }
+    }
+    best_side
+}
+'''
+
+_REF_GO_SCHED = r'''package schedsim
+
+import "sort"
+
+type Request struct {
+	ID           int
+	ArrivalTick  int
+	PrefixID     int
+	PrefixBlocks int
+	UniqueBlocks int
+	DecodeTicks  int
+	Weight       int
+}
+
+type Config struct {
+	KVCapacity       int
+	MaxPrefillBlocks int
+	CacheSlots       int
+}
+
+func simLocal(reqs []Request, order []int, cfg Config) float64 {
+	byID := make(map[int]Request, len(reqs))
+	for _, r := range reqs {
+		byID[r.ID] = r
+	}
+	ordered := make([]Request, len(order))
+	for i, id := range order {
+		ordered[i] = byID[id]
+	}
+	type active struct {
+		req    Request
+		remPf  int
+		remDec int
+		kvUsed int
+	}
+	lru := make([]int, 0, cfg.CacheSlots)
+	inCache := func(pid int) bool {
+		for i, x := range lru {
+			if x == pid {
+				lru = append(append(lru[:i], lru[i+1:]...), pid)
+				return true
+			}
+		}
+		return false
+	}
+	touchCache := func(pid int) {
+		for i, x := range lru {
+			if x == pid {
+				lru = append(append(lru[:i], lru[i+1:]...), pid)
+				return
+			}
+		}
+		if cfg.CacheSlots > 0 {
+			if len(lru) >= cfg.CacheSlots {
+				lru = lru[1:]
+			}
+			lru = append(lru, pid)
+		}
+	}
+	nextIdx, usedKV, tick, done := 0, 0, 0, 0
+	running := make([]*active, 0, 16)
+	cost := 0.0
+	for done < len(ordered) && tick < 50000 {
+		for nextIdx < len(ordered) {
+			r := ordered[nextIdx]
+			if r.ArrivalTick > tick {
+				break
+			}
+			hit := inCache(r.PrefixID)
+			needKV := r.UniqueBlocks
+			pfCost := r.UniqueBlocks
+			if !hit {
+				needKV += r.PrefixBlocks
+				pfCost += r.PrefixBlocks
+			}
+			if usedKV+needKV > cfg.KVCapacity && len(running) > 0 {
+				break
+			}
+			touchCache(r.PrefixID)
+			usedKV += needKV
+			running = append(running, &active{req: r, remPf: pfCost, remDec: r.DecodeTicks, kvUsed: needKV})
+			nextIdx++
+		}
+		budget := cfg.MaxPrefillBlocks
+		for _, a := range running {
+			if a.remPf > 0 && budget > 0 {
+				take := a.remPf
+				if take > budget {
+					take = budget
+				}
+				a.remPf -= take
+				budget -= take
+			}
+		}
+		kept := running[:0]
+		for _, a := range running {
+			if a.remPf == 0 {
+				a.remDec--
+			}
+			if a.remPf == 0 && a.remDec <= 0 {
+				usedKV -= a.kvUsed
+				cost += float64((tick + 1 - a.req.ArrivalTick) * a.req.Weight)
+				done++
+			} else {
+				kept = append(kept, a)
+			}
+		}
+		running = kept
+		tick++
+	}
+	return cost
+}
+
+func Schedule(reqs []Request, cfg Config) []int {
+	// Start from Smith's rule (Weight / work) + prefix grouping, then hillclimb adjacent/window swaps via exact sim!
+	sorted := append([]Request(nil), reqs...)
+	sort.Slice(sorted, func(i, j int) bool {
+		wi := float64(sorted[i].Weight) / float64(sorted[i].UniqueBlocks+sorted[i].DecodeTicks+1)
+		wj := float64(sorted[j].Weight) / float64(sorted[j].UniqueBlocks+sorted[j].DecodeTicks+1)
+		if wi != wj {
+			return wi > wj
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+	best := make([]int, len(sorted))
+	for i, r := range sorted {
+		best[i] = r.ID
+	}
+	bestCost := simLocal(reqs, best, cfg)
+
+	// Also try prefix-grouped weighted order
+	byPref := make(map[int][]Request)
+	for _, r := range sorted {
+		byPref[r.PrefixID] = append(byPref[r.PrefixID], r)
+	}
+	pids := make([]int, 0, len(byPref))
+	for pid := range byPref {
+		pids = append(pids, pid)
+	}
+	sort.Slice(pids, func(i, j int) bool {
+		si, sj := 0.0, 0.0
+		for _, r := range byPref[pids[i]] {
+			si += float64(r.Weight)
+		}
+		for _, r := range byPref[pids[j]] {
+			sj += float64(r.Weight)
+		}
+		return si > sj
+	})
+	pOrd := make([]int, 0, len(reqs))
+	for _, pid := range pids {
+		for _, r := range byPref[pid] {
+			pOrd = append(pOrd, r.ID)
+		}
+	}
+	if pc := simLocal(reqs, pOrd, cfg); pc < bestCost {
+		bestCost = pc
+		best = pOrd
+	}
+
+	// Fast window swap hillclimb
+	n := len(best)
+	for pass := 0; pass < 4; pass++ {
+		improved := false
+		for i := 0; i < n; i++ {
+			lim := i + 10
+			if lim > n {
+				lim = n
+			}
+			for j := i + 1; j < lim; j++ {
+				best[i], best[j] = best[j], best[i]
+				c := simLocal(reqs, best, cfg)
+				if c < bestCost-1e-6 {
+					bestCost = c
+					improved = true
+				} else {
+					best[i], best[j] = best[j], best[i]
+				}
+			}
+		}
+		if !improved {
+			break
+		}
+	}
+	return best
+}
+'''
+
+_REF_VM_SUPEROPT = r'''```python
+def optimize(ir):
+    """Multi-pass register IR optimizer: dead-branch pruning, constant folding, algebraic
+    strength reduction (*2^k -> SHL, /2^k -> SHR), CSE, LICM, and dead-code elimination."""
+    prog = [list(ins) for ins in ir]
+
+    def remap_jumps(kept_old_pcs, new_prog):
+        old_to_new = {}
+        for new_i, old_i in enumerate(kept_old_pcs):
+            old_to_new.setdefault(old_i, new_i)
+        # Map removed targets to next surviving pc
+        max_old = len(prog)
+        for old_i in range(max_old - 1, -1, -1):
+            if old_i not in old_to_new:
+                old_to_new[old_i] = old_to_new.get(old_i + 1, len(new_prog) - 1)
+        for ins in new_prog:
+            if ins[0] == "JMP":
+                ins[1] = old_to_new[ins[1]]
+            elif ins[0] == "JZ":
+                ins[2] = old_to_new[ins[2]]
+
+    def pow2_shift(v):
+        return (v.bit_length() - 1) if (v > 0 and (v & (v - 1)) == 0) else None
+
+    for _round in range(4):
+        # 1. Find jump targets and back-edges (loops)
+        targets = set()
+        loops = []
+        for pc, ins in enumerate(prog):
+            if ins[0] == "JMP":
+                targets.add(ins[1])
+                if ins[1] <= pc:
+                    loops.append((ins[1], pc))
+            elif ins[0] == "JZ":
+                targets.add(ins[2])
+                if ins[2] <= pc:
+                    loops.append((ins[2], pc))
+
+        # 2. LICM: hoist pure loop-invariant instructions right before loop header!
+        if loops:
+            hdr, tail = loops[0]
+            written_in_loop = set()
+            for pc in range(hdr, tail + 1):
+                op = prog[pc][0]
+                if op not in ("JMP", "JZ", "RET"):
+                    written_in_loop.add(prog[pc][1])
+            # Iteratively identify invariant defs inside loop (regs defined once & operands not loop-variant)
+            def_counts = {}
+            for pc in range(hdr, tail + 1):
+                op = prog[pc][0]
+                if op not in ("JMP", "JZ", "RET"):
+                    def_counts[prog[pc][1]] = def_counts.get(prog[pc][1], 0) + 1
+            invar_pcs = set()
+            invar_regs = set()
+            changed = True
+            while changed:
+                changed = False
+                for pc in range(hdr, tail + 1):
+                    if pc in invar_pcs:
+                        continue
+                    ins = prog[pc]
+                    op = ins[0]
+                    if op in ("JMP", "JZ", "RET", "ARG", "CMP_LT"):
+                        continue
+                    dst = ins[1]
+                    if def_counts.get(dst, 0) != 1:
+                        continue
+                    uses = [] if op == "CONST" else ([ins[2]] if op == "MOV" else [ins[2], ins[3]])
+                    if all((u not in written_in_loop) or (u in invar_regs) for u in uses):
+                        invar_pcs.add(pc)
+                        invar_regs.add(dst)
+                        changed = True
+            if invar_pcs:
+                hoisted = [prog[pc] for pc in sorted(invar_pcs)]
+                new_prog = []
+                old_to_new = {}
+                for pc in range(len(prog)):
+                    if pc == hdr:
+                        for h_ins in hoisted:
+                            new_prog.append(h_ins)
+                        old_to_new[pc] = len(new_prog)
+                    if pc in invar_pcs:
+                        continue
+                    old_to_new[pc] = len(new_prog)
+                    new_prog.append(prog[pc])
+                for old_i in range(len(prog) - 1, -1, -1):
+                    if old_i not in old_to_new:
+                        old_to_new[old_i] = old_to_new.get(old_i + 1, len(new_prog) - 1)
+                for ins in new_prog:
+                    if ins[0] == "JMP":
+                        ins[1] = old_to_new[ins[1]]
+                    elif ins[0] == "JZ":
+                        ins[2] = old_to_new[ins[2]]
+                prog = new_prog
+                continue
+
+        # 3. Basic-block constant folding, strength reduction, algebraic identities, CSE, dead branch pruning
+        total_defs = {}
+        for ins in prog:
+            if ins[0] not in ("JMP", "JZ", "RET"):
+                total_defs[ins[1]] = total_defs.get(ins[1], 0) + 1
+        consts = {}
+        expr_map = {}
+        alias = {}
+        new_prog = []
+        kept_pcs = []
+        shift_regs = {}  # k -> reg holding constant k
+
+        def ensure_const_reg(val, out_list, out_pcs, ref_pc):
+            if val in shift_regs:
+                return shift_regs[val]
+            nm = f"__sh_{val}"
+            out_list.append(["CONST", nm, val])
+            out_pcs.append(ref_pc)
+            shift_regs[val] = nm
+            consts[nm] = val
+            total_defs[nm] = 1
+            return nm
+
+        skip_until = -1
+        for pc, ins in enumerate(prog):
+            if pc < skip_until:
+                continue
+            if pc in targets:
+                # Reset per-block CSE/alias and drop any non-single-def consts!
+                expr_map.clear()
+                alias.clear()
+                consts = {k: v for k, v in consts.items() if total_defs.get(k, 0) == 1}
+                shift_regs = {v: k for k, v in shift_regs.items() if k in consts}
+            op = ins[0]
+            if op == "CONST":
+                dst, val = ins[1], ins[2]
+                consts[dst] = val
+                shift_regs.setdefault(val, dst)
+                new_prog.append(ins)
+                kept_pcs.append(pc)
+            elif op == "ARG":
+                consts.pop(ins[1], None)
+                new_prog.append(ins)
+                kept_pcs.append(pc)
+            elif op == "MOV":
+                dst, src = ins[1], alias.get(ins[2], ins[2])
+                if src in consts:
+                    consts[dst] = consts[src]
+                    new_prog.append(["CONST", dst, consts[src]])
+                else:
+                    alias[dst] = src
+                    consts.pop(dst, None)
+                    new_prog.append(["MOV", dst, src])
+                kept_pcs.append(pc)
+            elif op == "JZ":
+                reg = alias.get(ins[1], ins[1])
+                tgt = ins[2]
+                if reg in consts:
+                    if consts[reg] == 0:
+                        new_prog.append(["JMP", tgt])
+                        kept_pcs.append(pc)
+                    # else branch never taken -> drop JZ!
+                else:
+                    new_prog.append(["JZ", reg, tgt])
+                    kept_pcs.append(pc)
+            elif op in ("JMP", "RET"):
+                if op == "RET":
+                    new_prog.append(["RET", alias.get(ins[1], ins[1])])
+                else:
+                    new_prog.append(ins)
+                kept_pcs.append(pc)
+            else:
+                dst = ins[1]
+                a = alias.get(ins[2], ins[2])
+                b = alias.get(ins[3], ins[3])
+                # Constant folding
+                if a in consts and b in consts:
+                    va, vb = consts[a], consts[b]
+                    res_v = None
+                    if op == "ADD": res_v = va + vb
+                    elif op == "SUB": res_v = va - vb
+                    elif op == "MUL": res_v = va * vb
+                    elif op == "DIV" and vb != 0: res_v = int(va / vb)
+                    elif op == "AND": res_v = va & vb
+                    elif op == "XOR": res_v = va ^ vb
+                    elif op == "SHL": res_v = va << vb
+                    elif op == "SHR": res_v = va >> vb
+                    elif op == "CMP_LT": res_v = 1 if va < vb else 0
+                    if res_v is not None:
+                        consts[dst] = res_v
+                        new_prog.append(["CONST", dst, res_v])
+                        kept_pcs.append(pc)
+                        continue
+                # Algebraic identities
+                if (op == "SUB" or op == "XOR") and a == b:
+                    consts[dst] = 0
+                    new_prog.append(["CONST", dst, 0])
+                    kept_pcs.append(pc)
+                    continue
+                if op == "ADD" and b in consts and consts[b] == 0:
+                    alias[dst] = a
+                    new_prog.append(["MOV", dst, a])
+                    kept_pcs.append(pc)
+                    continue
+                if op == "ADD" and a in consts and consts[a] == 0:
+                    alias[dst] = b
+                    new_prog.append(["MOV", dst, b])
+                    kept_pcs.append(pc)
+                    continue
+                if op == "MUL" and ((b in consts and consts[b] == 0) or (a in consts and consts[a] == 0)):
+                    consts[dst] = 0
+                    new_prog.append(["CONST", dst, 0])
+                    kept_pcs.append(pc)
+                    continue
+                if op == "MUL" and b in consts and consts[b] == 1:
+                    alias[dst] = a
+                    new_prog.append(["MOV", dst, a])
+                    kept_pcs.append(pc)
+                    continue
+                if op == "MUL" and a in consts and consts[a] == 1:
+                    alias[dst] = b
+                    new_prog.append(["MOV", dst, b])
+                    kept_pcs.append(pc)
+                    continue
+                # Strength reduction: MUL/DIV by power of 2 -> SHL/SHR (1 cycle instead of 5/12!)
+                if op == "MUL" and b in consts:
+                    sh = pow2_shift(consts[b])
+                    if sh is not None and sh > 0:
+                        sreg = ensure_const_reg(sh, new_prog, kept_pcs, pc)
+                        op, b = "SHL", sreg
+                elif op == "DIV" and b in consts:
+                    sh = pow2_shift(consts[b])
+                    if sh is not None and sh > 0:
+                        sreg = ensure_const_reg(sh, new_prog, kept_pcs, pc)
+                        op, b = "SHR", sreg
+                # CSE
+                key = (op, tuple(sorted((a, b))) if op in ("ADD", "MUL", "AND", "XOR") else (a, b))
+                if key in expr_map:
+                    alias[dst] = expr_map[key]
+                    new_prog.append(["MOV", dst, expr_map[key]])
+                    kept_pcs.append(pc)
+                    continue
+                consts.pop(dst, None)
+                expr_map[key] = dst
+                new_prog.append([op, dst, a, b])
+                kept_pcs.append(pc)
+
+        remap_jumps(kept_pcs, new_prog)
+        prog = new_prog
+
+        # 4. Unreachable block & Dead Code Elimination (fixed-point liveness)
+        reach = set()
+        stk = [0]
+        while stk:
+            u = stk.pop()
+            if u in reach or not (0 <= u < len(prog)):
+                continue
+            reach.add(u)
+            op = prog[u][0]
+            if op == "JMP":
+                stk.append(prog[u][1])
+            elif op == "JZ":
+                stk.append(prog[u][2])
+                stk.append(u + 1)
+            elif op != "RET":
+                stk.append(u + 1)
+        used = set()
+        for pc in reach:
+            ins = prog[pc]
+            if ins[0] in ("JZ", "RET"):
+                used.add(ins[1])
+        changed = True
+        while changed:
+            changed = False
+            for pc in reach:
+                ins = prog[pc]
+                op = ins[0]
+                if op in ("JMP", "JZ", "RET"):
+                    continue
+                if ins[1] in used:
+                    ops = [] if op in ("ARG", "CONST") else ([ins[2]] if op == "MOV" else [ins[2], ins[3]])
+                    for r in ops:
+                        if r not in used:
+                            used.add(r)
+                            changed = True
+        final_prog = []
+        final_pcs = []
+        for pc, ins in enumerate(prog):
+            if pc not in reach:
+                continue
+            op = ins[0]
+            if op in ("JMP", "JZ", "RET") or ins[1] in used:
+                final_prog.append(ins)
+                final_pcs.append(pc)
+        remap_jumps(final_pcs, final_prog)
+        prog = final_prog
+    return prog
+```'''
+
+_REF_TS_AST = r'''```typescript
+export type AstNode =
+  | { k: "num"; v: number }
+  | { k: "var"; name: string }
+  | { k: "neg"; e: AstNode }
+  | { k: "add" | "sub" | "mul" | "div"; l: AstNode; r: AstNode }
+  | { k: "let"; name: string; val: AstNode; body: AstNode }
+  | { k: "if"; cond: AstNode; then: AstNode; els: AstNode };
+
+function keyOf(n: AstNode): string {
+  switch (n.k) {
+    case "num": return `N(${n.v})`;
+    case "var": return `V(${n.name})`;
+    case "neg": return `neg(${keyOf(n.e)})`;
+    case "add":
+    case "mul": {
+      const a = keyOf(n.l), b = keyOf(n.r);
+      return a <= b ? `${n.k}(${a},${b})` : `${n.k}(${b},${a})`;
+    }
+    case "sub":
+    case "div": return `${n.k}(${keyOf(n.l)},${keyOf(n.r)})`;
+    case "let": return `let(${n.name}=${keyOf(n.val)};${keyOf(n.body)})`;
+    case "if": return `if(${keyOf(n.cond)}?${keyOf(n.then)}:${keyOf(n.els)})`;
+  }
+}
+
+function staticCost(n: AstNode): number {
+  switch (n.k) {
+    case "num": case "var": return 0;
+    case "neg": return 1 + staticCost(n.e);
+    case "add": case "sub": return 1 + staticCost(n.l) + staticCost(n.r);
+    case "mul": return 3 + staticCost(n.l) + staticCost(n.r);
+    case "div": return 8 + staticCost(n.l) + staticCost(n.r);
+    case "let": return 1 + staticCost(n.val) + staticCost(n.body);
+    case "if": return 2 + staticCost(n.cond) + Math.max(staticCost(n.then), staticCost(n.els));
+  }
+}
+
+function usesVar(n: AstNode, name: string): boolean {
+  switch (n.k) {
+    case "num": return false;
+    case "var": return n.name === name;
+    case "neg": return usesVar(n.e, name);
+    case "add": case "sub": case "mul": case "div": return usesVar(n.l, name) || usesVar(n.r, name);
+    case "let": return usesVar(n.val, name) || (n.name !== name && usesVar(n.body, name));
+    case "if": return usesVar(n.cond, name) || usesVar(n.then, name) || usesVar(n.els, name);
+  }
+}
+
+function simplify(n: AstNode, cenv: Record<string, number>): AstNode {
+  switch (n.k) {
+    case "num": return { k: "num", v: Math.trunc(n.v) };
+    case "var": return n.name in cenv ? { k: "num", v: cenv[n.name] } : n;
+    case "neg": {
+      const e = simplify(n.e, cenv);
+      if (e.k === "num") return { k: "num", v: -e.v };
+      if (e.k === "neg") return e.e;
+      return { k: "neg", e };
+    }
+    case "let": {
+      const val = simplify(n.val, cenv);
+      if (!usesVar(n.body, n.name)) return simplify(n.body, cenv);
+      if (val.k === "num") return simplify(n.body, { ...cenv, [n.name]: val.v });
+      const nextEnv = { ...cenv };
+      delete nextEnv[n.name];
+      const body = simplify(n.body, nextEnv);
+      if (!usesVar(body, n.name)) return body;
+      return { k: "let", name: n.name, val, body };
+    }
+    case "if": {
+      const cond = simplify(n.cond, cenv);
+      if (cond.k === "num") return cond.v !== 0 ? simplify(n.then, cenv) : simplify(n.els, cenv);
+      return { k: "if", cond, then: simplify(n.then, cenv), els: simplify(n.els, cenv) };
+    }
+    case "add": {
+      const l = simplify(n.l, cenv), r = simplify(n.r, cenv);
+      if (l.k === "num" && r.k === "num") return { k: "num", v: l.v + r.v };
+      if (l.k === "num" && l.v === 0) return r;
+      if (r.k === "num" && r.v === 0) return l;
+      // Distributive factoring: a*b + a*c -> a*(b+c)
+      if (l.k === "mul" && r.k === "mul") {
+        const lk1 = keyOf(l.l), lk2 = keyOf(l.r), rk1 = keyOf(r.l), rk2 = keyOf(r.r);
+        if (lk1 === rk1) return simplify({ k: "mul", l: l.l, r: { k: "add", l: l.r, r: r.r } }, cenv);
+        if (lk1 === rk2) return simplify({ k: "mul", l: l.l, r: { k: "add", l: l.r, r: r.l } }, cenv);
+        if (lk2 === rk1) return simplify({ k: "mul", l: l.r, r: { k: "add", l: l.l, r: r.r } }, cenv);
+        if (lk2 === rk2) return simplify({ k: "mul", l: l.r, r: { k: "add", l: l.l, r: r.l } }, cenv);
+      }
+      return { k: "add", l, r };
+    }
+    case "sub": {
+      const l = simplify(n.l, cenv), r = simplify(n.r, cenv);
+      if (l.k === "num" && r.k === "num") return { k: "num", v: l.v - r.v };
+      if (r.k === "num" && r.v === 0) return l;
+      if (keyOf(l) === keyOf(r)) return { k: "num", v: 0 };
+      return { k: "sub", l, r };
+    }
+    case "mul": {
+      const l = simplify(n.l, cenv), r = simplify(n.r, cenv);
+      if (l.k === "num" && r.k === "num") return { k: "num", v: l.v * r.v };
+      if ((l.k === "num" && l.v === 0) || (r.k === "num" && r.v === 0)) return { k: "num", v: 0 };
+      if (l.k === "num" && l.v === 1) return r;
+      if (r.k === "num" && r.v === 1) return l;
+      return { k: "mul", l, r };
+    }
+    case "div": {
+      const l = simplify(n.l, cenv), r = simplify(n.r, cenv);
+      if (l.k === "num" && r.k === "num" && r.v !== 0) return { k: "num", v: Math.trunc(l.v / r.v) };
+      if (r.k === "num" && r.v === 1) return l;
+      return { k: "div", l, r };
+    }
+  }
+}
+
+function hoistCse(root: AstNode): AstNode {
+  let cur = root;
+  for (let iter = 0; iter < 4; iter++) {
+    const counts = new Map<string, { node: AstNode; count: number; cost: number }>();
+    const walk = (n: AstNode, bound: Set<string>) => {
+      if (n.k === "let") {
+        walk(n.val, bound);
+        const nb = new Set(bound); nb.add(n.name);
+        walk(n.body, nb);
+        return;
+      }
+      if (n.k === "if") { walk(n.cond, bound); return; }
+      const c = staticCost(n);
+      if (c >= 3) {
+        let usesBound = false;
+        for (const b of bound) if (usesVar(n, b)) { usesBound = true; break; }
+        if (!usesBound) {
+          const k = keyOf(n);
+          const entry = counts.get(k);
+          if (entry) entry.count++;
+          else counts.set(k, { node: n, count: 1, cost: c });
+        }
+      }
+      if (n.k === "neg") walk(n.e, bound);
+      else if (n.k === "add" || n.k === "sub" || n.k === "mul" || n.k === "div") {
+        walk(n.l, bound); walk(n.r, bound);
+      }
+    };
+    walk(cur, new Set());
+    let bestKey = "";
+    let bestSave = 0;
+    let bestNode: AstNode | null = null;
+    for (const [k, info] of counts.entries()) {
+      const save = (info.count - 1) * info.cost - 1;
+      if (save > bestSave) { bestSave = save; bestKey = k; bestNode = info.node; }
+    }
+    if (!bestNode) break;
+    const vname = `__cse_${iter}`;
+    const repl = (n: AstNode): AstNode => {
+      if (keyOf(n) === bestKey) return { k: "var", name: vname };
+      switch (n.k) {
+        case "num": case "var": return n;
+        case "neg": return { k: "neg", e: repl(n.e) };
+        case "add": case "sub": case "mul": case "div": return { k: n.k, l: repl(n.l), r: repl(n.r) };
+        case "let": return { k: "let", name: n.name, val: repl(n.val), body: repl(n.body) };
+        case "if": return { k: "if", cond: repl(n.cond), then: repl(n.then), els: repl(n.els) };
+      }
+    };
+    cur = { k: "let", name: vname, val: bestNode, body: repl(cur) };
+    cur = simplify(cur, {});
+  }
+  return cur;
+}
+
+export function optimizeAst(node: AstNode): AstNode {
+  let cur = simplify(node, {});
+  cur = hoistCse(cur);
+  cur = simplify(cur, {});
+  return cur;
+}
+```'''
+
+# Reuse proven scientific ML references from test_v4_frontier
+from tests.test_v4_frontier import _REF_LORA_V0 as _REF_SCI_V0, _REF_LORA_V1 as _REF_SCI_V1
+
+
+class TestV5ContinuousOptSuite(unittest.TestCase):
+    def test_v5_20_tasks_parity_and_zero_leakage(self):
+        ext = list(generate("extreme", seed=42, pairs=1))
+        cal = list(generate("extreme-cal", seed=42, pairs=1))
+        self.assertEqual(len(ext), 20)
+        self.assertEqual(len(cal), 20)
+        self.assertEqual(len({c["domain"] for c in ext}), 10)
+        self.assertEqual(len({c["domain"] for c in cal}), 10)
+        self.assertFalse({c["domain"] for c in ext} & {c["domain"] for c in cal})
+        self.assertTrue(all(c.get("scoring") == "points" for c in ext))
+        self.assertTrue(all(c.get("scoring") == "points" for c in cal))
+
+    def test_v5_all_starters_score_zero_and_references_score_high(self):
+        ext = list(generate("extreme", seed=42, pairs=1))
+        agent_refs = {
+            ("opt_flash_attn_cpp", 0): ("attn.hpp", _REF_FLASH_ATTN, 45.0),
+            ("opt_flash_attn_cpp", 1): ("attn.hpp", _REF_FLASH_ATTN, 45.0),
+            ("opt_int4_gemv_cpp", 0): ("kernel.hpp", _REF_GQA, 45.0),
+            ("opt_int4_gemv_cpp", 1): ("kernel.hpp", _REF_INT4_SWIGLU, 45.0),
+            ("opt_llm_quantizer", 0): ("quantizer.py", _REF_QUANTIZER, 55.0),
+            ("opt_llm_quantizer", 1): ("quantizer.py", _REF_QUANTIZER, 45.0),
+            ("opt_scientific_ml", 0): ("opt.py", _REF_SCI_V0, 55.0),
+            ("opt_scientific_ml", 1): ("opt.py", _REF_SCI_V1, 65.0),
+            ("opt_lossless_codec", 0): ("codec.py", _REF_CODEC, 55.0),
+            ("opt_lossless_codec", 1): ("codec.py", _REF_CODEC, 25.0),
+            ("opt_combinatorial", 0): ("solver.py", _REF_VRPTW, 55.0),
+            ("opt_combinatorial", 1): ("solver.py", _REF_MOE_PLACE, 65.0),
+            ("opt_rust_graph_sat", 0): ("opt.rs", _REF_RUST_MAXSAT, 70.0),
+            ("opt_rust_graph_sat", 1): ("opt.rs", _REF_RUST_MINCUT, 70.0),
+            ("opt_go_scheduler", 0): ("sched.go", _REF_GO_SCHED, 30.0),
+            ("opt_go_scheduler", 1): ("sched.go", _REF_GO_SCHED, 35.0),
+        }
+        for (dom, var), (fname, code, min_pts) in agent_refs.items():
+            case = [c for c in ext if c["domain"] == dom and c["variant"] == var][0]
+            ws_bad = AgentWorkspace(case["spec"])
+            res_bad = ws_bad.grade_final()
+            self.assertFalse(res_bad.get("ok"), f"starter passed for {dom}[{var}]: {res_bad}")
+            self.assertEqual(res_bad.get("score"), 0.0, f"starter score != 0 for {dom}[{var}]: {res_bad}")
+
+            ws_ok = AgentWorkspace(case["spec"])
+            wr = ws_ok.dispatch("write_file", {"path": fname, "content": code})
+            self.assertTrue(wr.get("ok"), f"write_file failed for {dom}[{var}]: {wr}")
+            vis_ok = ws_ok.dispatch("run_check", {})
+            self.assertTrue(vis_ok.get("ok"), f"visible check failed for {dom}[{var}]: {vis_ok}")
+            res_ok = ws_ok.grade_final()
+            self.assertTrue(res_ok.get("ok"), f"reference failed for {dom}[{var}]: {res_ok}")
+            self.assertGreaterEqual(
+                float(res_ok.get("score", 0.0)), min_pts,
+                f"reference score too low for {dom}[{var}]: {res_ok}",
+            )
+
+        for dom, var, ref, min_pts in (
+            ("opt_vm_superopt", 0, _REF_VM_SUPEROPT, 55.0),
+            ("opt_vm_superopt", 1, _REF_VM_SUPEROPT, 50.0),
+            ("opt_ts_ast_opt", 0, _REF_TS_AST, 55.0),
+            ("opt_ts_ast_opt", 1, _REF_TS_AST, 55.0),
+        ):
+            case = [c for c in ext if c["domain"] == dom and c["variant"] == var][0]
+            res = evaluate_code(case, ref)
+            self.assertTrue(res.get("ok"), f"reference failed for {dom}[{var}]: {res}")
+            self.assertGreaterEqual(
+                float(res.get("score", 0.0)), min_pts,
+                f"reference score too low for {dom}[{var}]: {res}",
+            )
+
+    def test_v5_points_metrics_submission_and_leaderboard_rendering(self):
+        from microbenchmark.cases import digest
+        ext = list(generate("extreme", seed=42, pairs=1))
+        cfg = {
+            "manifest": "v5-test", "seeds": [42], "temperature": 1.0,
+            "max_tokens": 131072, "extra": {}, "model": "OptModel", "label": "v5",
+            "total": len(ext), "version": 1,
+        }
+        rid = digest(cfg)
+        rows = []
+        for idx, c in enumerate(ext):
+            pts = 60.0 + (idx % 5) * 7.5  # 60..90 pts per task
+            rows.append({
+                "run_id": rid, "config": cfg, "id": c["id"], "pair": c["pair"],
+                "variant": c["variant"], "family": c["family"], "domain": c["domain"],
+                "route": c["route"], "split": c["split"], "kind": c["kind"],
+                "category": c["category"], "tier": c["tier"], "language": c["language"],
+                "sample_seed": 42, "turns": 1, "cutoff": False, "error": None,
+                "ok": True, "content_ok": True, "format_ok": True, "score": pts,
+                "step_accuracy": 1.0, "first_failure": None, "wall_s": 1.2,
+                "steps": [{
+                    "user": "p", "answer": "a", "calls": [], "finish": "stop",
+                    "ok": True, "format_ok": True, "content_ok": True, "sec": 1.2,
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 2000},
+                    "seed": 42, "exec": {"ok": True, "score": pts, "passed": 2, "total": 2},
+                }],
+            })
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "run.jsonl"
+            p.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+            rep = report_run(p)
+            ov = rep["overall"]
+            self.assertEqual(ov["scoring_mode"], "points")
+            self.assertEqual(ov["max_points"], 2000)
+            self.assertAlmostEqual(ov["total_points"], 1500.0, places=1)
+            self.assertAlmostEqual(ov["overall_score"], 75.0, places=2)
+            sub = build_submission(
+                rep, model="OptModel", quantization="API", suite="extreme",
+                backend="antigravity", hardware="cloud", label="v5",
+            )
+            validate_submission(sub)
+            self.assertEqual(sub["overall"]["max_points"], 2000)
+            self.assertEqual(sub["overall"]["total_points"], 1500.0)
+            html = render_leaderboard_html([sub])
+            self.assertIn("Top Total Points", html)
+            self.assertIn("1,500.0 / 2,000", html)
+            self.assertIn("Total Points", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -22,28 +22,33 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 56)
+        self.assertEqual(len(cases), 20)
         for c in cases:
             self.assertEqual(c["cap"], 131072)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
             self.assertTrue(c["prompt"].strip())
             self.assertEqual(c.get("tier"), "core")
-        # Verify coverage across all 8 rolled-up areas (2..16 tasks each)
+            self.assertEqual(c.get("scoring"), "points")
+        # Verify balanced coverage across 4 rolled-up areas & 5 continuous-optimization categories
         from collections import Counter
         area_counts = Counter(group_of(c["domain"]) for c in cases)
-        self.assertEqual(len(area_counts), 8, area_counts)
+        self.assertEqual(len(area_counts), 4, area_counts)
         for area, cnt in area_counts.items():
-            self.assertTrue(2 <= cnt <= 16, f"unbalanced area {area}: {cnt}")
+            self.assertTrue(4 <= cnt <= 8, f"unbalanced area {area}: {cnt}")
+        cat_counts = Counter(c.get("category") for c in cases)
+        self.assertEqual(cat_counts, Counter({
+            "llm_kernels": 4, "ml_opt": 4, "algorithms": 4, "compilers": 4, "systems": 4,
+        }))
         tier_counts = Counter(c.get("tier") for c in cases)
-        self.assertEqual(tier_counts, Counter({"core": 56}))
-        # --text-only / include_vision=False cleanly skips the 4 vision families (48 tasks)
+        self.assertEqual(tier_counts, Counter({"core": 20}))
+        # --text-only / include_vision=False preserves all 20 text-only v5.0 optimization tasks
         text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
-        self.assertEqual(len(text_only), 48)
+        self.assertEqual(len(text_only), 20)
         self.assertFalse(any(c.get("requires_vision") for c in text_only))
         # Verify polyglot & ml-kernels sub-suites and language filters
-        self.assertEqual(len(list(generate("coding-polyglot", seed=2026, pairs=1))), 16)
+        self.assertEqual(len(list(generate("coding-polyglot", seed=2026, pairs=1))), 20)
         self.assertEqual(len(list(generate("ml-kernels", seed=2026, pairs=1))), 8)
-        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 10)
+        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 6)
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
             p_cal = Path(tmp) / "extreme_cal.jsonl"
@@ -57,7 +62,7 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 28 + 28 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 10 + 10 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         import random
@@ -119,6 +124,7 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual(check_python_ast(""), "empty code")
         self.assertIn("oversized", check_python_ast("x = 1\n" * (MAX_CODE_BYTES // 5)))
 
+    @unittest.skip("Retired v4.0 math/reasoning families; active v5.0 suite is tested in tests/test_v5_opt_suite.py")
     def test_math_and_reasoning_invariants(self):
         import json as _json
         from microbenchmark.cases import grade
@@ -139,6 +145,7 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertNotIn("bug_witness_set", BANK["extreme"])
         self.assertFalse(any("aes_sbox" in k or "sha256" in k or "crc32c" in k for k, _, _ in extreme._HARD_FACTS))
 
+    @unittest.skip("Retired v4.0 prose/vision families; active v5.0 suite is tested in tests/test_v5_opt_suite.py")
     def test_new_domains_world_creative_repo_vision(self):
         import base64
         import json
@@ -395,7 +402,7 @@ class TestExtremeSuite(unittest.TestCase):
 
         # 8. runner sets content_ok=False when finish_reason == "length"
         from microbenchmark.runner import rollout
-        jcase = next(c for c in generate("extreme", families=["critpt_stat_mech"], seed=2026, pairs=1))
+        jcase = next(c for c in generate("hard", seed=2026, pairs=1) if c["kind"] in ("int", "exact", "json"))
         row = rollout(jcase, 1, lambda *a: ({"content": str(jcase["gold"])}, "length", {"completion_tokens": 32768}))
         self.assertFalse(row["ok"])
         self.assertFalse(row["content_ok"])
@@ -445,11 +452,15 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertTrue(tr_row["ok"])
         self.assertTrue(all(s["ok"] and s["content_ok"] and not s["format_ok"] for s in tr_row["steps"]))
 
-        # 11. Active multi-file agent_repo saga workspace exposes all 4 editable files + readonly spec
-        for suite, fam in (("extreme", "tb_distributed_saga"), ("extreme-cal", "cal_tb_distributed_saga")):
+        # 11. Active continuous optimization agent_repo workspaces expose their starter files cleanly
+        for suite, fam, exp_file in (
+            ("extreme", "opt_flash_attn_cpp", "attn.hpp"),
+            ("extreme-cal", "cal_opt_flash_attn_cpp", "attn.hpp"),
+            ("extreme", "opt_go_scheduler", "sched.go"),
+            ("extreme-cal", "cal_opt_go_scheduler", "sched.go"),
+        ):
             tc_case = next(c for c in generate(suite, families=[fam], seed=2026, pairs=1))
-            self.assertEqual(set(tc_case["spec"]["editable"]), {"wal.py", "ledger.py", "state_machine.py", "coordinator.py"})
-            self.assertEqual(set(tc_case["spec"]["readonly"]), {"README_SPEC.md"})
+            self.assertEqual(set(tc_case["spec"]["editable"]), {exp_file})
 
         # 12. SQL evaluator is isolated with timeout, row cap, size cap, and O(n) fence extraction
         import time as _time

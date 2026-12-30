@@ -202,7 +202,7 @@ def main():
             "a{display:inline-block;padding:9px 16px;border-radius:8px;background:#238636;color:#fff;text-decoration:none;font-weight:600;font-size:14px}"
             "</style></head><body><div class='card'>"
             "<h1>No reports yet</h1>"
-            "<p>The leaderboard was reset for the 56-task Anti-Saturation Frontier <code>v5.0</code> <code>extreme</code> suite. "
+            "<p>The leaderboard was reset for the 20-task Continuous-Quality <code>v5.0</code> <code>extreme</code> suite (0–100 pts per task · 2,000 max points). "
             "Submit a PR with a summary JSON in <code>results/</code> to appear here "
             "(<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v4.0.html'>Legacy v4.0</a> · "
             "<a style='background:none;padding:0;color:#58a6ff;font-weight:500' href='legacy-v3.2.html'>Legacy v3.2</a> · "

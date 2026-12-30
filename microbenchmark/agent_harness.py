@@ -331,6 +331,18 @@ def run_agent_repo(case, seed, complete, turn_seed_fn, final_text_fn, cap, allow
             "error": error or (steps[-1]["finish"] if steps else "aborted"),
         }
     final_ok = bool(final_res.get("ok"))
+    raw_sc = final_res.get("score")
+    has_score = (
+        isinstance(raw_sc, (int, float))
+        and not isinstance(raw_sc, bool)
+        and raw_sc == raw_sc
+    )
+    if error is None and not cutoff and has_score:
+        final_score = round(max(0.0, min(100.0, float(raw_sc))), 2)
+    elif case.get("scoring") == "points" or spec.get("scoring") == "points":
+        final_score = 0.0
+    else:
+        final_score = None
     if steps:
         steps[-1]["exec"] = final_res
         for s in steps:
@@ -338,7 +350,7 @@ def run_agent_repo(case, seed, complete, turn_seed_fn, final_text_fn, cap, allow
             s["content_ok"] = final_ok
     passed = int(final_res.get("passed", 0))
     total = max(1, int(final_res.get("total", 1)))
-    return {
+    out = {
         "steps": steps,
         "ok": final_ok,
         "format_ok": final_ok,
@@ -349,3 +361,6 @@ def run_agent_repo(case, seed, complete, turn_seed_fn, final_text_fn, cap, allow
         "first_failure": None if final_ok else max(1, len(steps)),
         "turns": max_turns,
     }
+    if final_score is not None:
+        out["score"] = final_score
+    return out
