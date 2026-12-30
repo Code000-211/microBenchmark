@@ -399,6 +399,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
   --sky: #2563eb; --amber: #374151; --rose: #374151;
   --aa-good-bg: rgba(34,197,94,0.11); --aa-bad-bg: rgba(107,114,128,0.05);
   --aa-bar-stroke: rgba(17,24,39,0.16);
+  --aa-openai: #1F1F1F;
   --hm-4-bg: #ecfdf5; --hm-4-fg: #166534;
   --hm-3-bg: #f0fdf4; --hm-3-fg: #15803d;
   --hm-2-bg: #f9fafb; --hm-2-fg: #4b5563;
@@ -421,6 +422,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
   --sky: #93c5fd; --amber: #d4d4d8; --rose: #d4d4d8;
   --aa-good-bg: rgba(74,222,128,0.07); --aa-bad-bg: rgba(0,0,0,0.22);
   --aa-bar-stroke: rgba(255,255,255,0.38);
+  --aa-openai: #E2E8F0;
   --hm-4-bg: rgba(255,255,255,0.09); --hm-4-fg: #f4f4f5;
   --hm-3-bg: rgba(255,255,255,0.05); --hm-3-fg: #d4d4d8;
   --hm-2-bg: rgba(255,255,255,0.025); --hm-2-fg: #a1a1aa;
@@ -1495,7 +1497,7 @@ models:
   function getAAProvider(e) {
     const hay = [e.model, e.label, e.backend].filter(Boolean).join(' ');
     for (const [key, name, pattern] of AA_PROVIDER_MATCHERS) {
-      if (pattern.test(hay)) return { key, name, color: AA_PROVIDER_COLORS[key] };
+      if (pattern.test(hay)) return { key, name, color: key === 'openai' ? 'var(--aa-openai)' : AA_PROVIDER_COLORS[key] };
     }
     return { key: 'other', name: 'Other', color: AA_PROVIDER_COLORS.other };
   }
@@ -1552,7 +1554,7 @@ models:
       .replace(/\s*\+.*$/, '')
       .trim();
     if (cast && !/CAST/i.test(quant)) quant += ' CAST';
-    if (base.length > 14) base = base.slice(0, 13) + '…';
+    if (base.length > 18) base = base.slice(0, 17) + '…';
     if (quant.length > 14) quant = cast ? quant.slice(0, 8).trim() + ' CAST' : quant.slice(0, 13) + '…';
     const effort = parts.effort === 'Default' ? '' : ' · ' + parts.effort;
     return base + effort + ' · ' + quant;
@@ -1603,14 +1605,14 @@ models:
 
     const horizontalLabels = rows.length <= 7;
     const padL = 70, padR = 64, top = 56, baseline = 280, plotH = baseline - top;
-    const minSlot = horizontalLabels ? 150 : 76;
+    const minSlot = horizontalLabels ? 150 : 84;
     const w = Math.max(1060, rows.length * minSlot + padL + padR);
-    const h = horizontalLabels ? 344 : 422;
+    const h = horizontalLabels ? 344 : 432;
     const plotW = w - padL - padR;
     const slot = plotW / rows.length;
-    const wPts = Math.min(48, Math.max(16, slot * 0.22));
-    const wEff = Math.min(36, Math.max(13, slot * 0.17));
-    const pairGap = Math.min(10, Math.max(5, slot * 0.04));
+    const wPts = Math.min(48, Math.max(17, slot * 0.22));
+    const wEff = Math.min(36, Math.max(14, slot * 0.17));
+    const pairGap = Math.min(10, Math.max(7, slot * 0.06));
     const pairTotal = wPts + pairGap + wEff;
 
     const seenProviders = new Map();
@@ -1675,12 +1677,15 @@ models:
         ' · Token Efficiency: ' + row.eff.toFixed(2) + ' · Mean Tokens: ' + fmtTok(row.tok) +
         (row.e._pareto ? ' · Pareto-optimal' : '');
 
+      const closeY = !horizontalLabels && Math.abs(yPts - yEff) < 16;
+      const xPtsLbl = closeY ? (xPtsC - 4) : xPtsC;
+      const xEffLbl = closeY ? (xEffC + 4) : xEffC;
       svg += '<g class="v5-hero-group lb-click" data-idx="' + row.e._idx + '" data-hidx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (cx - slot / 2).toFixed(2) + '" y="' + top + '" width="' + slot.toFixed(2) + '" height="' + (h - top) + '" fill="transparent"/>' +
         '<rect class="aa-bar-rect v5-hero-pts-bar" x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + hPts.toFixed(2) + '" rx="3" fill="' + row.provider.color + '"/>' +
-        '<text class="v5-hero-val-pts" x="' + xPtsC.toFixed(2) + '" y="' + Math.max(44, yPts - 8).toFixed(2) + '" font-size="' + ptsFont + '" text-anchor="middle">' + ptsTxt + '</text>' +
+        '<text class="v5-hero-val-pts" x="' + xPtsLbl.toFixed(2) + '" y="' + Math.max(44, yPts - 8).toFixed(2) + '" font-size="' + ptsFont + '" text-anchor="middle">' + ptsTxt + '</text>' +
         '<rect x="' + xEffL.toFixed(2) + '" y="' + rectYEff.toFixed(2) + '" width="' + wEff.toFixed(2) + '" height="' + hEff.toFixed(2) + '" rx="3" fill="url(#v5-hatch-' + esc(row.provider.key) + ')" stroke="' + row.provider.color + '" stroke-width="1.4"/>' +
-        '<text class="v5-hero-val-eff" x="' + xEffC.toFixed(2) + '" y="' + Math.max(44, yEff - 8).toFixed(2) + '" font-size="' + effFont + '" text-anchor="middle">' + effTxt + '</text>';
+        '<text class="v5-hero-val-eff" x="' + xEffLbl.toFixed(2) + '" y="' + Math.max(44, yEff - 8).toFixed(2) + '" font-size="' + effFont + '" text-anchor="middle">' + effTxt + '</text>';
 
       if (horizontalLabels) {
         const cleanModel = String(row.e.model || '').replace(/\s*\(Antigravity\)/gi, '').trim();
