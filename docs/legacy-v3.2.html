@@ -554,6 +554,34 @@ body { background: var(--bg); color: var(--fg); }
 .lb-pdot { cursor: pointer; transition: opacity .12s; }
 .lb-pareto-plot.has-hover .lb-pdot { opacity: 0.22; }
 .lb-pareto-plot.has-hover .lb-pdot.is-hover { opacity: 1; }
+.aa-leg-solid {
+  width: 11px; height: 11px; border-radius: 3px; display: inline-block; flex-shrink: 0;
+  background: var(--fg);
+}
+.aa-leg-hatch {
+  width: 11px; height: 11px; border-radius: 3px; display: inline-block; flex-shrink: 0;
+  border: 1.4px solid var(--fg);
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--fg) 14%, transparent),
+    color-mix(in srgb, var(--fg) 14%, transparent) 2px,
+    color-mix(in srgb, var(--fg) 50%, transparent) 2px,
+    color-mix(in srgb, var(--fg) 50%, transparent) 3.5px
+  );
+}
+.aa-leg-sep { width: 1px; height: 12px; background: var(--border); display: inline-block; margin: 0 2px; }
+.aa-leg-hint { margin-left: auto; color: var(--muted); font-size: 11px; }
+.v5-hero-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.v5-hero-svg { display: block; width: 100%; height: auto; }
+.v5-hero-group { cursor: pointer; outline: none; transition: opacity .12s ease; }
+.v5-hero-plot.has-hover .v5-hero-group { opacity: 0.28; }
+.v5-hero-plot.has-hover .v5-hero-group.is-hover { opacity: 1; }
+.v5-hero-group:focus .v5-hero-pts-bar { stroke: var(--fg); stroke-width: 2; }
+.v5-hero-val-pts { fill: var(--fg); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 750; font-variant-numeric: tabular-nums; pointer-events: none; }
+.v5-hero-val-eff { fill: var(--muted); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 680; font-variant-numeric: tabular-nums; pointer-events: none; }
+.v5-hero-lbl { fill: var(--fg); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 12px; font-weight: 680; pointer-events: none; }
+.v5-hero-sub { fill: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.v5-hero-axis-title { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 10.5px; font-weight: 700; pointer-events: none; }
 
 /* Segmented View Switcher & Compact Filters */
 .lb-toolbar-head {
@@ -947,6 +975,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
   const viewBtns = Array.from(document.querySelectorAll('.view-btn[data-view]'));
   const scopeBtns = Array.from(document.querySelectorAll('.scope-chip[data-scope]'));
   const metricBtns = Array.from(document.querySelectorAll('.lb-mtab[data-metric]'));
+  const heroSortBtns = Array.from(document.querySelectorAll('.lb-mtab[data-hero-sort]'));
   if (!rawEl) return;
   const allData = JSON.parse(rawEl.textContent || '[]');
   const tbody = tbl ? tbl.querySelector('tbody') : null;
@@ -975,6 +1004,8 @@ td.hm-na { color: var(--muted); font-weight: 400; }
   let aaSelectionMode = 'best';
   const hasVisionSuite = allData.some(e => e._vision_score != null);
   const isPointsSuite = allData.some(e => (e.overall && (e.overall.scoring_mode === 'points' || e.overall.max_points != null)));
+  if (isPointsSuite) aaActiveGroup = 'Categories';
+  let heroSortMode = 'points';
   const maxPointsSuite = isPointsSuite
     ? Math.max(100, ...allData.map(e => Number((e.overall && e.overall.max_points) || 0)))
     : 100;
@@ -1168,8 +1199,169 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     return e.overall.overall_score;
   }
 
+  function renderPointsHero(items, allItems) {
+    if (!paretoBox) return;
+    if (!items.length) {
+      paretoBox.innerHTML = '<div class="empty">No visible runs selected — select runs in the Model runs panel or adjust filters.</div>';
+      return;
+    }
+    const ptsOf = e => (e.overall && typeof e.overall.total_points === 'number')
+      ? e.overall.total_points
+      : ((Number((e.overall || {}).overall_score) || 0) / 100) * maxPointsSuite;
+    const effOf = e => Math.max(0, Number((e.overall || {}).token_efficiency_score) || 0);
+    const tokOf = e => Math.max(0, Number((e.overall || {}).mean_completion_tokens) || 0);
+    const rows = items.map(e => ({
+      e,
+      pts: ptsOf(e),
+      eff: effOf(e),
+      tok: tokOf(e),
+      provider: getAAProvider(e),
+    })).sort((a, b) => heroSortMode === 'efficiency'
+      ? ((b.eff - a.eff) || (b.pts - a.pts) || aaRunLabel(a.e, false).localeCompare(aaRunLabel(b.e, false)))
+      : ((b.pts - a.pts) || (b.eff - a.eff) || aaRunLabel(a.e, false).localeCompare(aaRunLabel(b.e, false)))
+    );
+
+    const scaleSource = (allItems && allItems.length) ? allItems : items;
+    const rawMaxEff = Math.max(0.5, ...scaleSource.map(effOf));
+    let effMax = 5;
+    if (rawMaxEff <= 1) effMax = 1;
+    else if (rawMaxEff <= 2.5) effMax = 2.5;
+    else if (rawMaxEff <= 5) effMax = 5;
+    else if (rawMaxEff <= 10) effMax = 10;
+    else effMax = Math.ceil(rawMaxEff / 5) * 5;
+    const ptsMax = maxPointsSuite;
+
+    const horizontalLabels = rows.length <= 7;
+    const padL = 70, padR = 64, top = 56, baseline = 280, plotH = baseline - top;
+    const minSlot = horizontalLabels ? 150 : 76;
+    const w = Math.max(1060, rows.length * minSlot + padL + padR);
+    const h = horizontalLabels ? 344 : 422;
+    const plotW = w - padL - padR;
+    const slot = plotW / rows.length;
+    const wPts = Math.min(48, Math.max(16, slot * 0.22));
+    const wEff = Math.min(36, Math.max(13, slot * 0.17));
+    const pairGap = Math.min(10, Math.max(5, slot * 0.04));
+    const pairTotal = wPts + pairGap + wEff;
+
+    const seenProviders = new Map();
+    rows.forEach(r => {
+      if (!seenProviders.has(r.provider.key)) seenProviders.set(r.provider.key, r.provider);
+    });
+
+    let svg = '<svg class="v5-hero-svg" viewBox="0 0 ' + w + ' ' + h + '" style="min-width:' + Math.min(w, 680) + 'px" role="img" aria-label="Total Points and Token Efficiency comparison">';
+    svg += '<defs>';
+    seenProviders.forEach((prov, key) => {
+      svg += '<pattern id="v5-hatch-' + esc(key) + '" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+        '<rect width="7" height="7" fill="' + prov.color + '" fill-opacity="0.16"/>' +
+        '<line x1="0" y1="0" x2="0" y2="7" stroke="' + prov.color + '" stroke-width="2.1" stroke-opacity="0.58"/>' +
+        '</pattern>';
+    });
+    svg += '</defs>';
+
+    // Dual Y-axis titles
+    svg += '<text class="v5-hero-axis-title" x="14" y="20" fill="var(--fg)">Total Points</text>' +
+      '<text class="aa-axis-tick" x="14" y="33">max ' + ptsMax.toLocaleString('en-US') + '</text>' +
+      '<text class="v5-hero-axis-title" x="' + (w - 14) + '" y="20" text-anchor="end" fill="var(--muted)">Token Efficiency</text>' +
+      '<text class="aa-axis-tick" x="' + (w - 14) + '" y="33" text-anchor="end">higher is better</text>';
+
+    // Shared 5-interval horizontal gridlines aligned to both axes
+    const fracs = [0, 0.2, 0.4, 0.6, 0.8, 1];
+    fracs.forEach(f => {
+      const y = baseline - f * plotH;
+      const pTick = Math.round(f * ptsMax).toLocaleString('en-US');
+      const eTick = aaFormatAxisTick(f * effMax);
+      if (f === 0) {
+        svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--border)" stroke-width="1.3"/>';
+      } else {
+        svg += '<line class="aa-grid-line" x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + y.toFixed(1) + '"/>';
+      }
+      svg += '<text class="aa-axis-tick" x="' + (padL - 10) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end">' + pTick + '</text>' +
+        '<text class="aa-axis-tick" x="' + (w - padR + 10) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="start">' + eTick + '</text>';
+    });
+
+    const ptsFont = rows.length <= 8 ? 12 : 10;
+    const effFont = rows.length <= 8 ? 11.5 : 9.5;
+    rows.forEach((row, i) => {
+      const cx = padL + slot * i + slot / 2;
+      const xPtsL = cx - pairTotal / 2;
+      const xPtsC = xPtsL + wPts / 2;
+      const xEffL = xPtsL + wPts + pairGap;
+      const xEffC = xEffL + wEff / 2;
+
+      const ptsClamped = Math.max(0, Math.min(ptsMax, row.pts));
+      const effClamped = Math.max(0, Math.min(effMax, row.eff));
+      const yPts = baseline - (ptsClamped / ptsMax) * plotH;
+      const yEff = baseline - (effClamped / effMax) * plotH;
+      const hPts = ptsClamped === 0 ? 1 : Math.max(2, baseline - yPts);
+      const hEff = effClamped === 0 ? 1 : Math.max(2, baseline - yEff);
+      const rectYPts = ptsClamped === 0 ? baseline - 1 : yPts;
+      const rectYEff = effClamped === 0 ? baseline - 1 : yEff;
+
+      const ptsTxt = rows.length <= 10
+        ? row.pts.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+        : Math.round(row.pts).toLocaleString('en-US');
+      const effTxt = rows.length <= 8 ? row.eff.toFixed(2) : row.eff.toFixed(1);
+      const tip = aaRunLabel(row.e, false) + ' · Total Points: ' + fmtPts(row.pts, ptsMax) +
+        ' · Token Efficiency: ' + row.eff.toFixed(2) + ' · Mean Tokens: ' + fmtTok(row.tok) +
+        (row.e._pareto ? ' · Pareto-optimal' : '');
+
+      svg += '<g class="v5-hero-group lb-click" data-idx="' + row.e._idx + '" data-hidx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
+        '<rect x="' + (cx - slot / 2).toFixed(2) + '" y="' + top + '" width="' + slot.toFixed(2) + '" height="' + (h - top) + '" fill="transparent"/>' +
+        '<rect class="aa-bar-rect v5-hero-pts-bar" x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + hPts.toFixed(2) + '" rx="3" fill="' + row.provider.color + '"/>' +
+        '<text class="v5-hero-val-pts" x="' + xPtsC.toFixed(2) + '" y="' + Math.max(44, yPts - 8).toFixed(2) + '" font-size="' + ptsFont + '" text-anchor="middle">' + ptsTxt + '</text>' +
+        '<rect x="' + xEffL.toFixed(2) + '" y="' + rectYEff.toFixed(2) + '" width="' + wEff.toFixed(2) + '" height="' + hEff.toFixed(2) + '" rx="3" fill="url(#v5-hatch-' + esc(row.provider.key) + ')" stroke="' + row.provider.color + '" stroke-width="1.4"/>' +
+        '<text class="v5-hero-val-eff" x="' + xEffC.toFixed(2) + '" y="' + Math.max(44, yEff - 8).toFixed(2) + '" font-size="' + effFont + '" text-anchor="middle">' + effTxt + '</text>';
+
+      if (horizontalLabels) {
+        const cleanModel = String(row.e.model || '').replace(/\s*\(Antigravity\)/gi, '').trim();
+        const dispModel = cleanModel.length > 26 ? cleanModel.slice(0, 25) + '…' : cleanModel;
+        const quantStr = String(row.e.quantization || 'API');
+        const subMeta = quantStr + ' · ' + fmtTok(row.tok) + ' tok';
+        svg += '<text class="v5-hero-lbl" x="' + cx.toFixed(2) + '" y="' + (baseline + 22) + '" text-anchor="middle">' + esc(dispModel) + '</text>' +
+          '<text class="v5-hero-sub" x="' + cx.toFixed(2) + '" y="' + (baseline + 39) + '" text-anchor="middle">' + esc(subMeta) +
+          (row.e._pareto ? ' · <tspan fill="var(--pos)" font-weight="650">Pareto</tspan>' : '') + '</text>';
+      } else {
+        const labelY = baseline + 14;
+        svg += '<text class="aa-bar-label" x="' + cx.toFixed(2) + '" y="' + labelY + '" text-anchor="end" transform="rotate(-52 ' + cx.toFixed(2) + ' ' + labelY + ')">' + esc(aaRunLabel(row.e, true)) + '</text>';
+      }
+      svg += '</g>';
+    });
+    svg += '</svg>';
+
+    let leg = '<div class="aa-legend">';
+    leg += '<span class="aa-leg-item"><span class="aa-leg-solid"></span><strong>Total Points</strong> <span class="muted">(left, 0–' + ptsMax.toLocaleString('en-US') + ')</span></span>';
+    leg += '<span class="aa-leg-item"><span class="aa-leg-hatch"></span><strong>Token Efficiency</strong> <span class="muted">(right, Score ÷ (1 + tok/1,024))</span></span>';
+    leg += '<span class="aa-leg-sep" aria-hidden="true"></span>';
+    seenProviders.forEach(prov => {
+      leg += '<span class="aa-leg-item"><span class="aa-leg-dot" style="background:' + prov.color + '"></span>' + esc(prov.name) + '</span>';
+    });
+    leg += '<span class="aa-leg-hint">Click any model for all 10 task families</span>';
+    leg += '</div>';
+
+    paretoBox.innerHTML = leg + '<div class="v5-hero-scroll"><div class="v5-hero-plot" id="v5-hero-plot">' + svg + '</div></div>';
+    const plotWrap = paretoBox.querySelector('#v5-hero-plot');
+    const setHover = (hidx) => {
+      if (plotWrap) plotWrap.classList.toggle('has-hover', hidx !== null);
+      paretoBox.querySelectorAll('[data-hidx]').forEach(el => {
+        el.classList.toggle('is-hover', hidx !== null && el.getAttribute('data-hidx') === hidx);
+      });
+    };
+    paretoBox.querySelectorAll('[data-hidx]').forEach(el => {
+      const id = el.getAttribute('data-hidx');
+      el.addEventListener('mouseenter', () => setHover(id));
+      el.addEventListener('mouseleave', () => setHover(null));
+    });
+  }
+
   function renderPareto(items) {
     if (!paretoBox) return;
+    if (isPointsSuite) {
+      const activeItems = currentView === 'aa'
+        ? items.filter(e => aaSelectionIds(items).has(String(e._idx)))
+        : items;
+      renderPointsHero(activeItems, items);
+      return;
+    }
     let plotItems = items.filter(e => metricVal(e, paretoMetric) !== null);
     if (!plotItems.length) {
       paretoBox.innerHTML = '<div class="empty">No matching results for this metric.</div>';
@@ -1887,26 +2079,30 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     aaCurrentItems = items.slice();
     if (!items.length) return '<div class="chart-card"><div class="empty">No matching results.</div></div>';
     const benchmarks = aaBenchmarks(items);
-    const groups = ['Overall'];
-    benchmarks.slice(1).forEach(b => { if (!groups.includes(b.group)) groups.push(b.group); });
-    if (!groups.includes(aaActiveGroup)) aaActiveGroup = 'All';
+    const groups = isPointsSuite ? [] : ['Overall'];
+    benchmarks.forEach(b => { if (!groups.includes(b.group)) groups.push(b.group); });
+    if (isPointsSuite) {
+      const v5Order = ['Categories', 'Languages', 'Overall'];
+      groups.sort((a, b) => ((v5Order.indexOf(a) < 0 ? 99 : v5Order.indexOf(a)) - (v5Order.indexOf(b) < 0 ? 99 : v5Order.indexOf(b))));
+      if (!groups.includes(aaActiveGroup)) aaActiveGroup = groups[0] || 'Categories';
+    } else if (!groups.includes(aaActiveGroup)) {
+      aaActiveGroup = 'All';
+    }
     const visibleBenchmarks = aaActiveGroup === 'All'
-      ? (isPointsSuite ? benchmarks.filter(b => b.group !== 'Languages') : benchmarks)
+      ? benchmarks
       : benchmarks.filter(b => b.group === aaActiveGroup);
-    const totalCountForBadge = isPointsSuite && aaActiveGroup === 'All'
-      ? benchmarks.filter(b => b.group !== 'Languages').length
-      : benchmarks.length;
     const selectedIds = aaSelectionIds(items);
     const visibleItems = items.filter(e => selectedIds.has(String(e._idx)));
-    const pills = ['All'].concat(groups).map(group =>
+    const pillGroups = isPointsSuite ? groups : ['All'].concat(groups);
+    const pills = pillGroups.map(group =>
       '<button type="button" class="aa-group-pill' + (aaActiveGroup === group ? ' active' : '') + '" data-aa-group="' + esc(group) + '" aria-pressed="' + (aaActiveGroup === group ? 'true' : 'false') + '">' + esc(group) + '</button>'
     ).join('');
     const charts = visibleBenchmarks.map(b => renderAAChart(b, visibleItems, items)).join('');
     return '<div class="aa-eval-view">' +
       '<div class="aa-eval-head"><div><h3>Evaluations</h3>' +
-      (isPointsSuite ? '<p class="aa-eval-sub">Summary &amp; category points · click any bar for all 10 task families</p>' : '<p class="aa-eval-sub">Best overall run per model by default</p>') +
+      (isPointsSuite ? '<p class="aa-eval-sub">Category &amp; language breakdowns · click any bar for all 10 task families</p>' : '<p class="aa-eval-sub">Best overall run per model by default</p>') +
       '</div>' +
-      '<span class="aa-eval-count">' + visibleBenchmarks.length + ' of ' + totalCountForBadge + ' charts</span></div>' +
+      '<span class="aa-eval-count">' + visibleBenchmarks.length + ' of ' + benchmarks.length + ' charts</span></div>' +
       '<div class="aa-group-pills" role="group" aria-label="Filter evaluations">' + pills + '</div>' +
       '<div class="aa-eval-layout"><div class="aa-chart-grid">' + charts + '</div>' +
       '<aside class="aa-run-panel" aria-label="Run visibility">' +
@@ -2007,7 +2203,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
         aaSelectionMode = 'best';
         aaHiddenRuns.clear();
         aaRunSearch = '';
-        aaActiveGroup = 'All';
+        aaActiveGroup = isPointsSuite ? 'Categories' : 'All';
       }
       apply();
     });
@@ -2039,6 +2235,11 @@ td.hm-na { color: var(--muted); font-weight: 400; }
   metricBtns.forEach(b => b.addEventListener('click', () => {
     paretoMetric = b.dataset.metric || 'overall';
     metricBtns.forEach(x => x.classList.toggle('active', x === b));
+    apply();
+  }));
+  heroSortBtns.forEach(b => b.addEventListener('click', () => {
+    heroSortMode = b.dataset.heroSort || 'points';
+    heroSortBtns.forEach(x => x.classList.toggle('active', x === b));
     apply();
   }));
 

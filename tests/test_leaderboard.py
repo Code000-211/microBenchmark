@@ -990,6 +990,23 @@ class TestLeaderboard(unittest.TestCase):
         html_v30 = render_leaderboard_html(v3, is_legacy=True, active_tab="v3_legacy", **nav)
         self.assertIn("<title>microBenchmark Legacy v3.0 Leaderboard</title>", html_v30)
 
+    def test_v5_points_hero_dual_bar_chart(self):
+        entry = _sample("Gemini Helium (Medium)", "API", "extreme", 66.98, 31997.0)
+        entry["overall"]["scoring_mode"] = "points"
+        entry["overall"]["total_points"] = 1339.7
+        entry["overall"]["max_points"] = 2000
+        entry["overall"]["mean_points"] = 66.98
+        entry["categories"] = {
+            "llm_kernels": {"n": 4, "accuracy": 0.777, "total_points": 310.9, "max_points": 400, "mean_points": 77.7, "cutoffs": 0},
+        }
+        html = render_leaderboard_html([entry])
+        self.assertIn("Total Points &amp; Token Efficiency", html)
+        self.assertIn('data-hero-sort="points"', html)
+        self.assertIn('data-hero-sort="efficiency"', html)
+        self.assertIn("function renderPointsHero", html)
+        self.assertIn("v5-hatch-", html)
+        self.assertNotIn("Pareto Frontier · Score vs. Mean Tokens", html)
+
 
 if __name__ == "__main__":
     unittest.main()
