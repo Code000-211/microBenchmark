@@ -599,66 +599,65 @@ def _eval_repo(spec: dict, raw_text: str, timeout: float = 4.0) -> dict:
         return {"ok": False, "passed": 0, "total": spec.get("total_tests", 1), "error": "malformed repo runner output"}
 
 
+def _forward_exec_extras(res: dict, out: dict) -> dict:
+    for k in ("score", "metric_name", "metric_value", "speedup", "baseline_ms", "candidate_ms", "max_err", "metric", "target"):
+        if k in res:
+            out[k] = res[k]
+    return out
+
+
 def evaluate_code(case: dict, text: str) -> dict:
     """Evaluate a code_exec / sql_exec / regex_exec / repo_exec / polyglot case.
 
-    Returns {ok, format_ok, content_ok, passed, total, error, ...}.
+    Returns {ok, format_ok, content_ok, passed, total, error, [score], ...}.
     """
     kind = case["kind"]
     spec = case["spec"]
     if kind == "repo_exec":
         _, strict = extract_code_block(text, languages=("json", ""))
         res = _eval_repo(spec, text)
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "cpp_exec":
         from .polyglot_exec import eval_cpp
         code, strict = extract_code_block(text, languages=("cpp", "c++", "cc", "cxx", "hpp", "h", ""))
         res = eval_cpp(spec, code)
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "rust_exec":
         from .polyglot_exec import eval_rust
         code, strict = extract_code_block(text, languages=("rust", "rs", ""))
         res = eval_rust(spec, code)
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "go_exec":
         from .polyglot_exec import eval_go
         code, strict = extract_code_block(text, languages=("go", "golang", ""))
         res = eval_go(spec, code)
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "ts_exec":
         from .polyglot_exec import eval_ts
         code, strict = extract_code_block(text, languages=("typescript", "ts", "javascript", "js", ""))
         res = eval_ts(spec, code)
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "kernel_bench":
         from .polyglot_exec import eval_kernel_bench
         code, strict = extract_code_block(text, languages=("cpp", "c++", "cc", "cxx", "hpp", "h", ""))
         files = dict(spec.get("files") or {})
         files[spec["solution_file"]] = code
         res = eval_kernel_bench(spec, files)
-        out = {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-               "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
-        for k in ("speedup", "baseline_ms", "candidate_ms", "max_err"):
-            if k in res:
-                out[k] = res[k]
-        return out
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+               "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "ml_eval":
         from .polyglot_exec import eval_ml_repo
         code, strict = extract_code_block(text, languages=("python", "py", ""))
         files = dict(spec.get("files") or {})
         files[spec["solution_file"]] = code
         res = eval_ml_repo(spec, files)
-        out = {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-               "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
-        for k in ("metric", "target"):
-            if k in res:
-                out[k] = res[k]
-        return out
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+               "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     code, strict = extract_code_block(text)
     if kind == "code_exec":
         err = check_python_ast(
@@ -669,14 +668,14 @@ def evaluate_code(case: dict, text: str) -> dict:
         if err:
             return {"ok": False, "format_ok": strict, "content_ok": False, "passed": 0, "total": len(spec["tests"]), "error": err}
         res = _run_python_worker(code, spec["func"], spec["tests"])
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "sql_exec":
         res = _eval_sql(spec, code)
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     if kind == "regex_exec":
         res = _eval_regex(spec, code)
-        return {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
-                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")}
+        return _forward_exec_extras(res, {"ok": bool(res["ok"]), "format_ok": strict, "content_ok": bool(res["ok"]),
+                "passed": res["passed"], "total": res["total"], "error": res.get("error", "")})
     raise ValueError(f"unsupported executable kind: {kind}")

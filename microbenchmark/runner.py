@@ -454,6 +454,21 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
         row["content_ok"] = len(steps) == turns and all(step["content_ok"] for step in steps)
         row["step_accuracy"] = sum(step["ok"] for step in steps)/turns
     row["first_failure"] = next((i+1 for i, step in enumerate(steps) if not step["ok"]), None)
+    if case.get("scoring") == "points" or (isinstance(case.get("spec"), dict) and case["spec"].get("scoring") == "points"):
+        sc_val = 0.0
+        if not row["cutoff"] and row["error"] is None and steps:
+            ex = steps[-1].get("exec")
+            if isinstance(ex, dict) and isinstance(ex.get("score"), (int, float)) and not isinstance(ex.get("score"), bool):
+                raw_sc = float(ex["score"])
+                if raw_sc == raw_sc:
+                    sc_val = round(max(0.0, min(100.0, raw_sc)), 2)
+        row["score"] = sc_val
+    elif steps:
+        ex = steps[-1].get("exec")
+        if not row["cutoff"] and row["error"] is None and isinstance(ex, dict) and isinstance(ex.get("score"), (int, float)) and not isinstance(ex.get("score"), bool):
+            raw_sc = float(ex["score"])
+            if raw_sc == raw_sc:
+                row["score"] = round(max(0.0, min(100.0, raw_sc)), 2)
     if episode:
         row["completion"] = episode.completion()
     row["wall_s"] = round(time.monotonic()-start, 5)
