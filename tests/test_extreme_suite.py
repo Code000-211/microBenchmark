@@ -22,7 +22,7 @@ class TestExtremeSuite(unittest.TestCase):
                 seen[fname] = split
 
         cases = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cases), 64)
+        self.assertEqual(len(cases), 56)
         for c in cases:
             self.assertEqual(c["cap"], 131072)
             self.assertNotEqual(group_of(c["domain"]), "Other", f"unmapped domain {c['domain']}")
@@ -35,15 +35,15 @@ class TestExtremeSuite(unittest.TestCase):
         for area, cnt in area_counts.items():
             self.assertTrue(2 <= cnt <= 16, f"unbalanced area {area}: {cnt}")
         tier_counts = Counter(c.get("tier") for c in cases)
-        self.assertEqual(tier_counts, Counter({"core": 64}))
-        # --text-only / include_vision=False cleanly skips the 5 vision families (54 tasks)
+        self.assertEqual(tier_counts, Counter({"core": 56}))
+        # --text-only / include_vision=False cleanly skips the 4 vision families (48 tasks)
         text_only = list(generate("extreme", seed=2026, pairs=1, include_vision=False))
-        self.assertEqual(len(text_only), 54)
+        self.assertEqual(len(text_only), 48)
         self.assertFalse(any(c.get("requires_vision") for c in text_only))
         # Verify polyglot & ml-kernels sub-suites and language filters
         self.assertEqual(len(list(generate("coding-polyglot", seed=2026, pairs=1))), 16)
         self.assertEqual(len(list(generate("ml-kernels", seed=2026, pairs=1))), 8)
-        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 12)
+        self.assertEqual(len(list(generate("extreme", seed=2026, pairs=1, languages=["cpp", "rust"]))), 10)
         with tempfile.TemporaryDirectory() as tmp:
             p_ext = Path(tmp) / "extreme.jsonl"
             p_cal = Path(tmp) / "extreme_cal.jsonl"
@@ -57,7 +57,7 @@ class TestExtremeSuite(unittest.TestCase):
             write(p_flash, generate("flash", pairs=1))
             load_manifest(p_ext)
             res = audit([p_ext, p_cal, p_hard, p_comp, p_flash])
-            self.assertEqual(res["families"], 32 + 32 + 12 + 16 + 32)
+            self.assertEqual(res["families"], 28 + 28 + 12 + 16 + 32)
 
     def test_segtree_beats_full_reference_speed_and_accuracy(self):
         import random
@@ -234,7 +234,7 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertEqual((r1["passed"], r1["total"]), (8, 8))
 
         # 4. Vision PNG tasks: valid PNG header & base64 data URLs + multimodal runner payload
-        for fam in ("vision_voxel_3d", "vision_cad_3view", "vision_circuit_plot"):
+        for fam in ("vision_voxel_3d", "vision_cad_3view", "vision_arc2_hard"):
             for vc in by_fam[fam]:
                 self.assertTrue(vc["requires_vision"])
                 self.assertEqual(len(vc["images"]), 1)
@@ -445,11 +445,11 @@ class TestExtremeSuite(unittest.TestCase):
         self.assertTrue(tr_row["ok"])
         self.assertTrue(all(s["ok"] and s["content_ok"] and not s["format_ok"] for s in tr_row["steps"]))
 
-        # 11. Active tool_saga_orchestrator allows narration text
-        for suite, fam in (("extreme", "aa_tool_adversarial"), ("extreme-cal", "cal_aa_tool_adversarial")):
+        # 11. Active multi-file agent_repo saga workspace exposes all 4 editable files + readonly spec
+        for suite, fam in (("extreme", "tb_distributed_saga"), ("extreme-cal", "cal_tb_distributed_saga")):
             tc_case = next(c for c in generate(suite, families=[fam], seed=2026, pairs=1))
-            self.assertFalse(tc_case.get("strict_no_text", False))
-            self.assertNotIn("emit only", tc_case["prompt"].lower())
+            self.assertEqual(set(tc_case["spec"]["editable"]), {"wal.py", "ledger.py", "state_machine.py", "coordinator.py"})
+            self.assertEqual(set(tc_case["spec"]["readonly"]), {"README_SPEC.md"})
 
         # 12. SQL evaluator is isolated with timeout, row cap, size cap, and O(n) fence extraction
         import time as _time

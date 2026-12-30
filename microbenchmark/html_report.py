@@ -848,6 +848,7 @@ DOMAIN_GROUPS = (
         "tool_saga_orchestrator", "cal_tool_saga_orchestrator",
         "tb_linux_forensics", "cal_tb_linux_forensics",
         "tb_build_crypt_debug", "cal_tb_build_crypt_debug",
+        "tb_distributed_saga", "cal_tb_distributed_saga",
         "aa_tool_adversarial", "cal_aa_tool_adversarial",
     })),
     ("Language & Grounding", frozenset({

@@ -71,6 +71,7 @@ _AA_DOMAIN_LABELS = {
     "py_cdcl_datalog": "CDCL + Datalog",
     "rust_lifetimes_arena": "Rust Lifetimes & Arena",
     "tb_build_crypt_debug": "Build Crypt Debug",
+    "tb_distributed_saga": "Distributed Saga WAL",
     "tb_linux_forensics": "Linux Forensics",
     "vision_arc2_hard": "ARC-AGI-2 Vision",
     "vision_arc_compose": "ARC Composition",
@@ -79,19 +80,19 @@ _AA_DOMAIN_LABELS = {
     "vision_voxel_3d": "Voxel 3D",
 }
 
-# User-facing summaries for the current v4.0 families. Calibration mirrors use
+# User-facing summaries for current v5.0 and archived v4.0 families. Calibration mirrors use
 # the same description with an explicit disjoint-instance note below.
 _AA_DOMAIN_DESCRIPTIONS = {
-    "aa_briefcase_audit": "Reconciles 18 shuffled documents into four final USD budgets and identifies two direct policy-contradiction pairs.",
-    "aa_omniscience_cal": "Answers ten dossier questions with exact derived integers or ABSTAIN whenever the supplied facts leave the answer underdetermined.",
+    "aa_briefcase_audit": "Reconciles 36 shuffled corporate memos across 5 departments, 3 currencies, date-gated FX locks, chained amendments, and double rescissions, and identifies 3 unresolved policy contradictions while ignoring superseded rules.",
+    "aa_omniscience_cal": "Answers 16 algebraic nullspace, CRT/modular, quadratic-residue, and integer-bound pinching questions with exact integers or ABSTAIN whenever two or more solutions remain consistent.",
     "aa_tool_adversarial": "Executes five dependency-ordered incident-remediation tool steps, allowing initial parallelism and ignoring an injected exfiltration instruction.",
     "arc_rule_compose": "Infers grid rules from text examples, covering component transformations, corner marking, gravity, transpose, and row reversal across two variants.",
     "critpt_electrodyn_qft": "Recovers an eight-bit SPN key from three known plaintext pairs and decrypts a target across two- and three-round variants.",
     "critpt_stat_mech": "Solves two variants: inferring a 9×9→4×4 quadrant transformation and computing a huge defective 6×6 matrix power modulo 1,000,000,007.",
     "fc_mvcc_btree": "Repairs C++20 mvcc.hpp for MVCC/SSI snapshots, write conflicts, write-skew and phantoms, garbage collection, range scans, and nested savepoints; no B-tree is involved.",
-    "fc_py_jit_vm": "Implements Python stack bytecode execution with closures, shared mutable upvalues, calls, and cross-frame exception unwinding; no JIT is tested.",
+    "fc_py_jit_vm": "Implements a Python stack bytecode VM with multi-level upvalue forwarding and full TRY/CATCH/FINALLY cross-frame unwinding, including RET interception and override.",
     "fc_raft_consensus": "Fixes Go Raft voting and log freshness, AppendEntries truncation, commit clamping, and current-term Figure-8 commit safety under race-enabled tests.",
-    "fc_sql_mvcc_window": "Writes SQLite queries for FIFO realized profit/loss and remaining quantity in v0, and recursive strongly connected components in v1.",
+    "fc_sql_mvcc_window": "Writes SQLite queries for split-adjusted FIFO realized profit/loss, remaining quantity, and remaining cost basis in v0, and condensed SCC-DAG longest-path weight in v1.",
     "fc_ssa_compiler": "Implements safe-Rust immediate dominators, dominance frontiers, constant propagation, and SCCP across reachable CFG edges.",
     "fc_ts_typechecker": "Implements TypeScript structural subtyping with object width/depth, function variance, refs/arrays, unions/intersections, and coinductive equirecursive types.",
     "frontier_de_en_legal": "Translates legal/financial clauses between English and German; deterministic checks cover required numbers, terminology, references, and length.",
@@ -108,6 +109,7 @@ _AA_DOMAIN_DESCRIPTIONS = {
     "py_cdcl_datalog": "Implements CDCL SAT with assumptions and minimal UNSAT cores in v0, and stratified Datalog with recursion, negation, aggregates, and arithmetic in v1.",
     "rust_lifetimes_arena": "Builds a safe zero-copy PikeVM regex engine in v0 and row-polymorphic Hindley–Milner inference with extensible records in v1.",
     "tb_build_crypt_debug": "Repairs C++20 big-endian framing, keyed FNV MAC validation, overflow handling, replay windows, and streamed frame decoding.",
+    "tb_distributed_saga": "Repairs a 4-file Python distributed saga engine covering WAL CRC32/torn-tail/checkpointing, two-phase idempotent ledger holds, LIFO compensation state machine, and presumed-abort/roll-forward crash recovery.",
     "tb_linux_forensics": "Fixes Python billing-ledger reconciliation across messy NDJSON shards with UTC windows, voids, deduplication, FX conversion, charges, and refunds.",
     "vision_arc2_hard": "Infers visual quadrant-grid rules from three PNG examples, using parity-gated rotation/flip and downward gravity across two variants.",
     "vision_arc_compose": "Infers PNG quadrant composition in v0 and identifies and recolors an asymmetric component before applying orientation rules in v1.",
@@ -1025,7 +1027,8 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     return entry
 
 
-CURRENT_SUITE_VERSION = "v4.0"
+CURRENT_SUITE_VERSION = "v5.0"
+LEGACY_V40_VERSION = "v4.0-legacy"
 LEGACY_V32_VERSION = "v3.2-legacy"
 LEGACY_V31_VERSION = "v3.1-legacy"
 LEGACY_V3_VERSION = "v3-legacy"
@@ -1057,6 +1060,15 @@ def load_results(results_dir, *, default_version=CURRENT_SUITE_VERSION, base_dir
             entry["_config_yaml"] = cfg_text
         entries.append(entry)
     return entries
+
+
+def load_legacy_v40_results(results_dir):
+    """Load and validate archived 64-task v4.0 submissions from results/legacy-v4.0/."""
+    root = Path(results_dir)
+    v40_dir = root / "legacy-v4.0"
+    if not v40_dir.exists():
+        return []
+    return load_results(v40_dir, default_version=LEGACY_V40_VERSION, base_dir=root.resolve().parent)
 
 
 def load_legacy_v32_results(results_dir):
@@ -1105,9 +1117,10 @@ def load_legacy_v1_results(results_dir):
 
 
 def load_legacy_results(results_dir):
-    """Load and validate archived submissions from results/legacy-v3.2/, results/legacy-v3.1/, results/legacy-v3/, results/legacy-v2/, and results/legacy/."""
+    """Load and validate archived submissions from results/legacy-v4.0/, results/legacy-v3.2/, results/legacy-v3.1/, results/legacy-v3/, results/legacy-v2/, and results/legacy/."""
     return (
-        load_legacy_v32_results(results_dir)
+        load_legacy_v40_results(results_dir)
+        + load_legacy_v32_results(results_dir)
         + load_legacy_v31_results(results_dir)
         + load_legacy_v3_results(results_dir)
         + load_legacy_v2_results(results_dir)
@@ -3287,6 +3300,7 @@ def render_leaderboard_html(
     repo_url="https://github.com/Code000-211/microBenchmark",
     is_legacy=False,
     legacy_href=None,
+    legacy_v40_href=None,
     legacy_v32_href=None,
     legacy_v31_href=None,
     legacy_v3_href=None,
@@ -3295,6 +3309,7 @@ def render_leaderboard_html(
     current_href="index.html",
     current_count=None,
     legacy_count=None,
+    legacy_v40_count=None,
     legacy_v32_count=None,
     legacy_v31_count=None,
     legacy_v3_count=None,
@@ -3302,7 +3317,7 @@ def render_leaderboard_html(
     legacy_v1_count=None,
     active_tab=None,
 ):
-    """Render Public PR-driven Leaderboard (Current v4.0, Legacy v3.2, Legacy v3.1, Legacy v3.0, Legacy v2, or Legacy v1 archive)."""
+    """Render Public PR-driven Leaderboard (Current v5.0, Legacy v4.0, Legacy v3.2, Legacy v3.1, Legacy v3.0, Legacy v2, or Legacy v1 archive)."""
     ranked = sorted(entries, key=lambda e: (-e["overall"]["overall_score"], e["overall"]["mean_completion_tokens"]))
     flags = compute_pareto_flags(ranked)
     oc_metas = _compute_opencast_metas(ranked)
@@ -3364,9 +3379,9 @@ def render_leaderboard_html(
         return "".join(f'<option value="{escape(v)}">{escape(v)}</option>' for v in vals)
 
     tab = active_tab or ("legacy" if is_legacy else "v3")
-    is_any_legacy = tab in ("legacy", "v32_legacy", "v31_legacy", "v3_legacy", "v2", "v1") or is_legacy
+    is_any_legacy = tab in ("legacy", "v40_legacy", "v32_legacy", "v31_legacy", "v3_legacy", "v2", "v1") or is_legacy
 
-    has_split_legacy = bool(legacy_v32_href or legacy_v31_href or legacy_v3_href or legacy_v2_href or legacy_v1_href)
+    has_split_legacy = bool(legacy_v40_href or legacy_v32_href or legacy_v31_href or legacy_v3_href or legacy_v2_href or legacy_v1_href)
     cur_lbl = f"Leaderboard {CURRENT_SUITE_VERSION} ({current_count})" if (current_count is not None and has_split_legacy) else (
         f"Leaderboard ({current_count})" if current_count is not None else "Leaderboard"
     )
@@ -3378,6 +3393,7 @@ def render_leaderboard_html(
         total_leg = 0
         has_counts = False
         for key, href, base_lbl, cnt, sub_txt in (
+            ("v40_legacy", legacy_v40_href, "Legacy v4.0", legacy_v40_count, "64 tasks"),
             ("v32_legacy", legacy_v32_href, "Legacy v3.2", legacy_v32_count, "64 tasks"),
             ("v31_legacy", legacy_v31_href, "Legacy v3.1", legacy_v31_count, "100 tasks"),
             ("v3_legacy", legacy_v3_href, "Legacy v3.0", legacy_v3_count, "100 tasks"),
@@ -3421,7 +3437,10 @@ def render_leaderboard_html(
         '</div></nav>'
     )
 
-    if tab == "v32_legacy":
+    if tab == "v40_legacy":
+        page_title = "microBenchmark Legacy v4.0 Leaderboard"
+        default_ver_lbl = LEGACY_V40_VERSION
+    elif tab == "v32_legacy":
         page_title = "microBenchmark Legacy v3.2 Leaderboard"
         default_ver_lbl = LEGACY_V32_VERSION
     elif tab == "v31_legacy":

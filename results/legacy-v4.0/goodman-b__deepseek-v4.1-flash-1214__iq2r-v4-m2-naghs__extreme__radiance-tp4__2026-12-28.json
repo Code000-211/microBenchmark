@@ -1,0 +1,401 @@
+{
+  "schema_version": 1,
+  "suite_version": "v4.0-legacy",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "quantization": "IQ2R-V4-M (naghs m2, FP8 Engram)",
+  "suite": "extreme",
+  "max_tokens": 131072,
+  "label": "ds41-naghs-iq2r-v4-m2-w18",
+  "backend": "radiance",
+  "hardware": "4x AMD Radeon RX 9700 (32GB, TP4, 210W)",
+  "date": "2026-12-28",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.671875,
+    "overall_score": 67.19,
+    "token_efficiency_score": 1.57,
+    "mean_completion_tokens": 42874.42,
+    "cutoffs": 7,
+    "completed_accuracy": 0.754386,
+    "content_accuracy": 0.671875,
+    "format_accuracy": 0.65625,
+    "pair_accuracy": 0.5625,
+    "test_pass_rate": 0.867857,
+    "mean_wall_s": 912.874,
+    "mean_kernel_speedup": 27.167
+  },
+  "submitter": "goodman-b",
+  "notes": "Full 64-task v4.0 Frontier Suite (seed=42, cap=131072, --allow-exec, 0 errors). FP8 MLA KV, FP8 Engram (disk page-cache), DSpark MTP-5 + suffix, RadianceTP4-Lab w18-c24 exact wire. Re-graded fc_raft_consensus and fc_mvcc_btree against upstream 418d7dc (true SSI phantom 2-cycle hidden test #8; Raft Fig. 2 Rule 5) by replaying recorded tool calls from the original raw.jsonl via AgentWorkspace.grade_final().",
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "mean_kernel_speedup": 27.167
+    },
+    "go": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "python": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 0,
+      "content_accuracy": 0.7,
+      "format_accuracy": 0.4,
+      "test_pass_rate": 0.75
+    },
+    "rust": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.75
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    }
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.666667,
+      "test_pass_rate": 1.0
+    },
+    "coding_exec": {
+      "n": 16,
+      "accuracy": 0.875,
+      "cutoffs": 0,
+      "content_accuracy": 0.875,
+      "format_accuracy": 0.375,
+      "test_pass_rate": 0.925
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 10,
+      "accuracy": 0.7,
+      "cutoffs": 3,
+      "content_accuracy": 0.7,
+      "format_accuracy": 0.7
+    },
+    "ml_kernels": {
+      "n": 8,
+      "accuracy": 0.625,
+      "cutoffs": 0,
+      "content_accuracy": 0.625,
+      "format_accuracy": 0.625,
+      "test_pass_rate": 0.6875,
+      "mean_kernel_speedup": 27.167
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 3,
+      "content_accuracy": 0.1,
+      "format_accuracy": 0.7
+    },
+    "reasoning": {
+      "n": 6,
+      "accuracy": 0.333333,
+      "cutoffs": 1,
+      "content_accuracy": 0.333333,
+      "format_accuracy": 0.833333
+    },
+    "safety": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "aa_briefcase_audit": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_omniscience_cal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_tool_adversarial": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_electrodyn_qft": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_stat_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "fc_mvcc_btree": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_py_jit_vm": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_raft_consensus": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "fc_sql_mvcc_window": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ssa_compiler": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "fc_ts_typechecker": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "frontier_de_en_legal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_logic": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "frontier_formal_prose": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_game_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_number_theory": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_pde_asymptotics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "frontier_spectral_graph": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "ml_flash_attn_cpp": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "mean_kernel_speedup": 41.124
+    },
+    "ml_hillclimb_opt": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "ml_kernel_opt_cpp": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0,
+      "mean_kernel_speedup": 13.21
+    },
+    "ml_lora_svd_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.25
+    },
+    "py_cdcl_datalog": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 1.0
+    },
+    "rust_lifetimes_arena": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 1.0
+    },
+    "tb_build_crypt_debug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_linux_forensics": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "vision_arc2_hard": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "vision_cad_3view": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_circuit_plot": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_voxel_3d": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "config_sha256": "19f7db223e36e6dda18611cae12bf46d134a03ece1038eb024453ff3637ca658",
+  "config_path": "results/legacy-v4.0/configs/goodman-b__deepseek-v4.1-flash-1214__iq2r-v4-m2-naghs__extreme__radiance-tp4__2026-12-28.yaml",
+  "lossless": false
+}

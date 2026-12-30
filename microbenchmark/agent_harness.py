@@ -108,10 +108,16 @@ def _check_file_safety(lang: str, content: str, spec: dict) -> str | None:
     if lang == "typescript":
         return check_ts_safety(content)
     if lang == "python":
+        local_mods = {
+            p.replace("\\", "/").split("/", 1)[0].removesuffix(".py")
+            for p in (spec.get("files") or ())
+            if p.endswith(".py") or "/" in p
+        }
         return check_python_ast(
             content,
             extra_blocked_modules=spec.get("forbidden_modules", ()),
             extra_blocked_calls=spec.get("forbidden_calls", ()),
+            extra_allowed_modules=local_mods,
         )
     return None
 

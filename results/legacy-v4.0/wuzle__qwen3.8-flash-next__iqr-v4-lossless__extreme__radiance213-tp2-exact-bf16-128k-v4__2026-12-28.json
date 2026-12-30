@@ -1,0 +1,400 @@
+{
+  "schema_version": 1,
+  "suite_version": "v4.0-legacy",
+  "model": "Qwen3.8-Flash-Next",
+  "quantization": "IQR-V4 (lossless)",
+  "suite": "extreme",
+  "max_tokens": 131072,
+  "label": "radiance213-tp2-exact-bf16-128k-v4",
+  "backend": "radiance",
+  "hardware": "2x AMD Radeon AI PRO R9700 32GB (TP2, 210W)",
+  "date": "2026-12-28",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.34375,
+    "overall_score": 34.38,
+    "token_efficiency_score": 0.67,
+    "mean_completion_tokens": 51551.31,
+    "cutoffs": 10,
+    "completed_accuracy": 0.407407,
+    "content_accuracy": 0.34375,
+    "format_accuracy": 0.46875,
+    "pair_accuracy": 0.21875,
+    "test_pass_rate": 0.738988,
+    "mean_wall_s": 509.315,
+    "mean_kernel_speedup": 13.554
+  },
+  "submitter": "wuzle",
+  "notes": "64-task v4.0 extreme suite (commit bc94762 incl. fc_mvcc_btree & fc_raft_consensus fixes; seed=42, temp=1.0, top_p=0.95, top_k=20, workers=4, max_tokens=131072, LoopGuard ON, --allow-exec, all 6 local compilers: g++ 16.2.1, rustc 1.101.0, go 1.27.5, node v26.15.1, python 3.14.10, sqlite3 3.55.0). Radiance 2.13.0, StillDeadcode/qwen3.8-next-flash-iqr-v4 (114 GiB, expert_tiered host-pool 20480 MiB, prefix-cache 16384 MiB), tp-wire=exact, p2p=auto, kv-cache-dtype=bf16, control-vector=disabled (NO OpenCAST), reasoning-effort=xhigh, 200k ctx, 210W/GPU. 22/64 (34.38%), Matched-Completed 40.74% (22/54), 10 cutoffs (6 math_science, 4 reasoning), 0 LoopGuards, mean kernel speedup 13.554x, test pass rate 73.9%. Lossless serving config (0 lossy flags).",
+  "lossless": true,
+  "config_path": "results/legacy-v4.0/configs/wuzle__qwen3.8-flash-next__iqr-v4-lossless__extreme__radiance213-tp2-exact-bf16-128k-v4__2026-12-28.yaml",
+  "config_sha256": "b8536f713702253f53d62b99578df50d6397a6665949cf16bcac4497d7e766b8",
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "format_accuracy": 0.25,
+      "test_pass_rate": 1.09375,
+      "mean_kernel_speedup": 13.554
+    },
+    "go": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.8
+    },
+    "python": {
+      "n": 10,
+      "accuracy": 0.3,
+      "cutoffs": 0,
+      "content_accuracy": 0.3,
+      "format_accuracy": 0.3,
+      "test_pass_rate": 0.554167
+    },
+    "rust": {
+      "n": 4,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "format_accuracy": 0.75,
+      "test_pass_rate": 0.25
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.9
+    }
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 6,
+      "accuracy": 0.833333,
+      "cutoffs": 0,
+      "content_accuracy": 0.833333,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.75
+    },
+    "coding_exec": {
+      "n": 16,
+      "accuracy": 0.375,
+      "cutoffs": 0,
+      "content_accuracy": 0.375,
+      "format_accuracy": 0.3125,
+      "test_pass_rate": 0.668229
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 10,
+      "accuracy": 0.4,
+      "cutoffs": 6,
+      "content_accuracy": 0.4,
+      "format_accuracy": 0.4
+    },
+    "ml_kernels": {
+      "n": 8,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.875,
+      "mean_kernel_speedup": 13.554
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 10,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.8
+    },
+    "reasoning": {
+      "n": 6,
+      "accuracy": 0.0,
+      "cutoffs": 4,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.333333
+    },
+    "safety": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "aa_briefcase_audit": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_omniscience_cal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_tool_adversarial": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_electrodyn_qft": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "critpt_stat_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "fc_mvcc_btree": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.375
+    },
+    "fc_py_jit_vm": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_raft_consensus": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.8
+    },
+    "fc_sql_mvcc_window": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ssa_compiler": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "fc_ts_typechecker": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.9
+    },
+    "frontier_de_en_legal": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_logic": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "frontier_formal_prose": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_game_mech": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "frontier_number_theory": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "frontier_pde_asymptotics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "frontier_spectral_graph": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "ml_flash_attn_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5,
+      "mean_kernel_speedup": 13.554
+    },
+    "ml_hillclimb_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.0
+    },
+    "ml_kernel_opt_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 2.5
+    },
+    "ml_lora_svd_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5
+    },
+    "py_cdcl_datalog": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.770833
+    },
+    "rust_lifetimes_arena": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.0
+    },
+    "tb_build_crypt_debug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_linux_forensics": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "vision_arc2_hard": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "vision_cad_3view": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_circuit_plot": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_voxel_3d": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    }
+  }
+}

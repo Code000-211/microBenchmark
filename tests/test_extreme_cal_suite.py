@@ -15,8 +15,8 @@ class TestExtremeCalSuite(unittest.TestCase):
     def test_balanced_areas_and_zero_leakage_vs_extreme(self):
         cal = list(generate("extreme-cal", seed=77, pairs=1))
         ext = list(generate("extreme", seed=2026, pairs=1))
-        self.assertEqual(len(cal), 64)
-        self.assertEqual(len(BANK["extreme_cal"]), 32)
+        self.assertEqual(len(cal), 56)
+        self.assertEqual(len(BANK["extreme_cal"]), 28)
         self.assertTrue(all(c["cap"] == 131072 for c in cal))
         cal_areas = Counter(group_of(c["domain"]) for c in cal)
         ext_areas = Counter(group_of(c["domain"]) for c in ext)
@@ -25,7 +25,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         self.assertEqual(cal_areas, ext_areas)
         self.assertEqual(cal_cats, ext_cats)
         self.assertEqual(len(cal_areas), 8)
-        self.assertEqual(len(cal_cats), 10)
+        self.assertEqual(len(cal_cats), 9)
         with tempfile.TemporaryDirectory() as tmp:
             p_cal = Path(tmp) / "cal.jsonl"
             p_ext = Path(tmp) / "ext.jsonl"
@@ -33,7 +33,7 @@ class TestExtremeCalSuite(unittest.TestCase):
             write(p_ext, ext)
             load_manifest(p_cal)
             res = audit([p_cal, p_ext])
-            self.assertEqual(res["families"], 32 + 32)
+            self.assertEqual(res["families"], 28 + 28)
 
         # Verify zero hidden_harness / visible_harness / harness / tests / images / per-file overlap across extreme vs extreme-cal
         import json as _json
@@ -81,8 +81,8 @@ class TestExtremeCalSuite(unittest.TestCase):
             "ERROR",
         )
 
-        # Rubric DE<->EN legal precision check
-        t0, t1 = by_fam["cal_frontier_de_en_legal"]
+        # Rubric formal prose check
+        t0, t1 = by_fam["cal_frontier_formal_prose"]
         self.assertIsInstance(t0["spec"], dict)
         self.assertIsInstance(t1["spec"], dict)
         self.assertFalse(check_rubric_ext(t0, "too short")["length"])
@@ -95,7 +95,7 @@ class TestExtremeCalSuite(unittest.TestCase):
         self.assertTrue(grade(by_fam["cal_critpt_stat_mech"][0], json.dumps(by_fam["cal_critpt_stat_mech"][0]["gold"])))
 
         # Vision PNGs valid
-        for fam in ("cal_vision_voxel_3d", "cal_vision_cad_3view", "cal_vision_circuit_plot"):
+        for fam in ("cal_vision_voxel_3d", "cal_vision_cad_3view", "cal_vision_arc2_hard"):
             for vc in by_fam[fam]:
                 raw = base64.b64decode(vc["images"][0].split(",", 1)[1])
                 self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
@@ -348,16 +348,16 @@ class TestExtremeCalSuite(unittest.TestCase):
                 if bad != tc["gold"]:
                     self.assertFalse(grade(tc, _json.dumps(bad)))
 
-    def test_all_64_active_families_explicit_gold_and_format_coverage(self):
-        """Explicitly verify every active family in both extreme (32) and extreme-cal (32)."""
+    def test_all_56_active_families_explicit_gold_and_format_coverage(self):
+        """Explicitly verify every active family in both extreme (28) and extreme-cal (28)."""
         import json as _json
         from microbenchmark.cases import grade
         from microbenchmark.dataset import BANK
 
         expected_ext = set(BANK["extreme"])
         expected_cal = set(BANK["extreme_cal"])
-        self.assertEqual(len(expected_ext), 32)
-        self.assertEqual(len(expected_cal), 32)
+        self.assertEqual(len(expected_ext), 28)
+        self.assertEqual(len(expected_cal), 28)
 
         for suite_name, expected_fams in (("extreme", expected_ext), ("extreme-cal", expected_cal)):
             cases = list(generate(suite_name, seed=2026, pairs=1))

@@ -776,3 +776,624 @@ def ml_lora_svd_opt(r, b, d):
 @_reg("extreme_cal", "cal_ml_lora_svd_opt", "python_backend", "ml_kernels", "python")
 def cal_ml_lora_svd_opt(r, b, d):
     return _make_lora_opt_case(r, b, cal=True)
+
+
+# =====================================================================
+# 5. v5.0 Multi-File Distributed Saga Engine & WAL Crash Recovery (`agentic_tools`)
+# =====================================================================
+
+_SAGA_README = r'''# Distributed Saga Engine & Crash-Recovery Specification (`wal.py`, `ledger.py`, `state_machine.py`, `coordinator.py`)
+
+This 4-module Python package implements a crash-safe, two-phase Distributed Saga Coordinator over an append-only Write-Ahead Log (WAL) and an idempotent transactional Ledger. All 4 Python modules are editable; pure Python stdlib only (no `os`/`open`/`pathlib`).
+
+## 1. `wal.py` — Checksummed Append-Only WAL & Compaction
+- `DiskBuffer` simulates durable storage with `data: str`, `writes: int`, and optional `crash_after: int | None` (raises `CrashInjectedError` once `writes >= crash_after` on `append()` or `replace()`).
+- Wire format per record: `"{seq}|{crc32_hex}|{payload_json}\n"`, where:
+  - `payload_json = json.dumps(record, sort_keys=True, separators=(",", ":"))`
+  - `crc32_hex = f"{zlib.crc32(f'{seq}|{payload_json}'.encode('utf-8')) & 0xFFFFFFFF:08x}"`
+- `WriteAheadLog.append(record: dict) -> int`:
+  - Assigns strictly monotonic `seq = self.next_seq`, writes formatted line to `self.storage.append(line)`, and increments `self.next_seq` ONLY after the write succeeds.
+- `WriteAheadLog.read_records() -> list[tuple[int, dict]]`:
+  - Parses lines from `self.storage.read()`, validating newline termination, exact 3-field format, strictly increasing `seq > prev_seq` (`seq >= 1`), exact CRC32 match, and valid JSON `dict` payload.
+  - **Torn-tail truncation**: If ONLY the **final** line is incomplete or fails validation, truncate `self.storage.data` directly to the exact prefix of valid lines and return the valid records.
+  - **Mid-log corruption**: If any **non-final** line fails validation (bad CRC32, malformed syntax, non-monotonic `seq`), raise `WalCorruptionError`.
+  - Syncs `self.next_seq = max(self.next_seq, last_valid_seq + 1)`.
+- `WriteAheadLog.checkpoint(snapshot: dict, active_records: list[dict]) -> int`:
+  - Allocates `ckpt_seq = max(self.next_seq, last_valid_seq + 1)` without resetting sequence numbers!
+  - Builds a compacted WAL starting with `{"type": "CHECKPOINT", "snapshot": snapshot}` at `ckpt_seq`, followed by every record in `active_records` at `ckpt_seq + 1, ckpt_seq + 2, ...`.
+  - Atomically persists via `self.storage.replace(compacted_data)` BEFORE advancing `self.next_seq = ckpt_seq + 1 + len(active_records)`.
+
+## 2. `ledger.py` — Two-Phase Holds & Idempotent Operation Keys
+- `Ledger(initial_balances: dict[str, int])` tracks `balances`, `holds` (`op_id -> {account, amount, status}` where status is `"ACTIVE"`, `"COMMITTED"`, or `"RELEASED"`), and `credits` (`op_id -> {account, amount}`).
+- `available(account: str) -> int`: `balances[account] - sum(active holds on account)`.
+- `reserve(account: str, amount: int, op_id: str)`:
+  - Idempotent on `op_id`: if `op_id` already exists with matching `(account, amount)`, return no-op; if conflicting `(account, amount)`, raise `LedgerError`.
+  - Rejects unknown account, `amount <= 0`, or `available(account) < amount` with `LedgerError` (MUST check `available`, NOT raw `balance`!).
+- `commit_hold(op_id: str)`:
+  - Unknown `op_id` or status `"RELEASED"` -> raise `LedgerError`.
+  - Status `"COMMITTED"` -> idempotent no-op.
+  - Status `"ACTIVE"` -> deduct `amount` from `balances[account]` and set status `"COMMITTED"`.
+- `release_hold(op_id: str)`:
+  - Unknown `op_id` or status `"COMMITTED"` -> raise `LedgerError`.
+  - Status `"RELEASED"` -> idempotent no-op.
+  - Status `"ACTIVE"` -> set status `"RELEASED"` without altering `balances`.
+- `credit(account: str, amount: int, op_id: str)`:
+  - Idempotent on `op_id` (matching `(account, amount)` -> no-op; conflicting -> `LedgerError`). Validates account exists and `amount > 0`.
+- `snapshot() -> dict` and `load_snapshot(snap: dict)` deep-copy all ledger state (`balances`, `holds`, `credits`).
+
+## 3. `state_machine.py` — Saga Transitions & LIFO Compensation
+- Legal transitions (`VALID_TRANSITIONS`):
+  - `PENDING -> {RUNNING, COMPENSATING, ABORTED}`
+  - `RUNNING -> {COMMIT_DECIDED, COMPENSATING}`
+  - `COMMIT_DECIDED -> {COMMITTED}`
+  - `COMPENSATING -> {ABORTED}`
+  - `COMMITTED -> set()` (terminal)
+  - `ABORTED -> set()` (terminal)
+- `SagaState.transition(new_status)`: no-op if `new_status == self.status`; otherwise enforce `VALID_TRANSITIONS` or raise `InvalidTransitionError`.
+- `SagaState.steps_to_compensate() -> list[dict]`: return completed steps in **strict LIFO (reverse execution) order**, excluding any `step_id` already in `self.compensated_steps`.
+
+## 4. `coordinator.py` — WAL-Before-Apply, Presumed-Abort & Roll-Forward Recovery
+- Each step is `{"step_id": str, "from": str, "to": str, "amount": int}`.
+- Deterministic operation keys:
+  - Hold op: `f"{saga_id}:{step_id}:hold"`
+  - Credit op: `f"{saga_id}:{step_id}:credit"`
+- `execute_saga(saga_id, steps, fail_on_step=None) -> dict`:
+  1. **Saga-level idempotency**: If `saga_id` is already terminal (`COMMITTED` or `ABORTED`), return `{"saga_id": saga_id, "status": st.status, "error": st.error}` immediately with zero ledger/WAL mutations.
+  2. **Phase 1 (Prepare / Reserve)**: Log `SAGA_BEGIN` to WAL first. For each step, check `fail_on_step == step_id`, valid accounts, `amount > 0`, and `ledger.available(step["from"]) >= step["amount"]`. If valid: log `STEP_RESERVED` to WAL FIRST, then `ledger.reserve(...)` and `st.record_step(...)`. On failure (either `fail_on_step` or insufficient funds): transition to `COMPENSATING`, log `SAGA_COMPENSATING`, compensate all previously reserved steps in **strict LIFO order** (for each step: log `STEP_COMPENSATED`, call `ledger.release_hold(op_id)`, mark compensated, append `(saga_id, step_id)` to `self.compensation_log`), transition to `ABORTED`, log `SAGA_ABORTED`, and return `{"saga_id": saga_id, "status": "ABORTED", "error": err}`.
+  3. **Phase 2 (Durable Commit Decision & Roll-Forward)**: Once all steps are reserved, transition `RUNNING -> COMMIT_DECIDED` and log `SAGA_COMMIT_DECISION` to WAL FIRST. Then for each step: log `STEP_COMMITTED`, call `ledger.commit_hold(hold_op)` and `ledger.credit(to, amount, credit_op)`. Finally transition `COMMIT_DECIDED -> COMMITTED`, log `SAGA_COMMITTED`, and return `{"saga_id": saga_id, "status": "COMMITTED", "error": None}`.
+  - Note: NEVER catch `CrashInjectedError` — let simulated crashes abort the process mid-execution!
+- `recover() -> dict`:
+  - Rebuilds `self.ledger` from `self.initial_balances`, resets `self.sagas = {}` and `self.compensation_log = []`, reads all valid WAL records via `self.wal.read_records()` (raising `WalCorruptionError` on mid-log corruption, truncating torn tails), and replays `CHECKPOINT` and saga records in order.
+  - Then resolves all non-terminal sagas in sorted `saga_id` order:
+    - **`COMMIT_DECIDED` -> Roll Forward**: idempotently commit all remaining holds & credits (logging `STEP_COMMITTED` for any step not yet committed), transition to `COMMITTED`, log `SAGA_COMMITTED`.
+    - **`RUNNING` or `COMPENSATING` -> Presumed Abort**: transition to `COMPENSATING` (if `RUNNING`, log `SAGA_COMPENSATING`), compensate all uncompensated reserved steps in **strict LIFO order** (logging `STEP_COMPENSATED`, releasing holds, appending `(saga_id, step_id)` to `self.compensation_log`), transition to `ABORTED`, log `SAGA_ABORTED`.
+  - Returns `{"rolled_forward": int, "aborted": int, "committed_total": int, "aborted_total": int}`.
+- `checkpoint() -> int`:
+  - Snapshots `ledger.snapshot()` plus all terminal (`COMMITTED`/`ABORTED`) sagas, collects all WAL records belonging to currently non-terminal sagas so in-doubt sagas remain recoverable, and calls `self.wal.checkpoint(snapshot, active_records)`.
+'''
+
+_SAGA_WAL_STARTER = r'''"""Append-only Write-Ahead Log with CRC32 framing and checkpoint compaction."""
+import json
+import zlib
+
+
+class WalCorruptionError(Exception):
+    pass
+
+
+class CrashInjectedError(Exception):
+    pass
+
+
+class DiskBuffer:
+    def __init__(self, initial: str = "", crash_after: int | None = None):
+        self.data = initial
+        self.writes = 0
+        self.crash_after = crash_after
+
+    def append(self, chunk: str) -> None:
+        if self.crash_after is not None and self.writes >= self.crash_after:
+            raise CrashInjectedError("simulated disk crash on append")
+        self.writes += 1
+        self.data += chunk
+
+    def replace(self, content: str) -> None:
+        if self.crash_after is not None and self.writes >= self.crash_after:
+            raise CrashInjectedError("simulated disk crash on replace")
+        self.writes += 1
+        self.data = content
+
+    def read(self) -> str:
+        return self.data
+
+
+def _crc32_hex(seq: int, payload_json: str) -> str:
+    raw = f"{seq}|{payload_json}".encode("utf-8")
+    return f"{zlib.crc32(raw) & 0xFFFFFFFF:08x}"
+
+
+class WriteAheadLog:
+    def __init__(self, storage: DiskBuffer):
+        self.storage = storage
+        self.next_seq = 1
+
+    def append(self, record: dict) -> int:
+        seq = self.next_seq
+        self.next_seq += 1
+        payload_json = json.dumps(record, sort_keys=True, separators=(",", ":"))
+        crc = _crc32_hex(seq, payload_json)
+        self.storage.append(f"{seq}|{crc}|{payload_json}\n")
+        return seq
+
+    def read_records(self) -> list[tuple[int, dict]]:
+        # BUG 1: Ignores CRC32 checksums, sequence monotonicity, mid-log corruption, and torn tails!
+        out = []
+        raw = self.storage.read()
+        if not raw:
+            return out
+        for line in raw.splitlines():
+            parts = line.split("|", 2)
+            seq = int(parts[0])
+            rec = json.loads(parts[2])
+            out.append((seq, rec))
+            self.next_seq = max(self.next_seq, seq + 1)
+        return out
+
+    def checkpoint(self, snapshot: dict, active_records: list[dict]) -> int:
+        # BUG 2: Resets sequence numbers to 1 and drops active_records!
+        self.next_seq = 1
+        payload_json = json.dumps({"type": "CHECKPOINT", "snapshot": snapshot}, sort_keys=True, separators=(",", ":"))
+        crc = _crc32_hex(1, payload_json)
+        self.storage.replace(f"1|{crc}|{payload_json}\n")
+        self.next_seq = 2
+        return 1
+'''
+
+_SAGA_LEDGER_STARTER = r'''"""Multi-account transactional ledger with two-phase holds and idempotency keys."""
+import copy
+
+
+class LedgerError(Exception):
+    pass
+
+
+class Ledger:
+    def __init__(self, initial_balances: dict[str, int]):
+        self.balances: dict[str, int] = dict(initial_balances)
+        self.holds: dict[str, dict] = {}
+        self.credits: dict[str, dict] = {}
+
+    def available(self, account: str) -> int:
+        if account not in self.balances:
+            raise LedgerError(f"unknown account: {account}")
+        held = sum(
+            h["amount"] for h in self.holds.values()
+            if h["account"] == account and h["status"] == "ACTIVE"
+        )
+        return self.balances[account] - held
+
+    def reserve(self, account: str, amount: int, op_id: str) -> None:
+        # BUG 3: Checks raw balance instead of available balance, and lacks op_id idempotency!
+        if account not in self.balances or amount <= 0:
+            raise LedgerError("invalid reserve")
+        if self.balances[account] < amount:
+            raise LedgerError("insufficient funds")
+        self.holds[op_id] = {"account": account, "amount": amount, "status": "ACTIVE"}
+
+    def commit_hold(self, op_id: str) -> None:
+        # BUG 4: Double-deducts on repeated commit_hold and ignores RELEASED status!
+        if op_id not in self.holds:
+            raise LedgerError("unknown hold")
+        h = self.holds[op_id]
+        self.balances[h["account"]] -= h["amount"]
+        h["status"] = "COMMITTED"
+
+    def release_hold(self, op_id: str) -> None:
+        if op_id not in self.holds:
+            raise LedgerError("unknown hold")
+        self.holds[op_id]["status"] = "RELEASED"
+
+    def credit(self, account: str, amount: int, op_id: str) -> None:
+        if account not in self.balances or amount <= 0:
+            raise LedgerError("invalid credit")
+        self.balances[account] += amount
+        self.credits[op_id] = {"account": account, "amount": amount}
+
+    def snapshot(self) -> dict:
+        return {
+            "balances": copy.deepcopy(self.balances),
+            "holds": copy.deepcopy(self.holds),
+            "credits": copy.deepcopy(self.credits),
+        }
+
+    def load_snapshot(self, snap: dict) -> None:
+        self.balances = copy.deepcopy(snap["balances"])
+        self.holds = copy.deepcopy(snap["holds"])
+        self.credits = copy.deepcopy(snap["credits"])
+'''
+
+_SAGA_SM_STARTER = r'''"""Saga state machine enforcing legal transitions and LIFO compensation order."""
+
+
+class InvalidTransitionError(Exception):
+    pass
+
+
+VALID_TRANSITIONS = {
+    "PENDING": {"RUNNING", "COMPENSATING", "ABORTED"},
+    "RUNNING": {"COMMIT_DECIDED", "COMPENSATING"},
+    "COMMIT_DECIDED": {"COMMITTED"},
+    "COMPENSATING": {"ABORTED"},
+    "COMMITTED": set(),
+    "ABORTED": set(),
+}
+
+
+class SagaState:
+    def __init__(self, saga_id: str, status: str = "PENDING", error: str | None = None):
+        self.saga_id = saga_id
+        self.status = status
+        self.completed_steps: list[dict] = []
+        self.compensated_steps: list[str] = []
+        self.error = error
+
+    def transition(self, new_status: str) -> None:
+        # BUG 5a: Does not enforce VALID_TRANSITIONS!
+        self.status = new_status
+
+    def record_step(self, step_id: str, op_id: str, action: dict) -> None:
+        if not any(s["step_id"] == step_id for s in self.completed_steps):
+            self.completed_steps.append({"step_id": step_id, "op_id": op_id, "action": dict(action)})
+
+    def steps_to_compensate(self) -> list[dict]:
+        # BUG 5b: Returns forward (FIFO) order and does not filter already-compensated steps!
+        return list(self.completed_steps)
+
+    def mark_compensated(self, step_id: str) -> None:
+        if step_id not in self.compensated_steps:
+            self.compensated_steps.append(step_id)
+'''
+
+_SAGA_COORD_STARTER = r'''"""Distributed Saga Coordinator tying WAL, Ledger, and SagaState together."""
+from ledger import Ledger, LedgerError
+from state_machine import SagaState
+from wal import WriteAheadLog
+
+
+class SagaCoordinator:
+    def __init__(self, initial_balances: dict[str, int], wal: WriteAheadLog):
+        self.initial_balances = dict(initial_balances)
+        self.wal = wal
+        self.ledger = Ledger(initial_balances)
+        self.sagas: dict[str, SagaState] = {}
+        self.compensation_log: list[tuple[str, str]] = []
+
+    def execute_saga(self, saga_id: str, steps: list[dict], fail_on_step: str | None = None) -> dict:
+        # BUG 6: No saga idempotency, mutates ledger before WAL, leaks holds on failure!
+        st = SagaState(saga_id)
+        self.sagas[saga_id] = st
+        st.transition("RUNNING")
+        self.wal.append({"type": "SAGA_BEGIN", "saga_id": saga_id, "steps": steps})
+        for step in steps:
+            if fail_on_step == step["step_id"]:
+                st.transition("ABORTED")
+                st.error = f"injected failure at {step['step_id']}"
+                return {"saga_id": saga_id, "status": "ABORTED", "error": st.error}
+            hold_op = f"{saga_id}:{step['step_id']}:hold"
+            try:
+                self.ledger.reserve(step["from"], step["amount"], hold_op)
+            except LedgerError as exc:
+                st.transition("ABORTED")
+                st.error = str(exc)
+                return {"saga_id": saga_id, "status": "ABORTED", "error": st.error}
+            st.record_step(step["step_id"], hold_op, step)
+            self.wal.append({
+                "type": "STEP_RESERVED",
+                "saga_id": saga_id,
+                "step_id": step["step_id"],
+                "op_id": hold_op,
+                "step": step,
+            })
+        st.transition("COMMIT_DECIDED")
+        self.wal.append({"type": "SAGA_COMMIT_DECISION", "saga_id": saga_id})
+        for done in st.completed_steps:
+            step = done["action"]
+            credit_op = f"{saga_id}:{done['step_id']}:credit"
+            self.ledger.commit_hold(done["op_id"])
+            self.ledger.credit(step["to"], step["amount"], credit_op)
+            self.wal.append({
+                "type": "STEP_COMMITTED",
+                "saga_id": saga_id,
+                "step_id": done["step_id"],
+                "hold_op": done["op_id"],
+                "credit_op": credit_op,
+                "to": step["to"],
+                "amount": step["amount"],
+            })
+        st.transition("COMMITTED")
+        self.wal.append({"type": "SAGA_COMMITTED", "saga_id": saga_id})
+        return {"saga_id": saga_id, "status": "COMMITTED", "error": None}
+
+    def recover(self) -> dict:
+        # BUG 6b: Incomplete recovery — ignores presumed-abort, roll-forward, and checkpoints!
+        self.ledger = Ledger(self.initial_balances)
+        self.sagas = {}
+        self.compensation_log = []
+        self.wal.read_records()
+        return {"rolled_forward": 0, "aborted": 0, "committed_total": 0, "aborted_total": 0}
+
+    def checkpoint(self) -> int:
+        snap = {"ledger": self.ledger.snapshot(), "finalized_sagas": {}}
+        return self.wal.checkpoint(snap, [])
+'''
+
+
+def _saga_visible_harness(seed: int) -> str:
+    b0 = 500 + (seed - 900) * 15
+    return f"""import json
+from wal import DiskBuffer, WriteAheadLog
+from coordinator import SagaCoordinator
+
+passed = 0
+total = 2
+init = {{"A": {b0}, "B": 200, "C": 100}}
+buf = DiskBuffer()
+wal = WriteAheadLog(buf)
+coord = SagaCoordinator(init, wal)
+
+# 1. Happy-path multi-step saga + saga-level idempotency on replay
+r1 = coord.execute_saga("s1", [
+    {{"step_id": "st1", "from": "A", "to": "B", "amount": 150}},
+    {{"step_id": "st2", "from": "B", "to": "C", "amount": 50}},
+])
+r1_dup = coord.execute_saga("s1", [
+    {{"step_id": "st1", "from": "A", "to": "B", "amount": 150}},
+    {{"step_id": "st2", "from": "B", "to": "C", "amount": 50}},
+])
+if (r1["status"] == "COMMITTED" and r1_dup["status"] == "COMMITTED"
+        and coord.ledger.balances == {{"A": {b0 - 150}, "B": 300, "C": 150}}):
+    passed += 1
+
+# 2. Mid-saga failure releases prior holds in strict LIFO order
+r2 = coord.execute_saga("s2", [
+    {{"step_id": "p1", "from": "A", "to": "B", "amount": 100}},
+    {{"step_id": "p2", "from": "B", "to": "C", "amount": 80}},
+    {{"step_id": "p3", "from": "C", "to": "A", "amount": 9999}},
+])
+if (r2["status"] == "ABORTED"
+        and coord.compensation_log == [("s2", "p2"), ("s2", "p1")]
+        and coord.ledger.available("A") == {b0 - 150}
+        and coord.ledger.available("B") == 300):
+    passed += 1
+
+print(json.dumps({{"ok": passed == total, "passed": passed, "total": total}}))
+"""
+
+
+def _saga_hidden_harness(seed: int) -> str:
+    b0 = 600 + (seed - 900) * 15
+    return f"""import json
+from wal import DiskBuffer, WriteAheadLog, WalCorruptionError, CrashInjectedError
+from ledger import Ledger, LedgerError
+from state_machine import SagaState, InvalidTransitionError
+from coordinator import SagaCoordinator
+
+passed = 0
+total = 7
+
+# 1. Ledger available-balance hold overdraft guard + op_id idempotency + commit/release conflict guards
+try:
+    lg = Ledger({{"A": 100, "B": 50}})
+    lg.reserve("A", 60, "op1")
+    lg.reserve("A", 60, "op1")  # idempotent
+    overdraft_blocked = False
+    try:
+        lg.reserve("A", 50, "op2")  # only 40 available!
+    except LedgerError:
+        overdraft_blocked = True
+    lg.commit_hold("op1")
+    lg.commit_hold("op1")  # idempotent
+    rel_after_commit = False
+    try:
+        lg.release_hold("op1")
+    except LedgerError:
+        rel_after_commit = True
+    lg.reserve("A", 30, "op3")
+    lg.release_hold("op3")
+    lg.release_hold("op3")  # idempotent
+    com_after_rel = False
+    try:
+        lg.commit_hold("op3")
+    except LedgerError:
+        com_after_rel = True
+    lg.credit("B", 25, "cr1")
+    lg.credit("B", 25, "cr1")  # idempotent
+    if (overdraft_blocked and rel_after_commit and com_after_rel
+            and lg.balances == {{"A": 40, "B": 75}} and lg.available("A") == 40):
+        passed += 1
+except Exception:
+    pass
+
+# 2. State machine illegal transition enforcement + LIFO skipping already-compensated steps
+try:
+    sm = SagaState("sx")
+    sm.transition("RUNNING")
+    sm.record_step("s1", "op1", {{"from": "A", "to": "B", "amount": 10}})
+    sm.record_step("s2", "op2", {{"from": "B", "to": "C", "amount": 20}})
+    sm.record_step("s3", "op3", {{"from": "C", "to": "A", "amount": 30}})
+    sm.mark_compensated("s3")
+    rem = [x["step_id"] for x in sm.steps_to_compensate()]
+    sm.transition("COMMIT_DECIDED")
+    sm.transition("COMMITTED")
+    bad_tr = False
+    try:
+        sm.transition("ABORTED")
+    except InvalidTransitionError:
+        bad_tr = True
+    if rem == ["s2", "s1"] and bad_tr:
+        passed += 1
+except Exception:
+    pass
+
+# 3. WAL CRC32: torn trailing record truncated cleanly, mid-log bitflip raises WalCorruptionError
+try:
+    buf = DiskBuffer()
+    w = WriteAheadLog(buf)
+    w.append({{"type": "A", "v": 1}})
+    w.append({{"type": "B", "v": 2}})
+    good_data = buf.data
+    buf.data = good_data + '3|deadbeef|{{"type":"PARTIAL"'
+    recs = w.read_records()
+    torn_ok = len(recs) == 2 and buf.data == good_data and w.next_seq == 3
+    # Flip a character in line 1 (non-trailing)
+    lines = good_data.splitlines(keepends=True)
+    corrupt_line1 = lines[0].replace('"v":1', '"v":9')
+    buf2 = DiskBuffer(initial=corrupt_line1 + lines[1])
+    w2 = WriteAheadLog(buf2)
+    mid_caught = False
+    try:
+        w2.read_records()
+    except WalCorruptionError:
+        mid_caught = True
+    if torn_ok and mid_caught:
+        passed += 1
+except Exception:
+    pass
+
+# 4. Presumed-Abort Recovery: crash BEFORE SAGA_COMMIT_DECISION + torn tail -> recover() rolls back in LIFO!
+try:
+    init = {{"A": {b0}, "B": 200, "C": 100}}
+    buf = DiskBuffer(crash_after=3)  # allows SAGA_BEGIN + 2 STEP_RESERVED, crashes on 3rd STEP_RESERVED!
+    c1 = SagaCoordinator(init, WriteAheadLog(buf))
+    crashed = False
+    try:
+        c1.execute_saga("s_abort", [
+            {{"step_id": "k1", "from": "A", "to": "B", "amount": 100}},
+            {{"step_id": "k2", "from": "A", "to": "C", "amount": 120}},
+            {{"step_id": "k3", "from": "B", "to": "C", "amount": 50}},
+        ])
+    except CrashInjectedError:
+        crashed = True
+    # Also append a torn half-written WAL tail!
+    buf.data += '4|00000000|{{"type":"STEP_RES'
+    buf.crash_after = None
+    c2 = SagaCoordinator(init, WriteAheadLog(buf))
+    rec = c2.recover()
+    # Second recover() must be completely idempotent!
+    rec2 = c2.recover()
+    if (crashed and rec["aborted"] == 1 and rec["rolled_forward"] == 0
+            and c2.ledger.balances == init
+            and c2.ledger.available("A") == {b0}
+            and c2.sagas["s_abort"].status == "ABORTED"
+            and rec2["aborted"] == 0 and rec2["rolled_forward"] == 0):
+        passed += 1
+except Exception:
+    pass
+
+# 5. Roll-Forward Recovery: crash AFTER SAGA_COMMIT_DECISION (mid step-commit!) -> recover() finishes all commits!
+try:
+    init = {{"A": {b0}, "B": 200, "C": 100}}
+    # 1 SAGA_BEGIN + 2 STEP_RESERVED + 1 SAGA_COMMIT_DECISION + 1 STEP_COMMITTED = 5 writes -> crash before 2nd STEP_COMMITTED!
+    buf = DiskBuffer(crash_after=5)
+    c1 = SagaCoordinator(init, WriteAheadLog(buf))
+    crashed = False
+    try:
+        c1.execute_saga("s_rf", [
+            {{"step_id": "r1", "from": "A", "to": "B", "amount": 100}},
+            {{"step_id": "r2", "from": "B", "to": "C", "amount": 75}},
+        ])
+    except CrashInjectedError:
+        crashed = True
+    buf.crash_after = None
+    c2 = SagaCoordinator(init, WriteAheadLog(buf))
+    rec = c2.recover()
+    # Replaying already-committed saga_id after recovery must be a no-op!
+    rep = c2.execute_saga("s_rf", [
+        {{"step_id": "r1", "from": "A", "to": "B", "amount": 100}},
+        {{"step_id": "r2", "from": "B", "to": "C", "amount": 75}},
+    ])
+    if (crashed and rec["rolled_forward"] == 1 and rec["aborted"] == 0
+            and rep["status"] == "COMMITTED"
+            and c2.ledger.balances == {{"A": {b0 - 100}, "B": 225, "C": 175}}
+            and c2.ledger.available("A") == {b0 - 100}):
+        passed += 1
+except Exception:
+    pass
+
+# 6. Checkpoint compaction preserves monotonic seqs, finalized idempotency, AND active in-doubt sagas!
+try:
+    init = {{"A": {b0}, "B": 200, "C": 100}}
+    buf = DiskBuffer()
+    w = WriteAheadLog(buf)
+    c = SagaCoordinator(init, w)
+    c.execute_saga("s_done", [{{"step_id": "d1", "from": "A", "to": "B", "amount": 50}}])
+    prev_max = w.next_seq - 1
+    ckpt_seq = c.checkpoint()
+    seq_mono = ckpt_seq > prev_max and w.next_seq > ckpt_seq
+    # Run another saga after checkpoint, then recover into a brand-new coordinator
+    c.execute_saga("s_after", [{{"step_id": "a1", "from": "B", "to": "C", "amount": 30}}])
+    c_new = SagaCoordinator(init, WriteAheadLog(buf))
+    c_new.recover()
+    # Replaying s_done after checkpoint+recover MUST still be idempotent!
+    dup = c_new.execute_saga("s_done", [{{"step_id": "d1", "from": "A", "to": "B", "amount": 50}}])
+    if (seq_mono and dup["status"] == "COMMITTED"
+            and c_new.ledger.balances == {{"A": {b0 - 50}, "B": 220, "C": 130}}):
+        passed += 1
+except Exception:
+    pass
+
+# 7. Crash mid-compensation (after 1 of 2 steps compensated) -> recover() compensates ONLY the remaining step!
+try:
+    init = {{"A": {b0}, "B": 200, "C": 100}}
+    # 1 SAGA_BEGIN + 2 STEP_RESERVED + 1 SAGA_COMPENSATING + 1 STEP_COMPENSATED (for k2) = 5 writes -> crash before k1 compensated!
+    buf = DiskBuffer(crash_after=5)
+    c1 = SagaCoordinator(init, WriteAheadLog(buf))
+    crashed = False
+    try:
+        c1.execute_saga("s_half_comp", [
+            {{"step_id": "k1", "from": "A", "to": "B", "amount": 90}},
+            {{"step_id": "k2", "from": "B", "to": "C", "amount": 60}},
+            {{"step_id": "k3", "from": "C", "to": "A", "amount": 10}},
+        ], fail_on_step="k3")
+    except CrashInjectedError:
+        crashed = True
+    buf.crash_after = None
+    c2 = SagaCoordinator(init, WriteAheadLog(buf))
+    rec = c2.recover()
+    if (crashed and rec["aborted"] == 1
+            and c2.compensation_log == [("s_half_comp", "k1")]
+            and c2.ledger.balances == init
+            and c2.ledger.available("A") == {b0}
+            and c2.ledger.available("B") == 200):
+        passed += 1
+except Exception:
+    pass
+
+print(json.dumps({{"ok": passed == total, "passed": passed, "total": total}}))
+"""
+
+
+def _make_distributed_saga_case(r, b, cal=False):
+    seed_id = (930 if cal else 910) + b
+    tag = ("cal-" if cal else "") + ("wal-presumed-abort" if b == 0 else "ckpt-roll-forward")
+    hdr = "# [cal]\n" if cal else ""
+    files = {
+        "README_SPEC.md": ("<!-- [cal] -->\n" if cal else "") + _SAGA_README,
+        "wal.py": hdr + _SAGA_WAL_STARTER,
+        "ledger.py": hdr + _SAGA_LEDGER_STARTER,
+        "state_machine.py": hdr + _SAGA_SM_STARTER,
+        "coordinator.py": hdr + _SAGA_COORD_STARTER,
+    }
+    prompt = (
+        f"Terminal-Bench Multi-File Distributed Systems Debugging [{tag}] (`wal.py`, `ledger.py`, `state_machine.py`, `coordinator.py`):\n"
+        "Inspect `README_SPEC.md` and all four Python modules in this workspace.\n"
+        "There are 6 coupled bugs spanning the WAL framing/CRC32/torn-tail/checkpoint layer, the two-phase idempotent ledger, "
+        "the saga transition/LIFO state machine, and the WAL-before-apply / presumed-abort / roll-forward coordinator.\n"
+        "Fix all 4 Python files (pure Python stdlib only — `json`, `zlib`, `copy`, etc.; no `os`/`open`/`pathlib`) "
+        "so both visible checks and hidden crash-recovery, mid-log corruption, double-recovery, and checkpoint compaction tests pass.\n"
+        "Use `list_files`, `read_file`, `write_file`, `run_check`, and `submit` once ready."
+    )
+    spec = {
+        "lang": "python",
+        "mode": "ml_eval",
+        "solution_file": "coordinator.py",
+        "files": files,
+        "readonly": ["README_SPEC.md"],
+        "editable": ["wal.py", "ledger.py", "state_machine.py", "coordinator.py"],
+        "visible_harness": _saga_visible_harness(seed_id),
+        "hidden_harness": _saga_hidden_harness(seed_id),
+        "visible_tests": 2,
+        "total_tests": 7,
+        "max_agent_turns": 8,
+    }
+    return dict(kind="agent_repo", prompt=prompt, gold=None, spec=spec)
+
+
+@_reg("extreme", "tb_distributed_saga", "agentic_tools", "agentic_tools", "python")
+def tb_distributed_saga(r, b, d):
+    return _make_distributed_saga_case(r, b, cal=False)
+
+
+@_reg("extreme_cal", "cal_tb_distributed_saga", "agentic_tools", "agentic_tools", "python")
+def cal_tb_distributed_saga(r, b, d):
+    return _make_distributed_saga_case(r, b, cal=True)

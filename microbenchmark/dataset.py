@@ -21,9 +21,8 @@ from . import frontier_v4_knowledge  # noqa: F401 - register v4 Pillar 3: AA-Omn
 from . import frontier_v4_vision  # noqa: F401 - register v4 Pillar 4: ARC-AGI-2 & Hard Multimodal Vision
 from .horizon import LONG, TRAIN_LONG
 
-# Retire saturated v1/v2/v3.1/v3.2 families from v4.0 `extreme` & `extreme-cal` so both suites
-# are fast, high-signal 64-task Frontier benchmarks (32 families x 2 variants):
-# 7 unsaturated v3.2 families + 25 brand-new Artificial-Analysis-inspired v4.0 Frontier families!
+# Retire saturated v1/v2/v3.1/v3.2/v4.0 families from v5.0 `extreme` & `extreme-cal` so both suites
+# are sharp, unsaturated 56-task Frontier benchmarks (28 families x 2 variants):
 for _ret in (
     # v3.1 -> v3.2 retired
     "segtree_beats_full", "bug_witness_set", "repo_multifile_bug", "oi_dsu_rollback", "oi_tree_hld",
@@ -40,6 +39,9 @@ for _ret in (
     "poset_count_8", "rust_repo_debug", "simpsons_paradox_exact", "sql_temporal_graph",
     "state_patch_strict", "tool_saga_orchestrator", "ts_parser_diff", "tsptw_9",
     "vision_graph_crossing",
+    # v4.0 -> v5.0 retired (saturated >=90% / low-discrimination or 0%-signal)
+    "aa_tool_adversarial", "tb_build_crypt_debug", "tb_linux_forensics",
+    "frontier_de_en_legal", "vision_circuit_plot",
 ):
     BANK["extreme"].pop(_ret, None)
 for _ret in (
@@ -58,18 +60,21 @@ for _ret in (
     "cal_poset_count_10", "cal_release_memos_10", "cal_rust_repo_debug", "cal_sql_temporal_graph",
     "cal_state_patch_bfs", "cal_tool_saga_orchestrator", "cal_ts_parser_diff", "cal_tsptw_11",
     "cal_vision_graph_crossing",
+    # v4.0 -> v5.0 retired
+    "cal_aa_tool_adversarial", "cal_tb_build_crypt_debug", "cal_tb_linux_forensics",
+    "cal_frontier_de_en_legal", "cal_vision_circuit_plot",
 ):
     BANK["extreme_cal"].pop(_ret, None)
 
 CODING_LANGUAGE_FAMILIES = {
-    "cpp": ("fc_mvcc_btree", "tb_build_crypt_debug", "ml_kernel_opt_cpp", "ml_flash_attn_cpp",
-            "cal_fc_mvcc_btree", "cal_tb_build_crypt_debug", "cal_ml_kernel_opt_cpp", "cal_ml_flash_attn_cpp"),
+    "cpp": ("fc_mvcc_btree", "ml_kernel_opt_cpp", "ml_flash_attn_cpp",
+            "cal_fc_mvcc_btree", "cal_ml_kernel_opt_cpp", "cal_ml_flash_attn_cpp"),
     "rust": ("rust_lifetimes_arena", "fc_ssa_compiler",
              "cal_rust_lifetimes_arena", "cal_fc_ssa_compiler"),
     "go": ("fc_raft_consensus", "cal_fc_raft_consensus"),
     "typescript": ("fc_ts_typechecker", "cal_fc_ts_typechecker"),
-    "python": ("py_cdcl_datalog", "fc_py_jit_vm", "tb_linux_forensics", "ml_hillclimb_opt", "ml_lora_svd_opt",
-               "cal_py_cdcl_datalog", "cal_fc_py_jit_vm", "cal_tb_linux_forensics", "cal_ml_hillclimb_opt", "cal_ml_lora_svd_opt"),
+    "python": ("py_cdcl_datalog", "fc_py_jit_vm", "tb_distributed_saga", "ml_hillclimb_opt", "ml_lora_svd_opt",
+               "cal_py_cdcl_datalog", "cal_fc_py_jit_vm", "cal_tb_distributed_saga", "cal_ml_hillclimb_opt", "cal_ml_lora_svd_opt"),
     "sql": ("fc_sql_mvcc_window", "cal_fc_sql_mvcc_window"),
 }
 

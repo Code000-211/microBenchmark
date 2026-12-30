@@ -1,0 +1,400 @@
+{
+  "schema_version": 1,
+  "suite_version": "v4.0-legacy",
+  "model": "Hy4.1-Flash",
+  "quantization": "IQ4R-V4-BF16PLE (lossless)",
+  "suite": "extreme",
+  "max_tokens": 131072,
+  "label": "hy4.1-flash-iq4r-v4-bf16ple-df21-tp4-w28-lossless",
+  "backend": "radiance",
+  "hardware": "4x AMD Radeon AI PRO R9700 32GB (TP4, 210W)",
+  "date": "2026-12-29",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.609375,
+    "overall_score": 60.94,
+    "token_efficiency_score": 1.49,
+    "mean_completion_tokens": 40782.66,
+    "cutoffs": 2,
+    "completed_accuracy": 0.629032,
+    "content_accuracy": 0.609375,
+    "format_accuracy": 0.75,
+    "pair_accuracy": 0.4375,
+    "test_pass_rate": 0.7875,
+    "mean_wall_s": 395.349,
+    "mean_kernel_speedup": 25.369
+  },
+  "submitter": "goodman-b",
+  "notes": "gostar77/hy4.1-flash-iq4r-v4-bf16ple-radiance (DFly2.1 ns=4, full 118 GiB BF16 Engram in RAM, RADIANCE_HY4_ENGRAM_EPS=f32, RADIANCE_HY4_INDEXER=exact), 100% lossless bf16 KV + f32 checkpoints, tp-wire exact, thinking high (default), 512K ctx, c=4, Radiance 2.14.0 (Wave 28 TP4 optimizations), 4x R9700 32GB (210W/-70mV), v4.0 extreme (418d7dc), seed=42, temp=1.0, cap=131072, --allow-exec, n=64, 0 errors, only 2 cutoffs.",
+  "config": "# Hy4.1-Flash IQ4R-V4-BF16PLE-DF21 (gostar77, 100% lossless bf16 KV + f32 checkpoints +\n# full 118 GiB BF16 Engram in RAM) -- single-model extract from the 4x AMD Radeon AI PRO\n# R9700 32GB (TP4, 210W/-70mV) server fleet config (Radiance 2.14.0 + Wave 28 TP4\n# optimizations, ABI 54). Other fleet models, fleet-current pool, allow-host and groups removed.\n# Relevant container env: RADIANCE_HOME, RADIANCE_HY4_ENGRAM_EPS=f32,\n# RADIANCE_HY4_INDEXER=exact, RADIANCE_HY4_ENGRAM_HOIST=1, RADIANCE_IQR_MIXED_K=1,\n# RADIANCE_ENGRAM_AHEAD_CHUNKS=4, RADIANCE_DCUT_SCHED=1.\n\nserver:\n  host: 0.0.0.0\n  port: 8000\n\nscheduler:\n  warm-up: false\n  swap-hold: 30s\n  load-timeout: 180s\n\nmemory:\n  gpu-headroom-mib: 128\n  host-mib: 184320\n\nmodels:\n  hy4.1-flash-gostar77-TP4:\n    model: /srv/models/hy4.1-flash-gostar77/hy4.1-flash-iq4r-v4-bf16ple-df21.rad\n    preload: false\n    pin: false\n    priority: 10\n    park: {vram: none, ram: never, restore: auto}\n    tp: 4\n    tp-wire: exact\n    weight-prefetch: off\n    placement: expert_tiered\n    host-pool-mib: 24576\n    weights-disk-tier: false\n    vision-tower-placement: disk\n    ngram-placement: ram\n    kv-cache-dtype: bf16\n    prefix-cache-mib: 32768\n    prefix-cache-ttl: 0\n    prefix-resume: nearest\n    checkpoint-interval: 8192\n    checkpoint-slots: 64\n    checkpoint-policy: tip-only\n    checkpoint-dtype: f32\n    max-model-len: 524288\n    max-num-seqs: 4\n    max-num-batched-tokens: 4096\n    prefill-staging: off\n    num-speculative-tokens: 4\n    draft-window: fixed\n    draft-coupling: on\n    draft-verify: traversal\n    draft-depth: adaptive\n    draft-depth-max: 4\n    draft-depth-load: on\n    draft-depth-load-from: 3\n    draft-suffix: on\n    reasoning-effort-map: off=none,low=high,medium=high,xhigh=high,max=high\n",
+  "config_sha256": "7d67b0e6f3162aa12fb270e5b54c9c77060939b6127d4ed0857e38aae55d33a8",
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 0.625,
+      "cutoffs": 0,
+      "content_accuracy": 0.625,
+      "format_accuracy": 0.625,
+      "test_pass_rate": 0.75,
+      "mean_kernel_speedup": 25.369
+    },
+    "go": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "python": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 0,
+      "content_accuracy": 0.6,
+      "format_accuracy": 0.4,
+      "test_pass_rate": 0.725
+    },
+    "rust": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.75
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    }
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "coding_exec": {
+      "n": 16,
+      "accuracy": 0.8125,
+      "cutoffs": 0,
+      "content_accuracy": 0.8125,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.909375
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 10,
+      "accuracy": 0.6,
+      "cutoffs": 1,
+      "content_accuracy": 0.6,
+      "format_accuracy": 0.9
+    },
+    "ml_kernels": {
+      "n": 8,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "format_accuracy": 0.25,
+      "test_pass_rate": 0.4375,
+      "mean_kernel_speedup": 25.369
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 0,
+      "content_accuracy": 0.1,
+      "format_accuracy": 1.0
+    },
+    "reasoning": {
+      "n": 6,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.833333
+    },
+    "safety": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "aa_briefcase_audit": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_omniscience_cal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_tool_adversarial": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "critpt_electrodyn_qft": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_stat_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "fc_mvcc_btree": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_py_jit_vm": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_raft_consensus": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.9
+    },
+    "fc_sql_mvcc_window": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ssa_compiler": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ts_typechecker": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "frontier_de_en_legal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_logic": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "frontier_formal_prose": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_game_mech": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "frontier_number_theory": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_pde_asymptotics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_spectral_graph": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5
+    },
+    "ml_flash_attn_cpp": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.75,
+      "mean_kernel_speedup": 37.582
+    },
+    "ml_hillclimb_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.0
+    },
+    "ml_kernel_opt_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.25,
+      "mean_kernel_speedup": 0.943
+    },
+    "ml_lora_svd_opt": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.75
+    },
+    "py_cdcl_datalog": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.875
+    },
+    "rust_lifetimes_arena": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.5
+    },
+    "tb_build_crypt_debug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_linux_forensics": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "vision_arc2_hard": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "vision_cad_3view": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "vision_circuit_plot": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    },
+    "vision_voxel_3d": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 1.0
+    }
+  }
+}

