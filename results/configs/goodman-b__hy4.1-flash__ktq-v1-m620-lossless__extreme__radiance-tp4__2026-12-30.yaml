@@ -1,0 +1,54 @@
+# Hy4.1-Flash KTQ-v1-m620 (Early Preview multi-cohort sigmoid PR #711, 100% lossless
+# f16 prefill + bf16 KV + f32 checkpoints + full 81.15 GiB lossless ktq_eblock Engram in RAM) --
+# single-model extract from 4x AMD Radeon AI PRO R9700 32GB (TP4, 210W) server config
+# (Radiance 2.14.0 + ktq-2.14.0-r0.7.18; tp-wire: exact).
+
+server:
+  host: 0.0.0.0
+  port: 8000
+
+scheduler:
+  warm-up: false
+  swap-hold: 30s
+  load-timeout: 180s
+
+memory:
+  gpu-headroom-mib: 128
+  host-mib: 184320
+
+models:
+  hy4.1-flash-ktq-m620-TP4:
+    model: /srv/models/hy4.1-flash-ktq/hy41-flash-ktq-v1-m620.rad
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 4
+    p2p: on
+    tp-wire: exact
+    placement: expert_tiered
+    host-pool-mib: 45056
+    weights-disk-tier: false
+    embedding-placement: ram
+    vision-tower-placement: ram
+    kv-cache-dtype: bf16
+    prefix-cache-mib: 16384
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-interval: 8192
+    checkpoint-slots: 64
+    checkpoint-policy: tip-only
+    checkpoint-dtype: f32
+    max-model-len: 262144
+    max-num-seqs: 4
+    max-num-batched-tokens: 4096
+    num-speculative-tokens: 5
+    draft-window: fixed
+    draft-coupling: on
+    draft-verify: traversal
+    reasoning-effort-map: off=none,low=high,medium=high,xhigh=high,max=high
+    plugin-options:
+      hyv4flash:
+        engram-placement: ram
+      ktqi:
+        engram-placement: ram
