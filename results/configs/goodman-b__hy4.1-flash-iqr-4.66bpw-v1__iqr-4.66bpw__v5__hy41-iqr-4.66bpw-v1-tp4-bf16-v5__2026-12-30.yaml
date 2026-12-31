@@ -1,0 +1,39 @@
+# MicroBench v5 HY4.1-Flash IQR-4.66bpw TP4 (based on shipped tp4-hy41-flash.yaml)
+# Overrides per brief: host 0.0.0.0:8000, kv bf16, checkpoint f32, max-num-seqs 8, host-mib 184320
+server:
+  host: 0.0.0.0
+  port: 8000
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-memory-mib: 31744
+  host-mib: 184320
+models:
+  hy4.1-flash:
+    preload: true
+    model: /srv/models/hy4.1-flash-iqr-4.66bpw/hy41-flash-iqr-4.66bpw-v1.rad
+    tp: 4
+    tp-wire: exact
+    placement: expert_tiered
+    host-pool-mib: 24576
+    place-shadow-slots: 4
+    vision-tower-placement: ram
+    ngram-placement: ram
+    kv-cache-dtype: bf16
+    checkpoint-dtype: f32
+    prefix-cache-mib: 65536
+    max-model-len: 262144
+    max-num-seqs: 8
+    max-num-batched-tokens: 8192
+    prefill-staging: "off"
+    num-speculative-tokens: 5
+    draft-window: fixed
+    draft-coupling: "on"
+    draft-verify: traversal
+    draft-suffix: "on"
+    checkpoint-interval: 8192
+    checkpoint-policy: tip-only
+    reasoning-effort-map:
+      low: high
+      medium: high
+      xhigh: high
+      max: high

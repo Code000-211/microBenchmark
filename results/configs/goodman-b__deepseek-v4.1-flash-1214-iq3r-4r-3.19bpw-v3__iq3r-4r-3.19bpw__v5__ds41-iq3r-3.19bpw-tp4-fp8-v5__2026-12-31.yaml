@@ -1,0 +1,59 @@
+# MicroBench v5 DS4.1 V3 Flagship TP4 - adapted from Pearcenator/RadianceTP4-Lab
+# configs/ds41-v3-flagship/tp4-ds41-192gib.yaml (89 preset, fp8 KV, 262144 x 8,
+# host-mib 158720, host-pool-mib 145408, prefix-cache-mib 0, weights-disk-tier false).
+# CT701 236 GiB RAM: preset leaves ~37 GiB unpinned; 0 NVMe expert spill.
+# Overrides per brief: host 0.0.0.0:8000, /srv/models paths, preload true, max-num-seqs 8.
+# draft-confidence omitted: /models/dspark-conf.bin absent in this model dir.
+server:
+  host: 0.0.0.0
+  port: 8000
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-memory-mib: 32256
+  host-mib: 158720
+models:
+  deepseek-v4.1-flash:
+    aliases: [deepseek41, deepseek-v4.1-flash-1214, ds41-v3-flagship]
+    preload: true
+    model: /srv/models/deepseek-v4.1-flash-iq3r-3.19bpw/deepseek-v4.1-flash-1214-iq3r-4r-3.19bpw-fp8engram-v3.rad
+    override-chat-template: /srv/models/deepseek-v4.1-flash-iq3r-3.19bpw/deepseek41-1214-minja.jinja
+    expert-profile: /srv/models/deepseek-v4.1-flash-iq3r-3.19bpw/deepseek-v4.1-flash-1214-iq3r-4r-3.19bpw-fp8engram-v3.profile.json
+    tp: 4
+    tp-wire: exact
+    placement: expert_tiered
+    place-shadow-slots: 4
+    place-turnover-floor: 8
+    expert-fast-adapt: true
+    expert-early-promote: true
+    draft-expert-placement: auto
+    embedding-placement: ram
+    vision-tower-placement: ram
+    ngram-placement: disk
+    host-pool-mib: 145408
+    weights-disk-tier: false
+    expert-pin-top: 0.0245
+    max-model-len: 262144
+    max-num-seqs: 8
+    max-num-batched-tokens: 8192
+    busy-prefill-chunk: 8192
+    checkpoint-interval: 65536
+    checkpoint-policy: tip-only
+    checkpoint-draft-window: true
+    prefill-span: 4
+    prefill-staging: "off"
+    prefill-span-min: 0
+    prefill-span-first: on
+    prefill-span-pass: step
+    prefix-cache-mib: 0
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    kv-cache-dtype: fp8
+    num-speculative-tokens: 5
+    draft-coupling: on
+    draft-verify: traversal
+    draft-hybrid: "off"
+    draft-max-lanes: 6
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+    reasoning-effort-map: "minimal=20,low=35,medium=55,high=75,xhigh=100,max=100"
