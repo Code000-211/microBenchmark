@@ -1,0 +1,59 @@
+# 4 x 32 GiB Radeon AI PRO R9700 (128 GiB VRAM); 128+ GiB host RAM.
+# NemoChonk-Nano-95B (`nemochonk-nano-95b-iq8r-4.71bpw-v1.rad`, 58.98 GB / 54.93 GiB, 4.71 bpw).
+# Fits 100% in VRAM at TP4 (~13.0 GiB/card with vision tower in pinned RAM, freeing ~3.4 GiB/card for KV).
+# Edit `model:` and `draft-vocab:` paths before starting.
+server:
+  host: 0.0.0.0
+  port: 8000
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-headroom-mib: 96
+models:
+  nemochonk-nano:
+    aliases: [mistral-5-nano, nemochonk-nano-95b]
+    model: /srv/models/nemochonk-nano-iq8r-4.71bpw/nemochonk-nano-95b-iq8r-4.71bpw-v1.rad
+    override-chat-template: /srv/models/nemochonk-nano-iq8r-4.71bpw/mistrallarge5.jinja
+    preload: true
+    tp: 4
+    tp-wire: exact
+    placement: all_vram
+    embedding-placement: vram
+    vision-tower-placement: ram
+    kv-cache-dtype: bf16
+    checkpoint-dtype: f32
+    max-model-len: 524288
+    max-num-seqs: 8
+    max-num-batched-tokens: 8192
+    prefill-span: 4
+    prefill-span-first: "on"
+    prefill-span-min: 0
+    prefix-cache-mib: 16384
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    num-speculative-tokens: 4
+    draft-hybrid: "off"
+    draft-coupling: "on"
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-load: "on"
+    draft-depth-load-from: 2
+    draft-suffix: "on"
+    weight-prefetch: "on"
+    reasoning-effort: high
+    reasoning-effort-map:
+      off: low
+      none: low
+      minimal: low
+      medium: high
+      auto: high
+      xhigh: max
+    plugin-options:
+      mistrallarge5:
+        draft-vocab: /srv/models/nemochonk-nano-iq8r-4.71bpw/nemochonk-draft-vocab.txt
+        draft-vocab-rows: 49152
+        expert-split: width
+        shortcut-overlap: "off"
+        weight-prefetch: "off"
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
