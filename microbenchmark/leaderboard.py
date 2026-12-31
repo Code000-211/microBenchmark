@@ -703,11 +703,43 @@ def analyze_engine_config(config_text: str, filename: str | None = None) -> dict
     plugins = set()
     model_hints = []
     quant_hints = []
+    sampling = {}
+    inferred_effort = None
+    saw_effort_map = False
     saw_precision_hint = False
     for section, key, val in entries:
         if _check_kv_entry(section, key, val, lossy_flags, notes, exact_hints, plugins, model_hints, quant_hints):
             saw_precision_hint = True
+        k_norm = str(key).strip().lower().replace("-", "_")
+        v_str = str(val).strip()
+        if k_norm in ("reasoning_effort", "default_reasoning_effort", "thinking_level", "think_level"):
+            eff = normalize_reasoning_effort(v_str)
+            if eff:
+                inferred_effort = eff
+        elif k_norm in ("enable_thinking", "think", "thinking") and inferred_effort is None:
+            vl = v_str.lower()
+            if vl in _FALSE_VALS:
+                inferred_effort = "off"
+            elif vl in _TRUE_VALS:
+                inferred_effort = "on"
+            else:
+                eff = normalize_reasoning_effort(v_str)
+                if eff:
+                    inferred_effort = eff
+        elif k_norm == "reasoning_effort_map":
+            saw_effort_map = True
+            notes.append(f"reasoning-effort-map: {v_str[:80]}")
+        elif k_norm in ("temp", "temperature", "top_p", "top_k", "min_p"):
+            canon_k = "temperature" if k_norm == "temp" else k_norm
+            try:
+                num = float(v_str)
+                if math.isfinite(num):
+                    sampling[canon_k] = int(num) if (canon_k == "top_k" and num.is_integer()) else round(num, 4)
+            except ValueError:
+                pass
     _extract_cli_flags(config_text, lossy_flags, notes, exact_hints)
+    if saw_effort_map and not inferred_effort:
+        notes.append("reasoning effort: template default (no explicit default in config)")
     # Saber-specific check: shipping saber_ar_wht without exact P2P/all-reduce override permits WHT6 >=128 KiB.
     if "saber_ar_wht" in plugins and "ar_exact" not in exact_hints:
         lossy_flags.append("plugins: saber_ar_wht (without exact/sdma override)")
@@ -731,7 +763,178 @@ def analyze_engine_config(config_text: str, filename: str | None = None) -> dict
         "notes": notes,
         "inferred_model": inferred_model,
         "inferred_quantization": inferred_quant,
+        "inferred_reasoning_effort": inferred_effort,
+        "sampling": sampling,
     }
+
+
+_EFFORT_CANON = {
+    "none": "off", "off": "off", "disabled": "off", "disable": "off", "no": "off",
+    "false": "off", "0": "off", "thinking off": "off", "think off": "off", "no-think": "off",
+    "minimal": "minimal", "min": "minimal",
+    "low": "low",
+    "medium": "medium", "med": "medium",
+    "high": "high",
+    "xhigh": "xhigh", "extra-high": "xhigh", "extra_high": "xhigh", "extra high": "xhigh",
+    "max": "max", "maximum": "max",
+    "on": "on", "enabled": "on", "enable": "on", "true": "on", "thinking on": "on", "think on": "on",
+    "default": "default", "template-default": "default", "auto": "default",
+}
+
+
+def normalize_reasoning_effort(raw) -> str | None:
+    """Normalize a thinking / reasoning-effort setting to a concise canonical label."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return "on" if raw else "off"
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        if raw == 0:
+            return "off"
+        return f"budget={int(raw)}" if float(raw).is_integer() else f"budget={raw}"
+    s = re.sub(r"\s+", " ", str(raw).strip())
+    if not s:
+        return None
+    low = s.lower()
+    if low in _EFFORT_CANON:
+        return _EFFORT_CANON[low]
+    return s[:48]
+
+
+def _effort_from_extra(extra) -> str | None:
+    if not isinstance(extra, dict):
+        return None
+    for k in ("reasoning_effort", "thinking_level", "think_level", "effort", "reasoning"):
+        v = extra.get(k)
+        if isinstance(v, dict):
+            v = v.get("effort") or v.get("level") or v.get("budget_tokens") or v.get("type")
+        eff = normalize_reasoning_effort(v)
+        if eff:
+            return eff
+    for k in ("think", "enable_thinking", "thinking"):
+        v = extra.get(k)
+        if isinstance(v, dict):
+            t = str(v.get("type") or "").lower()
+            if t in ("disabled", "off", "none"):
+                return "off"
+            if v.get("budget_tokens") is not None:
+                return f"budget={v['budget_tokens']}"
+            if t in ("enabled", "adaptive"):
+                return "on" if t == "enabled" else "adaptive"
+        else:
+            eff = normalize_reasoning_effort(v)
+            if eff:
+                return eff
+    ctk = extra.get("chat_template_kwargs")
+    if isinstance(ctk, dict):
+        for k in ("reasoning_effort", "thinking_level", "enable_thinking", "thinking"):
+            if k in ctk:
+                eff = normalize_reasoning_effort(ctk[k])
+                if eff:
+                    return eff
+    return None
+
+
+def infer_reasoning_effort(*, explicit=None, extra=None, cfg_info=None,
+                           model=None, quantization=None, label=None, notes=None) -> str | None:
+    """Resolve thinking / reasoning_effort from explicit field, API extra, engine config, or metadata."""
+    eff = normalize_reasoning_effort(explicit)
+    if eff:
+        return eff
+    eff = _effort_from_extra(extra)
+    if eff:
+        return eff
+    if isinstance(cfg_info, dict) and cfg_info.get("inferred_reasoning_effort"):
+        eff = normalize_reasoning_effort(cfg_info.get("inferred_reasoning_effort"))
+        if eff:
+            return eff
+    # Notes explicit key=value (e.g. `reasoning_effort=max`, `reasoning_effort: high`, `thinking=off`)
+    notes_s = str(notes or "")
+    m = re.search(r"\b(?:reasoning[_ -]?effort|thinking[_ -]?level|think)\s*[:=]\s*([A-Za-z0-9_.-]+)", notes_s, flags=re.I)
+    if m:
+        eff = normalize_reasoning_effort(m.group(1))
+        if eff:
+            return eff
+    if re.search(r"\bthinking\s+off\b|\bno[- ]thinking\b", notes_s, flags=re.I):
+        return "off"
+    # Model parentheticals: `Gemini Helium (Medium)`, `DeepSeek-V4.1 (Thinking OFF)`, `DeepSeek (Max)`
+    model_s = str(model or "")
+    m = re.search(r"\((XHigh|High|Medium|Low|Minimal|Max|Thinking\s+(?:ON|OFF))\)", model_s, flags=re.I)
+    if m:
+        return normalize_reasoning_effort(m.group(1))
+    # Quantization / label hints (e.g. `stock xhigh`, `-max-5x`, `-thinking-off`)
+    q_s = str(quantization or "")
+    m = re.search(r"\b(XHigh|High|Medium|Low|Minimal)\b", q_s, flags=re.I)
+    if m:
+        return normalize_reasoning_effort(m.group(1))
+    lbl_s = str(label or "")
+    m = re.search(
+        r"(?:^|[-_])(xhigh|high|medium|low|minimal|thinking-off|thinking-on|"
+        r"max(?![-_](?:model|len|tok|ctx|num|seq|lanes|batch)))(?:[-_]|$|\d)",
+        lbl_s, flags=re.I,
+    )
+    if m:
+        return normalize_reasoning_effort(m.group(1).replace("-", " "))
+    return None
+
+
+def extract_sampling(*, cfg=None, cfg_info=None, notes=None) -> dict:
+    """Collect compact sampling parameters (temperature, top_p, top_k, min_p) from run config / YAML / notes."""
+    out = {}
+    if isinstance(cfg_info, dict) and isinstance(cfg_info.get("sampling"), dict):
+        out.update(cfg_info["sampling"])
+    if isinstance(cfg, dict):
+        if cfg.get("temperature") is not None and not isinstance(cfg.get("temperature"), bool):
+            try:
+                out["temperature"] = round(float(cfg["temperature"]), 4)
+            except (TypeError, ValueError):
+                pass
+        extra = cfg.get("extra")
+        if isinstance(extra, dict):
+            for k in ("temperature", "top_p", "top_k", "min_p"):
+                v = extra.get(k)
+                if v is not None and not isinstance(v, bool):
+                    try:
+                        num = float(v)
+                        if math.isfinite(num):
+                            out[k] = int(num) if (k == "top_k" and num.is_integer()) else round(num, 4)
+                    except (TypeError, ValueError):
+                        pass
+    if not out and notes:
+        ns = str(notes)
+        for rx, key in (
+            (r"\btemp(?:erature)?\s*[:= ]\s*([0-9]+(?:\.[0-9]+)?)", "temperature"),
+            (r"\btop[_-]?p\s*[:= ]\s*([0-9]+(?:\.[0-9]+)?)", "top_p"),
+            (r"\btop[_-]?k\s*[:= ]\s*([0-9]+)\b", "top_k"),
+        ):
+            m = re.search(rx, ns, flags=re.I)
+            if m:
+                num = float(m.group(1))
+                out[key] = int(num) if (key == "top_k" and num.is_integer()) else round(num, 4)
+    return out
+
+
+def _effort_display(eff: str | None) -> str | None:
+    if not eff:
+        return None
+    disp_map = {
+        "off": "Off", "minimal": "Minimal", "low": "Low", "medium": "Medium",
+        "high": "High", "xhigh": "XHigh", "max": "Max", "on": "On", "default": "Default",
+    }
+    return disp_map.get(str(eff).lower(), str(eff))
+
+
+def _effort_pill_html(eff: str | None) -> str:
+    lbl = _effort_display(eff)
+    if not lbl or lbl == "Default":
+        return ""
+    cls = "effort-pill"
+    low = lbl.lower()
+    if low in ("max", "xhigh"):
+        cls += " eff-hi"
+    elif low == "off":
+        cls += " eff-off"
+    return f' <span class="{cls}" title="Thinking / Reasoning Effort: {escape(lbl)}">Think: {escape(lbl)}</span>'
 
 
 def analyze_radiance_config(yaml_text: str) -> dict:
@@ -856,6 +1059,22 @@ def validate_submission(obj, origin="<submission>", *, base_dir=None):
     mt = obj["max_tokens"]
     if mt is not None and (isinstance(mt, bool) or not isinstance(mt, int) or mt < 1):
         raise ValueError(f"{origin}: 'max_tokens' must be a positive integer or null (no cap)")
+    re_eff = obj.get("reasoning_effort")
+    if re_eff is not None:
+        if not isinstance(re_eff, str) or not re_eff.strip() or len(re_eff.strip()) > 64:
+            raise ValueError(f"{origin}: 'reasoning_effort' must be a non-empty string (<= 64 chars)")
+    samp = obj.get("sampling")
+    if samp is not None:
+        if not isinstance(samp, dict):
+            raise ValueError(f"{origin}: 'sampling' must be a JSON object")
+        for sk, sv in samp.items():
+            if not isinstance(sk, str) or not sk.strip():
+                raise ValueError(f"{origin}: 'sampling' keys must be non-empty strings")
+            if isinstance(sv, (int, float)) and not isinstance(sv, bool):
+                if not math.isfinite(sv):
+                    raise ValueError(f"{origin}: 'sampling.{sk}' must be finite")
+            elif sv is not None and not isinstance(sv, (str, bool)):
+                raise ValueError(f"{origin}: 'sampling.{sk}' must be a number, string, or boolean")
     try:
         date.fromisoformat(str(obj["date"]))
     except ValueError as exc:
@@ -970,8 +1189,8 @@ def _compact_metrics_map(raw_map):
 
 def build_submission(rep_data, *, model=None, quantization=None, suite=None, backend=None,
                      hardware=None, label=None, submitter=None, notes=None, run_date=None,
-                     config_text=None, config_filename=None, config_path=None, lossless=None,
-                     base_dir=None, validate=True):
+                     reasoning_effort=None, config_text=None, config_filename=None, config_path=None,
+                     lossless=None, base_dir=None, validate=True):
     """Build a schema_version=1 PR submission dict from a `report()` result."""
     cfg = rep_data.get("config") or {}
     ov = rep_data.get("overall") or {}
@@ -1045,6 +1264,20 @@ def build_submission(rep_data, *, model=None, quantization=None, suite=None, bac
     }
     if submitter:
         entry["submitter"] = str(submitter).strip()
+    resolved_effort = infer_reasoning_effort(
+        explicit=reasoning_effort,
+        extra=cfg.get("extra"),
+        cfg_info=cfg_info,
+        model=resolved_model,
+        quantization=resolved_quant,
+        label=resolved_label,
+        notes=notes,
+    )
+    if resolved_effort:
+        entry["reasoning_effort"] = resolved_effort
+    resolved_sampling = extract_sampling(cfg=cfg, cfg_info=cfg_info, notes=notes)
+    if resolved_sampling:
+        entry["sampling"] = resolved_sampling
     if notes:
         entry["notes"] = str(notes).strip()
     if lossless is not None:
@@ -1739,6 +1972,13 @@ body { background: var(--bg); color: var(--fg); }
 .lb-model-cell { display: flex; flex-direction: column; gap: 3px; white-space: normal; min-width: 230px; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
 .lb-model-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .lb-model-sub { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.effort-pill {
+  display: inline-block; padding: 1px 6px; border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 650;
+  background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+}
+.effort-pill.eff-hi { background: color-mix(in srgb, var(--sky) 12%, transparent); color: var(--sky); border-color: color-mix(in srgb, var(--sky) 28%, transparent); }
+.effort-pill.eff-off { opacity: 0.78; }
 
 /* Inline Score, No-Refusals, Vision & Kernel Speedup Cells */
 .lb-score-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -2180,17 +2420,29 @@ _LB_JS = r"""
 
   function aaModelParts(e) {
     const model = String(e.model || 'Unknown model');
-    const effortRe = /\s*\((XHigh|High|Medium|Low|Max|Thinking\s+(?:ON|OFF))\)/i;
+    const effortRe = /\s*\((XHigh|High|Medium|Low|Minimal|Max|Thinking\s+(?:ON|OFF))\)/i;
     const names = {
-      xhigh: 'XHigh', high: 'High', medium: 'Medium', low: 'Low', max: 'Max',
-      'thinking on': 'On', 'thinking off': 'Off',
+      xhigh: 'XHigh', high: 'High', medium: 'Medium', low: 'Low', minimal: 'Minimal', max: 'Max',
+      'thinking on': 'On', 'thinking off': 'Off', on: 'On', off: 'Off', default: 'Default',
     };
-    const normalize = value => names[String(value).toLowerCase().replace(/\s+/g, ' ').trim()] || 'Default';
+    const normalize = value => {
+      if (!value) return 'Default';
+      const key = String(value).toLowerCase().replace(/\s+/g, ' ').trim();
+      return names[key] || String(value).trim();
+    };
+    const explicit = e.reasoning_effort || e._effort || null;
     const match = model.match(effortRe);
     const quantMatch = String(e.quantization || '').match(/\b(XHigh|High|Medium|Low)\b/i);
-    const effort = normalize(match ? match[1] : (quantMatch ? quantMatch[1] : 'Default'));
+    const effort = normalize(explicit || (match ? match[1] : (quantMatch ? quantMatch[1] : 'Default')));
     const base = model.replace(/\s*\(Antigravity\)/gi, '').replace(effortRe, '').trim() || model;
     return { base, effort };
+  }
+  function effortPillHtml(e) {
+    const eff = aaModelParts(e).effort;
+    if (!eff || eff === 'Default') return '';
+    const low = eff.toLowerCase();
+    const cls = (low === 'max' || low === 'xhigh') ? 'effort-pill eff-hi' : (low === 'off' ? 'effort-pill eff-off' : 'effort-pill');
+    return ' <span class="' + cls + '" title="Thinking / Reasoning Effort: ' + esc(eff) + '">Think: ' + esc(eff) + '</span>';
   }
   function aaBaseModel(e) { return aaModelParts(e).base; }
   function aaEffort(e) { return aaModelParts(e).effort; }
@@ -3557,17 +3809,26 @@ _LB_JS = r"""
     dBadges.innerHTML =
       ocBadgeHtml(e, true) +
       deltaHtml(e) +
+      effortPillHtml(e) +
       '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
       verPill +
       (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
       cfgBadgeHtml(ci);
 
+    const effVal = aaModelParts(e).effort;
+    const sampObj = (e.sampling && Object.keys(e.sampling).length) ? e.sampling : ((e._sampling && Object.keys(e._sampling).length) ? e._sampling : (ci.sampling || {}));
+    const sampStr = ['temperature', 'top_p', 'top_k', 'min_p']
+      .filter(k => sampObj && sampObj[k] != null)
+      .map(k => (k === 'temperature' ? 'temp' : k) + '=' + sampObj[k])
+      .join(' · ');
     const metaParts = [
       '<strong>Backend:</strong> ' + esc(e.backend),
       '<strong>Label:</strong> ' + esc(e.label),
       '<strong>Hardware:</strong> ' + esc(e.hardware),
+      '<strong>Thinking:</strong> ' + esc(effVal === 'Default' ? 'Default (unspecified)' : effVal),
       '<strong>Date:</strong> ' + esc(e.date),
     ];
+    if (sampStr) metaParts.push('<strong>Sampling:</strong> ' + esc(sampStr));
     if (e.submitter) metaParts.push('<strong>Submitter:</strong> ' + esc(e.submitter));
     let html = '<div class="lb-detail-meta">' + metaParts.map(x => '<span>' + x + '</span>').join('') + '</div>';
     if (e.notes) html += '<div class="lb-detail-notes">' + esc(e.notes) + '</div>';
@@ -4202,7 +4463,18 @@ def render_leaderboard_html(
         loc_badge = ' <span class="loc-badge">LOCAL</span>' if is_local else ""
         ver_txt = str(e.get("suite_version") or default_ver_lbl)
         cap_txt = str(e["max_tokens"]) if e["max_tokens"] else "no cap"
-        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt} {ocm['tag']}".lower()
+        eff_val = infer_reasoning_effort(
+            explicit=e.get("reasoning_effort"),
+            cfg_info=ci,
+            model=e.get("model"),
+            quantization=e.get("quantization"),
+            label=e.get("label"),
+            notes=e.get("notes"),
+        )
+        eff_badge = _effort_pill_html(eff_val)
+        samp_val = e.get("sampling") or extract_sampling(cfg_info=ci, notes=e.get("notes"))
+        eff_search = f" think:{eff_val} effort:{eff_val} {eff_val}" if eff_val else ""
+        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt} {ocm['tag']}{eff_search}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         fmt_val = ov.get("format_accuracy")
         fmt_num = float(fmt_val) if isinstance(fmt_val, (int, float)) and not isinstance(fmt_val, bool) else None
@@ -4271,7 +4543,7 @@ def render_leaderboard_html(
             f'data-date="{escape(str(e["date"]))}"{lang_data_attrs}>'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
             f'<td class="left"><div class="lb-model-cell">'
-            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{loc_badge}{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
+            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{loc_badge}{eff_badge}{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
             f'<div class="lb-model-sub"><span class="quant-tag">{escape(ocm["base_quant"])}</span>'
             f'<span>{escape(e["backend"])} · {escape(e["hardware"])}</span>'
             f'<span>· {escape(e["suite"])} [{escape(ver_txt)}] ({escape(cap_txt)})</span></div>'
@@ -4295,6 +4567,10 @@ def render_leaderboard_html(
         item["_noref_score"] = unb_sc
         item["_vision_score"] = vis_sc
         item["_txt_refusals"] = txt_ref
+        if eff_val:
+            item["_effort"] = eff_val
+        if samp_val:
+            item["_sampling"] = samp_val
         if e.get("_config_yaml"):
             item["_config_text"] = e["_config_yaml"]
         safe_json_entries.append(item)

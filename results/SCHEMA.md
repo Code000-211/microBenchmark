@@ -14,6 +14,8 @@ Each file in `results/*.json` describes one benchmark run. All fields below are 
   "hardware": "1x Radeon AI PRO R9700 32GB",
   "date": "2026-12-26",
   "submitter": "your-github-handle",
+  "reasoning_effort": "high",
+  "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20},
   "notes": "Optional sampling / KV cache / control vector details.",
   "config_path": "results/configs/your-run.yaml",
   "config_sha256": "<optional sha256 hex of the config>",
@@ -45,6 +47,8 @@ Attach the exact serving/build config using **either** field (not both; `config*
 Optional companion fields:
 
 - `suite_version`: optional version tag (`"v5.0"` for the live 30-task `3,000`-point continuous optimization suite, `"v4.0"` for the live 64-task frontier suite, or `"v3.2-legacy"` / `"v3.1-legacy"` / `"v3-legacy"` / `"v2-legacy"` / `"v1-legacy"` for archived runs under `results/legacy-*/`). Auto-detected in `results/` from `scoring_mode == "points"` / `suite == "v5"` (`"v5.0"`) vs. standard suites (`"v4.0"`).
+- `reasoning_effort`: optional thinking / reasoning effort level (`"off"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`, `"on"`, `"default"`, or custom `<= 64`-char label). Automatically populated by `microbenchmark report --submission-out` from `--reasoning-effort` / `--thinking-level`, `--extra`, attached engine configs, or model/notes metadata, and surfaced as a badge in the leaderboard table, charts, and detail modal.
+- `sampling`: optional object recording decoding parameters (`temperature`, `top_p`, `top_k`, `min_p`), auto-populated from run config / attached YAML and shown in the detail modal.
 - `overall.scoring_mode` / `total_points` / `max_points` / `mean_points`: emitted automatically for `v5` continuous-quality optimization runs (`scoring_mode: "points"`, `max_points: 3000`, `overall_score == mean_points == total_points / n`).
 - `languages`: optional per-programming-language scorecard (`cpp`, `rust`, `go`, `typescript`, `python`, `sql`) with `n`, `accuracy`, `cutoffs`, and `test_pass_rate`.
 - `config_sha256` / `radiance_config_sha256`: expected 64-character lowercase SHA-256 hex digest of the exact config text (verified in CI).

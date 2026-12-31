@@ -1008,6 +1008,58 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn("v5-hatch-", html)
         self.assertNotIn("Pareto Frontier · Score vs. Mean Tokens", html)
 
+    def test_reasoning_effort_and_sampling_auto_detection_and_rendering(self):
+        from microbenchmark.leaderboard import (
+            analyze_engine_config,
+            build_submission,
+            infer_reasoning_effort,
+            normalize_reasoning_effort,
+        )
+
+        self.assertEqual(normalize_reasoning_effort("MAX"), "max")
+        self.assertEqual(normalize_reasoning_effort("Thinking OFF"), "off")
+        self.assertEqual(normalize_reasoning_effort(False), "off")
+        self.assertEqual(normalize_reasoning_effort("extra-high"), "xhigh")
+
+        # Must not false-match max-model-len in labels
+        self.assertIsNone(infer_reasoning_effort(label="ds41-max-model-len-256k"))
+        self.assertEqual(infer_reasoning_effort(extra={"reasoning_effort": "max"}), "max")
+        self.assertEqual(infer_reasoning_effort(extra={"chat_template_kwargs": {"enable_thinking": False}}), "off")
+        self.assertEqual(infer_reasoning_effort(notes="temp 1.0, reasoning_effort=high, --no-cap"), "high")
+
+        yaml_cfg = (
+            "models:\n"
+            "  demo:\n"
+            "    model: /models/ds41.rad\n"
+            "    tp-wire: exact\n"
+            "    kv-cache-dtype: bf16\n"
+            "    reasoning-effort: high\n"
+            "    temp: 1.0\n"
+            "    top-p: 0.95\n"
+            "    top-k: 20\n"
+        )
+        ci = analyze_engine_config(yaml_cfg, filename="demo.yaml")
+        self.assertEqual(ci["inferred_reasoning_effort"], "high")
+        self.assertEqual(ci["sampling"], {"temperature": 1.0, "top_p": 0.95, "top_k": 20})
+
+        rep = {
+            "config": {"label": "cloud-max", "model": "DeepSeek-V4.1", "temperature": 1.0, "extra": {"reasoning_effort": "max", "top_p": 0.95}},
+            "overall": {"n": 30, "accuracy": 0.8, "overall_score": 50.0, "mean_completion_tokens": 10240.0, "token_efficiency_score": 4.55, "cutoffs": 0, "scoring_mode": "points", "max_points": 3000, "total_points": 1500.0, "mean_points": 50.0},
+        }
+        sub = build_submission(rep, model="DeepSeek-V4.1", quantization="API", suite="v5", backend="ollama", hardware="Cloud", run_date="2026-12-31")
+        self.assertEqual(sub["reasoning_effort"], "max")
+        self.assertEqual(sub["sampling"], {"temperature": 1.0, "top_p": 0.95})
+
+        bad = dict(sub, reasoning_effort="")
+        with self.assertRaises(ValueError):
+            validate_submission(bad)
+
+        html = render_leaderboard_html([sub])
+        self.assertIn("Think: Max", html)
+        self.assertIn('"_effort": "max"', html)
+        self.assertIn("<strong>Thinking:</strong>", html)
+        self.assertIn("<strong>Sampling:</strong>", html)
+
 
 if __name__ == "__main__":
     unittest.main()

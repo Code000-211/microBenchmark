@@ -197,6 +197,7 @@ def main():
             "max_tokens": top.get("max_tokens"),
             "date": top.get("date"),
             "submitter": top.get("submitter"),
+            "reasoning_effort": top.get("reasoning_effort"),
             "notes": top.get("notes"),
         }
         (docs_dir / "report.html").write_text(

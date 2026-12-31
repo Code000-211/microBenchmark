@@ -43,9 +43,9 @@ python3 -m microbenchmark generate v4 v4_tasks.jsonl --seed 42
 python3 -m microbenchmark run v5_tasks.jsonl stock.jsonl \
   --base-url http://127.0.0.1:8098/v1 --model your-model --label stock --allow-exec
 
-# Single-run HTML + JSON report (optionally embed Radiance YAML / Saber TOML / Xenithium .env)
+# Single-run HTML + JSON report (auto-records reasoning_effort & sampling from --extra / --config, or override via --reasoning-effort)
 python3 -m microbenchmark report stock.jsonl \
-  --json-out report.json --html-out report.html --suite v5 --config server.yaml
+  --json-out report.json --html-out report.html --suite v5 --config server.yaml --reasoning-effort high
 
 # A/B compare (2-column CLI table, JSON, and standalone HTML)
 python3 -m microbenchmark compare stock.jsonl cand.jsonl --table

@@ -18,7 +18,7 @@ This file gives coding and evaluation agents the exact layout, commands, invaria
   - `leaderboard.py` & `html_report.py` — Submission builder/validator (`CURRENT_SUITE_VERSION = "v5.0"`, `LIVE_V4_VERSION = "v4.0"`, `is_v5_entry()`) and offline HTML generator.
 - `scripts/build_site.py` — Rebuilds all `docs/*.html` pages from `results/` (`docs/index.html` = live `v5.0`, `docs/v4.html` = live `v4.0`, plus `legacy-v3.2..v1.html` and `report.html`).
 - `results/` — Official leaderboard JSON submissions:
-  - `results/*.json` — **BOTH live `v5.0` (`suite: "v5"`, `scoring_mode: "points"`, 30 tasks / 3,000 pts) AND live `v4.0` (`suite: "v4"` or `"extreme"`, 64 tasks).** Routed automatically via `is_v5_entry()`.
+  - `results/*.json` — **BOTH live `v5.0` (`suite: "v5"`, `scoring_mode: "points"`, 30 tasks / 3,000 pts) AND live `v4.0` (`suite: "v4"` or `"extreme"`, 64 tasks).** Routed automatically via `is_v5_entry()`. Submissions automatically record optional `reasoning_effort` (CLI `--reasoning-effort` / `--thinking-level`, `--extra`, or engine config) and `sampling` (`temperature`, `top_p`, `top_k`).
   - `results/legacy-v3.2/`, `legacy-v3.1/`, `legacy-v3/`, `legacy-v2/`, `legacy/` — Archived older snapshots.
 - `tests/` — Unit, parity, security, and reference-solution tests (`test_v5_opt_suite.py` for all 30 `v5` tasks, `test_v4_frontier.py`, `test_extreme_suite.py`, `test_extreme_cal_suite.py`, `test_leaderboard.py`, etc.).
 

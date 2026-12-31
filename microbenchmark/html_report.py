@@ -1434,6 +1434,7 @@ def render_report_html(rep_data, *, model=None, quantization=None, leaderboard_h
     for lbl_key, m_key in (
         ("Backend", "backend"),
         ("Hardware", "hardware"),
+        ("Thinking / Effort", "reasoning_effort"),
         ("Suite", "suite"),
         ("Date", "date"),
         ("Submitter", "submitter"),

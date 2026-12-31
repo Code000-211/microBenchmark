@@ -86,6 +86,8 @@ def main():
     p.add_argument("--hardware", help="hardware description (e.g. '2x R9700 32GB')")
     p.add_argument("--label", help="override run label in submission JSON")
     p.add_argument("--submitter", help="GitHub handle for submission JSON")
+    p.add_argument("--reasoning-effort", "--thinking-level", dest="reasoning_effort",
+                   help="thinking / reasoning effort level (e.g. off, low, medium, high, xhigh, max; auto-detected from --extra / --config if omitted)")
     p.add_argument("--notes", help="optional notes for HTML report / submission JSON")
     p.add_argument("--date", dest="run_date", help="run date YYYY-MM-DD (default: today)")
     loss_grp = p.add_mutually_exclusive_group()
@@ -162,6 +164,7 @@ def main():
             meta_hardware = args.pop("hardware")
             meta_label = args.pop("label")
             meta_submitter = args.pop("submitter")
+            meta_effort = args.pop("reasoning_effort")
             meta_notes = args.pop("notes")
             meta_date = args.pop("run_date")
             lossless_true = args.pop("lossless")
@@ -190,6 +193,7 @@ def main():
                     hardware=meta_hardware,
                     label=meta_label,
                     submitter=meta_submitter,
+                    reasoning_effort=meta_effort,
                     notes=meta_notes,
                     run_date=meta_date,
                     config_text=None if (no_embed_cfg and not cfg_rel_path) else cfg_text,
@@ -208,6 +212,7 @@ def main():
                         ("backend", meta_backend),
                         ("hardware", meta_hardware),
                         ("submitter", meta_submitter),
+                        ("reasoning_effort", meta_effort),
                         ("notes", meta_notes),
                         ("date", meta_date),
                     ) if v is not None
