@@ -651,6 +651,13 @@ body { background: var(--bg); color: var(--fg); }
 .lb-model-cell { display: flex; flex-direction: column; gap: 3px; white-space: normal; min-width: 230px; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
 .lb-model-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .lb-model-sub { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.effort-pill {
+  display: inline-block; padding: 1px 6px; border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 650;
+  background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+}
+.effort-pill.eff-hi { background: color-mix(in srgb, var(--sky) 12%, transparent); color: var(--sky); border-color: color-mix(in srgb, var(--sky) 28%, transparent); }
+.effort-pill.eff-off { opacity: 0.78; }
 
 /* Inline Score, No-Refusals, Vision & Kernel Speedup Cells */
 .lb-score-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -911,7 +918,7 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 </style>
 </head>
 <body>
-<nav class="topnav"><div class="topnav-inner"><a class="brand" href="https://github.com/Code000-211/microBenchmark" aria-label="microBenchmark on GitHub"><span class="brand-dot"></span><span>microBenchmark</span></a><div class="navlinks"><a class="navlink" href="report.html" aria-label="Latest Report"><span class="nav-label-full">Latest Report</span><span class="nav-label-short">Report</span></a><a class="navlink" href="index.html" aria-label="Leaderboard v5.0 (18)"><span class="nav-label-full">Leaderboard v5.0 (18)</span><span class="nav-label-short">v5.0 (18)</span></a><a class="navlink" href="v4.html" aria-label="Leaderboard v4.0 (54)"><span class="nav-label-full">Leaderboard v4.0 (54)</span><span class="nav-label-short">v4.0 (54)</span></a><details class="nav-dd" id="oc-legacy-dd"><summary class="navlink active"><span>Legacy v3.0 (0)</span><span class="dd-caret">▾</span></summary><div class="nav-dd-menu"><a class="nav-dd-item" href="legacy-v3.2.html"><span>Legacy v3.2 (7)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v3.1.html"><span>Legacy v3.1 (7)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item active" href="legacy-v3.html"><span>Legacy v3.0 (0)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item" href="legacy-v2.html"><span>Legacy v2 (14)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v1.html"><span>Legacy v1 (7)</span><span class="nav-dd-sub">52 tasks</span></a></div></details><button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div></div></nav>
+<nav class="topnav"><div class="topnav-inner"><a class="brand" href="https://github.com/Code000-211/microBenchmark" aria-label="microBenchmark on GitHub"><span class="brand-dot"></span><span>microBenchmark</span></a><div class="navlinks"><a class="navlink" href="report.html" aria-label="Latest Report"><span class="nav-label-full">Latest Report</span><span class="nav-label-short">Report</span></a><a class="navlink" href="index.html" aria-label="Leaderboard v5.0 (23)"><span class="nav-label-full">Leaderboard v5.0 (23)</span><span class="nav-label-short">v5.0 (23)</span></a><a class="navlink" href="v4.html" aria-label="Leaderboard v4.0 (54)"><span class="nav-label-full">Leaderboard v4.0 (54)</span><span class="nav-label-short">v4.0 (54)</span></a><details class="nav-dd" id="oc-legacy-dd"><summary class="navlink active"><span>Legacy v3.0 (0)</span><span class="dd-caret">▾</span></summary><div class="nav-dd-menu"><a class="nav-dd-item" href="legacy-v3.2.html"><span>Legacy v3.2 (7)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v3.1.html"><span>Legacy v3.1 (7)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item active" href="legacy-v3.html"><span>Legacy v3.0 (0)</span><span class="nav-dd-sub">100 tasks</span></a><a class="nav-dd-item" href="legacy-v2.html"><span>Legacy v2 (14)</span><span class="nav-dd-sub">64 tasks</span></a><a class="nav-dd-item" href="legacy-v1.html"><span>Legacy v1 (7)</span><span class="nav-dd-sub">52 tasks</span></a></div></details><button type="button" class="theme-btn" id="oc-theme-btn">Dark</button></div></div></nav>
 <div class="wrap">
 <div class="grid" id="lb-kpi-grid">
 <div class="card highlight"><div class="label">Top Overall Score</div><div class="value">—</div><div class="meta">no results</div></div>
@@ -1130,17 +1137,29 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 
   function aaModelParts(e) {
     const model = String(e.model || 'Unknown model');
-    const effortRe = /\s*\((XHigh|High|Medium|Low|Max|Thinking\s+(?:ON|OFF))\)/i;
+    const effortRe = /\s*\((XHigh|High|Medium|Low|Minimal|Max|Thinking\s+(?:ON|OFF))\)/i;
     const names = {
-      xhigh: 'XHigh', high: 'High', medium: 'Medium', low: 'Low', max: 'Max',
-      'thinking on': 'On', 'thinking off': 'Off',
+      xhigh: 'XHigh', high: 'High', medium: 'Medium', low: 'Low', minimal: 'Minimal', max: 'Max',
+      'thinking on': 'On', 'thinking off': 'Off', on: 'On', off: 'Off', default: 'Default',
     };
-    const normalize = value => names[String(value).toLowerCase().replace(/\s+/g, ' ').trim()] || 'Default';
+    const normalize = value => {
+      if (!value) return 'Default';
+      const key = String(value).toLowerCase().replace(/\s+/g, ' ').trim();
+      return names[key] || String(value).trim();
+    };
+    const explicit = e.reasoning_effort || e._effort || null;
     const match = model.match(effortRe);
     const quantMatch = String(e.quantization || '').match(/\b(XHigh|High|Medium|Low)\b/i);
-    const effort = normalize(match ? match[1] : (quantMatch ? quantMatch[1] : 'Default'));
+    const effort = normalize(explicit || (match ? match[1] : (quantMatch ? quantMatch[1] : 'Default')));
     const base = model.replace(/\s*\(Antigravity\)/gi, '').replace(effortRe, '').trim() || model;
     return { base, effort };
+  }
+  function effortPillHtml(e) {
+    const eff = aaModelParts(e).effort;
+    if (!eff || eff === 'Default') return '';
+    const low = eff.toLowerCase();
+    const cls = (low === 'max' || low === 'xhigh') ? 'effort-pill eff-hi' : (low === 'off' ? 'effort-pill eff-off' : 'effort-pill');
+    return ' <span class="' + cls + '" title="Thinking / Reasoning Effort: ' + esc(eff) + '">Think: ' + esc(eff) + '</span>';
   }
   function aaBaseModel(e) { return aaModelParts(e).base; }
   function aaEffort(e) { return aaModelParts(e).effort; }
@@ -2507,17 +2526,26 @@ td.hm-na { color: var(--muted); font-weight: 400; }
     dBadges.innerHTML =
       ocBadgeHtml(e, true) +
       deltaHtml(e) +
+      effortPillHtml(e) +
       '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
       verPill +
       (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
       cfgBadgeHtml(ci);
 
+    const effVal = aaModelParts(e).effort;
+    const sampObj = (e.sampling && Object.keys(e.sampling).length) ? e.sampling : ((e._sampling && Object.keys(e._sampling).length) ? e._sampling : (ci.sampling || {}));
+    const sampStr = ['temperature', 'top_p', 'top_k', 'min_p']
+      .filter(k => sampObj && sampObj[k] != null)
+      .map(k => (k === 'temperature' ? 'temp' : k) + '=' + sampObj[k])
+      .join(' · ');
     const metaParts = [
       '<strong>Backend:</strong> ' + esc(e.backend),
       '<strong>Label:</strong> ' + esc(e.label),
       '<strong>Hardware:</strong> ' + esc(e.hardware),
+      '<strong>Thinking:</strong> ' + esc(effVal === 'Default' ? 'Default (unspecified)' : effVal),
       '<strong>Date:</strong> ' + esc(e.date),
     ];
+    if (sampStr) metaParts.push('<strong>Sampling:</strong> ' + esc(sampStr));
     if (e.submitter) metaParts.push('<strong>Submitter:</strong> ' + esc(e.submitter));
     let html = '<div class="lb-detail-meta">' + metaParts.map(x => '<span>' + x + '</span>').join('') + '</div>';
     if (e.notes) html += '<div class="lb-detail-notes">' + esc(e.notes) + '</div>';
