@@ -25,7 +25,7 @@ This file gives coding and evaluation agents the exact layout, commands, invaria
 ## 2. Common Commands
 
 ```bash
-# 1. Verify local toolchains (g++, rustc, go, node 22+, python3)
+# 1. Verify local toolchains (g++, rustc, go, node >= 22.18 LTS [min 22.6 — Ubuntu 24.04 apt nodejs v18 will fail preflight], python3)
 python3 -m microbenchmark check-env
 
 # 2. Generate v5 (30 tasks, 3,000 pts) or v4 (64 tasks) manifests

@@ -333,6 +333,9 @@ def run_agent_repo(case, seed, complete, turn_seed_fn, final_text_fn, cap, allow
 
     if error is None and not cutoff:
         final_res = ws.grade_final()
+        final_err = str(final_res.get("error") or "")
+        if final_err.startswith(("toolchain_missing:", "toolchain_unsupported:")):
+            error = final_err[:500]
     else:
         final_res = {
             "ok": False, "passed": 0, "total": int(spec.get("total_tests", 1)),

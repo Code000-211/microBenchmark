@@ -390,6 +390,9 @@ def rollout(case, seed, complete, max_tokens=None, allow_exec=False, judge=None,
                 if allow_exec and not is_cut:
                     exec_info = evaluate_code(task, text)
                     diag = {k: exec_info[k] for k in ("ok", "format_ok", "content_ok")}
+                    exec_err = str(exec_info.get("error") or "")
+                    if exec_err.startswith(("toolchain_missing:", "toolchain_unsupported:")):
+                        row["error"] = exec_err[:500]
                 else:
                     _, strict = extract_code_block(text)
                     diag = {"ok": False, "format_ok": strict, "content_ok": False}
@@ -524,6 +527,9 @@ def run(manifest, output, label, base_url, model, seeds=None, workers=4, tempera
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("provide unique sampling seeds")
     allow_exec = bool(allow_exec or os.environ.get("OPENCAST_BENCH_EXEC") == "1")
+    if allow_exec:
+        from .polyglot_exec import preflight_toolchains
+        preflight_toolchains(cases)
     complete = http_client(base_url, model, temperature, timeout, extra, loop_guard=loop_guard)
     judge = judge_client(judge_url, judge_model, timeout) if judge_url and judge_model else None
     config = dict(manifest=digest(cases), seeds=seeds, temperature=temperature,

@@ -57,6 +57,60 @@ class TestV3PolyglotAndML(unittest.TestCase):
         self.assertTrue(env["python"]["available"])
         self.assertTrue(env["sql"]["available"])
 
+    def test_node_ts_version_gate_and_preflight(self):
+        from unittest import mock
+        from microbenchmark import polyglot_exec as pe
+        from microbenchmark.runner import rollout
+
+        self.assertEqual(pe._parse_node_version("v18.19.1"), (18, 19, 1))
+        self.assertEqual(pe._parse_node_version("v22.23.4"), (22, 23, 4))
+        self.assertIsNone(pe._parse_node_version("unknown"))
+
+        self.assertIn("--experimental-strip-types", pe._node_ts_flags((22, 6, 0)))
+        self.assertIn("--experimental-strip-types", pe._node_ts_flags((22, 17, 9)))
+        self.assertIn("--experimental-strip-types", pe._node_ts_flags((23, 5, 0)))
+        self.assertEqual(pe._node_ts_flags((22, 18, 0)), [])
+        self.assertEqual(pe._node_ts_flags((23, 6, 0)), [])
+        self.assertEqual(pe._node_ts_flags((24, 0, 0)), [])
+
+        # Simulated Ubuntu 24.04 apt nodejs v18.19.1 must report typescript unavailable.
+        with mock.patch.object(pe.shutil, "which", return_value="/usr/bin/node"), \
+             mock.patch.object(pe, "_probe_tool", return_value={"available": True, "path": "/usr/bin/node", "version": "v18.19.1"}):
+            info = pe._probe_node_ts(use_cache=False)
+            self.assertFalse(info["available"])
+            self.assertEqual(info["version"], "v18.19.1")
+            self.assertIn("22.6", info["error"])
+
+        # eval_ts must emit toolchain_unsupported (never a silent SyntaxError) on Node v18.
+        bad_node = {"available": False, "path": "/usr/bin/node", "version": "v18.19.1", "ts_flags": [], "error": "Node.js >= 22.6 required (found v18.19.1)"}
+        with mock.patch.object(pe, "_probe_node_ts", return_value=bad_node):
+            res = pe.eval_ts({"harness": "console.log('{}');", "total_tests": 1}, "export const x = 1;")
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["error"].startswith("toolchain_unsupported:"))
+
+        # preflight_toolchains must raise loudly on v5 manifest when TypeScript is unavailable.
+        v5_cases = list(generate("v5", seed=42, pairs=1))
+        self.assertEqual(pe.required_toolchains(v5_cases), {"cpp", "go", "python", "rust", "sql", "typescript"})
+        broken_env = {k: {"available": True, "version": "ok"} for k in ("python", "sql", "cpp", "rust", "go")}
+        broken_env["typescript"] = bad_node
+        with self.assertRaises(RuntimeError) as ctx:
+            pe.preflight_toolchains(v5_cases, env=broken_env)
+        self.assertIn("typescript", str(ctx.exception))
+        self.assertIn("v18.19.1", str(ctx.exception))
+
+        # Python-only subset should pass even if TypeScript is broken.
+        py_cases = [c for c in v5_cases if c.get("language") == "python"]
+        pe.preflight_toolchains(py_cases, env=broken_env)
+
+        # rollout must promote toolchain_unsupported into row["error"] so report() refuses to publish a fake 0.
+        ts_case = [c for c in v5_cases if c.get("family") == "opt_ts_ast_opt"][0]
+        def fake_complete(_msgs, _tools, _seed, _cap):
+            return {"content": "```ts\nexport function optimize(e: any) { return e; }\n```", "tool_calls": []}, "stop", {"prompt_tokens": 10, "completion_tokens": 10}
+        with mock.patch.object(pe, "_probe_node_ts", return_value=bad_node):
+            row = rollout(ts_case, 42, fake_complete, allow_exec=True)
+            self.assertIsNotNone(row["error"])
+            self.assertTrue(row["error"].startswith("toolchain_unsupported:"))
+
     @unittest.skip("Retired v3.0-v3.2 families (v4.0 families verified in tests/test_v4_frontier.py)")
     def test_cpp20_sbo_and_robin_hood_references(self):
         env = check_env()

@@ -171,6 +171,27 @@ def _clean_env(extra=None):
     return env
 
 
+_MIN_NODE_TS = (22, 6, 0)
+_NODE_TS_CACHE: dict[tuple[str, int, int], dict] = {}
+
+
+def _parse_node_version(ver_str: str | None) -> tuple[int, int, int] | None:
+    if not ver_str:
+        return None
+    m = re.search(r"\bv?(\d+)\.(\d+)\.(\d+)\b", str(ver_str))
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def _node_ts_flags(ver: tuple[int, int, int]) -> list[str]:
+    """Return Node CLI flags needed to execute .ts files directly via type-stripping."""
+    major, minor, _ = ver
+    if (major == 22 and 6 <= minor < 18) or (major == 23 and minor < 6):
+        return ["--experimental-strip-types", "--no-warnings=ExperimentalWarning"]
+    return []
+
+
 def _probe_tool(cmd, args=("--version",)):
     exe = shutil.which(cmd)
     if not exe:
@@ -183,6 +204,92 @@ def _probe_tool(cmd, args=("--version",)):
         return {"available": False, "path": exe, "version": None}
 
 
+def _probe_node_ts(*, use_cache: bool = True) -> dict:
+    """Probe Node.js and verify it actually supports native TypeScript execution (>= 22.6)."""
+    exe = shutil.which("node")
+    if not exe:
+        return {
+            "available": False,
+            "path": None,
+            "version": None,
+            "ts_flags": [],
+            "error": "node not found (install Node.js >= 22.18 LTS; minimum 22.6 for native TypeScript)",
+        }
+    cache_key = None
+    if use_cache:
+        try:
+            st = os.stat(exe)
+            cache_key = (exe, st.st_mtime_ns, st.st_size)
+            cached = _NODE_TS_CACHE.get(cache_key)
+            if cached is not None:
+                return dict(cached)
+        except OSError:
+            cache_key = None
+
+    base = _probe_tool("node", ("--version",))
+    ver_str = base.get("version")
+    ver = _parse_node_version(ver_str)
+    if not base.get("available") or ver is None:
+        res = {
+            "available": False,
+            "path": exe,
+            "version": ver_str,
+            "ts_flags": [],
+            "error": f"failed to determine Node.js version ({ver_str or 'no output'})",
+        }
+        if cache_key is not None:
+            _NODE_TS_CACHE[cache_key] = dict(res)
+        return res
+    if ver < _MIN_NODE_TS:
+        res = {
+            "available": False,
+            "path": exe,
+            "version": ver_str,
+            "ts_flags": [],
+            "error": (
+                f"Node.js >= 22.6 required for native TypeScript execution (found {ver_str}; "
+                "Ubuntu 24.04 default apt nodejs is v18 — install Node.js >= 22.18 LTS)"
+            ),
+        }
+        if cache_key is not None:
+            _NODE_TS_CACHE[cache_key] = dict(res)
+        return res
+
+    ts_flags = _node_ts_flags(ver)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            smoke = os.path.join(tmp, "__mb_smoke.ts")
+            with open(smoke, "w", encoding="utf-8") as fh:
+                fh.write("const x: number = 42;\nawait Promise.resolve();\nconsole.log(x);\n")
+            p = subprocess.run(
+                [exe, *ts_flags, "--disable-proto=throw", "--disallow-code-generation-from-strings", smoke],
+                capture_output=True, text=True, timeout=5, cwd=tmp, env=_clean_env(),
+            )
+            ok = p.returncode == 0 and "42" in (p.stdout or "").splitlines()
+            if ok:
+                res = {"available": True, "path": exe, "version": ver_str, "ts_flags": ts_flags}
+            else:
+                tail = " | ".join(((p.stderr or p.stdout or f"exit {p.returncode}").strip().splitlines())[:3])[:220]
+                res = {
+                    "available": False,
+                    "path": exe,
+                    "version": ver_str,
+                    "ts_flags": ts_flags,
+                    "error": f"Node.js {ver_str} failed native TypeScript smoke test: {tail}",
+                }
+    except (OSError, subprocess.SubprocessError) as exc:
+        res = {
+            "available": False,
+            "path": exe,
+            "version": ver_str,
+            "ts_flags": ts_flags,
+            "error": f"Node.js {ver_str} TypeScript smoke test error: {exc}",
+        }
+    if cache_key is not None:
+        _NODE_TS_CACHE[cache_key] = dict(res)
+    return res
+
+
 def check_env() -> dict:
     """Inspect local compiler/runtime availability for all 6 polyglot languages."""
     return {
@@ -191,8 +298,67 @@ def check_env() -> dict:
         "cpp": _probe_tool("g++", ("--version",)),
         "rust": _probe_tool("rustc", ("--version",)),
         "go": _probe_tool("go", ("version",)),
-        "typescript": _probe_tool("node", ("--version",)),
+        "typescript": _probe_node_ts(use_cache=False),
     }
+
+
+def required_toolchains(cases) -> set[str]:
+    """Return the set of compiler/runtime keys required to evaluate `cases` with `--allow-exec`."""
+    kind_map = {
+        "cpp_exec": "cpp",
+        "kernel_bench": "cpp",
+        "rust_exec": "rust",
+        "go_exec": "go",
+        "ts_exec": "typescript",
+        "sql_exec": "sql",
+        "code_exec": "python",
+        "repo_exec": "python",
+        "ml_eval": "python",
+        "regex_exec": "python",
+    }
+    needed: set[str] = set()
+    for c in cases:
+        kind = c.get("kind")
+        if kind in kind_map:
+            needed.add(kind_map[kind])
+        elif kind == "agent_repo":
+            spec = c.get("spec") or {}
+            lang = str(spec.get("lang") or c.get("language") or "python").strip().lower()
+            if lang in ("cpp", "c++"):
+                needed.add("cpp")
+            elif lang == "rust":
+                needed.add("rust")
+            elif lang == "go":
+                needed.add("go")
+            elif lang in ("typescript", "ts"):
+                needed.add("typescript")
+            elif lang == "sql":
+                needed.add("sql")
+            else:
+                needed.add("python")
+    return needed
+
+
+def preflight_toolchains(cases, *, env: dict | None = None) -> dict:
+    """Verify every toolchain needed by `cases` is installed & functional before running."""
+    needed = required_toolchains(cases)
+    if not needed:
+        return {}
+    checked_env = check_env() if env is None else env
+    problems = []
+    for lang in sorted(needed):
+        info = checked_env.get(lang) or {}
+        if not info.get("available"):
+            ver = info.get("version")
+            detail = info.get("error") or (f"found {ver}" if ver else "not installed or not on PATH")
+            problems.append(f"  - {lang}: {detail}")
+    if problems:
+        raise RuntimeError(
+            "Toolchain preflight failed for --allow-exec manifest "
+            f"(required: {', '.join(sorted(needed))}):\n" + "\n".join(problems) + "\n"
+            "Run `python3 -m microbenchmark check-env` to inspect your environment before running."
+        )
+    return checked_env
 
 
 def _strip_c_comments(src: str, *, strip_strings: bool = False, rust: bool = False) -> str:
@@ -836,9 +1002,14 @@ def eval_ts(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
     err = check_ts_safety(code)
     if err:
         return {"ok": False, "passed": 0, "total": total, "error": err}
-    node = shutil.which("node")
+    node_info = _probe_node_ts(use_cache=True)
+    node = node_info.get("path")
     if not node:
         return {"ok": False, "passed": 0, "total": total, "error": "toolchain_missing: node"}
+    if not node_info.get("available"):
+        reason = node_info.get("error") or f"unsupported node {node_info.get('version') or ''}".strip()
+        return {"ok": False, "passed": 0, "total": total, "error": f"toolchain_unsupported: {reason}"}
+    ts_flags = list(node_info.get("ts_flags") or ())
     with tempfile.TemporaryDirectory() as tmp:
         sol_name = spec.get("solution_file", "solution.ts")
         with open(os.path.join(tmp, sol_name), "w", encoding="utf-8") as fh:
@@ -864,7 +1035,7 @@ def eval_ts(spec: dict, code: str, *, timeout: float = RUN_TIMEOUT_S) -> dict:
             )
         try:
             proc = _run_isolated(
-                [node, "--disable-proto=throw", "--disallow-code-generation-from-strings", entry_path],
+                [node, *ts_flags, "--disable-proto=throw", "--disallow-code-generation-from-strings", entry_path],
                 timeout=timeout, cwd=tmp, env=_clean_env(),
                 preexec_fn=_rlimit_cpu_only(max(4, int(timeout))),
             )

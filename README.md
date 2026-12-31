@@ -29,7 +29,9 @@ Disjoint 30-task calibration mirror available via `--suite v5-cal` (enforced zer
 ## Quick start
 
 ```bash
-# Check installed local compilers/runtimes (g++, rustc, go, node 22+, python3)
+# Check installed local compilers/runtimes (g++, rustc, go, node >= 22.18 LTS [min 22.6], python3)
+# Note: Ubuntu 24.04 `apt install nodejs` ships Node v18, which cannot run .ts files natively;
+# `check-env` and `run --allow-exec` now automatically verify TypeScript support and fail fast.
 python3 -m microbenchmark check-env
 python3 -m microbenchmark list
 
