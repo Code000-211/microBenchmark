@@ -4,6 +4,7 @@ streaming SSE LoopGuard, and new frontier reasoning/tools/math/safety/vision fam
 """
 import base64
 import json
+import os
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
