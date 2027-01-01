@@ -1,0 +1,414 @@
+{
+  "schema_version": 1,
+  "suite_version": "v4.0",
+  "model": "Agnes-3.1-Pro",
+  "quantization": "KTQ-K5",
+  "suite": "v4",
+  "max_tokens": 131072,
+  "label": "agnes-3.1-pro-ktq-k5-v4.0",
+  "backend": "radiance",
+  "hardware": "2x AMD Radeon AI PRO R9700 32GB (TP2)",
+  "date": "2027-01-01",
+  "overall": {
+    "n": 64,
+    "accuracy": 0.453125,
+    "overall_score": 45.31,
+    "token_efficiency_score": 0.97,
+    "mean_completion_tokens": 46635.69,
+    "cutoffs": 14,
+    "completed_accuracy": 0.58,
+    "content_accuracy": 0.453125,
+    "format_accuracy": 0.5,
+    "pair_accuracy": 0.34375,
+    "test_pass_rate": 0.713393,
+    "mean_wall_s": 817.954,
+    "mean_kernel_speedup": 2.164,
+    "loop_guards": 5
+  },
+  "submitter": "wuzle",
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20
+  },
+  "notes": "Seed 42. TP2 with WHT6 wire compression, i8 KV cache, 163840 context and 131072 max completion tokens. 14 cutoffs.",
+  "lossless": false,
+  "config": "server:\n  host: 0.0.0.0\n  port: 8000\n  live: true\nmemory:\n  gpu-headroom-mib: 512\nscheduler:\n  load-timeout: 900s\nmodels:\n  Agnes-3.1-Pro-KTQ-K5:\n    model: /rad/agnes-3.1-pro-ktq-k5.rad\n    tp: 2\n    p2p: auto\n    tp-wire: wht6\n    max-model-len: 163840\n    max-num-seqs: 2\n    max-num-batched-tokens: 2048\n    checkpoint-interval: 1984\n    prefix-cache-mib: 1024\n    weights-disk-tier: true\n    kv-cache-dtype: i8\n    placement: expert_tiered\n    host-pool-mib: 36864\n    embedding-placement: ram\n    vision-tower-placement: ram\n    num-speculative-tokens: 7\n    draft-window: fixed\n",
+  "config_sha256": "189ad7d8faf3076a1847af6c8761097bb137efd03457fe6c6fe4dc2f9eab6461",
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.875,
+      "mean_kernel_speedup": 2.164
+    },
+    "go": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.8
+    },
+    "python": {
+      "n": 10,
+      "accuracy": 0.4,
+      "cutoffs": 0,
+      "content_accuracy": 0.4,
+      "format_accuracy": 0.4,
+      "test_pass_rate": 0.6375
+    },
+    "rust": {
+      "n": 4,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.25
+    },
+    "sql": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "typescript": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    }
+  },
+  "categories": {
+    "agentic_tools": {
+      "n": 6,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.833333,
+      "test_pass_rate": 1.0
+    },
+    "coding_exec": {
+      "n": 16,
+      "accuracy": 0.5625,
+      "cutoffs": 0,
+      "content_accuracy": 0.5625,
+      "format_accuracy": 0.375,
+      "test_pass_rate": 0.717187
+    },
+    "creative": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "loop_guards": 1
+    },
+    "grounding": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "math_science": {
+      "n": 10,
+      "accuracy": 0.5,
+      "cutoffs": 3,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.7
+    },
+    "ml_kernels": {
+      "n": 8,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5625,
+      "mean_kernel_speedup": 2.164
+    },
+    "multilingual": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "multimodal": {
+      "n": 10,
+      "accuracy": 0.1,
+      "cutoffs": 6,
+      "content_accuracy": 0.1,
+      "format_accuracy": 0.4,
+      "loop_guards": 2
+    },
+    "reasoning": {
+      "n": 6,
+      "accuracy": 0.166667,
+      "cutoffs": 4,
+      "content_accuracy": 0.166667,
+      "format_accuracy": 0.333333,
+      "loop_guards": 2
+    },
+    "safety": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    }
+  },
+  "domains": {
+    "aa_briefcase_audit": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_omniscience_cal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "aa_tool_adversarial": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.5
+    },
+    "arc_rule_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "critpt_electrodyn_qft": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "critpt_stat_mech": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "fc_mvcc_btree": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_py_jit_vm": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.875
+    },
+    "fc_raft_consensus": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.8
+    },
+    "fc_sql_mvcc_window": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "fc_ssa_compiler": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "fc_ts_typechecker": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.0
+    },
+    "frontier_de_en_legal": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_formal_logic": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "loop_guards": 1
+    },
+    "frontier_formal_prose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "loop_guards": 1
+    },
+    "frontier_game_mech": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "loop_guards": 1
+    },
+    "frontier_number_theory": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0
+    },
+    "frontier_pde_asymptotics": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0
+    },
+    "frontier_spectral_graph": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0
+    },
+    "ml_flash_attn_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.0
+    },
+    "ml_hillclimb_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.25
+    },
+    "ml_kernel_opt_cpp": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 1.5,
+      "mean_kernel_speedup": 2.164
+    },
+    "ml_lora_svd_opt": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "test_pass_rate": 0.5
+    },
+    "py_cdcl_datalog": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 0.5625
+    },
+    "rust_lifetimes_arena": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 0,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5,
+      "test_pass_rate": 0.0
+    },
+    "tb_build_crypt_debug": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "tb_linux_forensics": {
+      "n": 2,
+      "accuracy": 1.0,
+      "cutoffs": 0,
+      "content_accuracy": 1.0,
+      "format_accuracy": 1.0,
+      "test_pass_rate": 1.0
+    },
+    "vision_arc2_hard": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 2,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.0,
+      "loop_guards": 1
+    },
+    "vision_arc_compose": {
+      "n": 2,
+      "accuracy": 0.5,
+      "cutoffs": 1,
+      "content_accuracy": 0.5,
+      "format_accuracy": 0.5,
+      "loop_guards": 1
+    },
+    "vision_cad_3view": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_circuit_plot": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    },
+    "vision_voxel_3d": {
+      "n": 2,
+      "accuracy": 0.0,
+      "cutoffs": 1,
+      "content_accuracy": 0.0,
+      "format_accuracy": 0.5
+    }
+  }
+}
