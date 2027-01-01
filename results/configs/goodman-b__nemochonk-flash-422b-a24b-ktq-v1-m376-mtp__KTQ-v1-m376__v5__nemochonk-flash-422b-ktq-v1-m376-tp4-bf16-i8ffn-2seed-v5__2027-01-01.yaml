@@ -1,0 +1,69 @@
+# MicroBench v5.0 Flash-422B KTQ m376 TP4 - runtime YAML from
+# /srv/radiance/mb-v5-m376.yaml on CT701 (4x AMD Radeon AI PRO R9700 32GB, gfx1201).
+# Container: radiance-tp4-lab:2.14.0-w40-final-c24 + oot-plugins-2.14.0-r0.8.0-w40.
+# Env for this run (machine-readable, see top-level env: block below):
+#   RADIANCE_KTQ_PREFILL=i8g128:ffn, KTQI_I8_MIN_ROWS=256,
+#   RADIANCE_AR_EXACT_CODED=0, RADIANCE_HY4_INDEXER=exact,
+#   tp-wire=exact, kv-cache-dtype=bf16.
+# i8g128:ffn prefill is lossy, so lossless: false.
+# Machine-readable marker: analyze_engine_config ignores RADIANCE_KTQ_PREFILL
+# and would otherwise classify tp-wire: exact alone as lossless.
+lossless: false
+env:
+  RADIANCE_KTQ_PREFILL: i8g128:ffn
+  KTQI_I8_MIN_ROWS: "256"
+  RADIANCE_AR_EXACT_CODED: "0"
+  RADIANCE_HY4_INDEXER: exact
+server:
+  host: "0.0.0.0"
+  port: 8000
+
+memory:
+  gpu-headroom-mib: 128
+  host-mib: 208896
+
+models:
+  nemochonk-flash-422b-ktq-m376:
+    model: /srv/models/nemochonk-flash-422b-ktq-m376/nemochonk-flash-422b-a24b-ktq-v1-m376-mtp.rad
+    tp: 4
+    p2p: on
+    tp-wire: exact
+    placement: expert_tiered
+    host-pool-mib: 163840
+    kv-cache-dtype: bf16
+    state-cache-dtype: f32
+    checkpoint-dtype: f32
+    embedding-placement: ram
+    vision-tower-placement: ram
+    draft-expert-placement: auto
+    num-speculative-tokens: 5
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-max: 5
+    draft-depth-min: 1
+    draft-depth-lag: 1
+    draft-depth-stop: 0.30
+    draft-depth-load: on
+    draft-suffix: on
+    draft-suffix-max: 6
+    draft-hybrid: off
+    prefill-span: 2
+    prefill-span-pass: step
+    prefill-span-first: on
+    prefill-tail-snapshot: off
+    checkpoint-interval: 2048
+    checkpoint-slots: 32
+    max-model-len: 262144
+    max-num-seqs: 8
+    max-num-batched-tokens: 2048
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    reasoning-effort: high
+    plugin-options:
+      nemochonk_ktq:
+        expert-split: experts
+        mtp-kv-fp8: false
+      ktqi:
+        moe-h-a8: on
