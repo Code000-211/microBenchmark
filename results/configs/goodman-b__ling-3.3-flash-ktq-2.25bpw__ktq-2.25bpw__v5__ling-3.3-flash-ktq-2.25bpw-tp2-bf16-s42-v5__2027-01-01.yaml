@@ -1,0 +1,48 @@
+# MicroBench v5.0 Ling-3.3-flash KTQ 2.25bpw TP2 (cards [0, 1])
+# Runtime YAML used for this run (mb-v5-ling33-tp2.yaml), saved verbatim below.
+# Custom patched drwolfen/ling-3.3-flash-r9700-radiance @ 6cb8ca3 + rad.diff
+# + radiance-ktq @ de41740 + ktq.diff (ABI 48).
+# tp-wire=exact, kv-cache-dtype=bf16, state-cache-dtype=f32,
+# DSpark num-speculative-tokens=5, host-pool-mib 110592, max-num-seqs 1.
+# No lossy env overrides: lossless=true (bf16 KV, f32 state, exact tp-wire).
+# MicroBench v5.0 — Ling-3.3-flash KTQ 2.25bpw (TP2 fallback, cards [0,1])
+server:
+  host: "0.0.0.0"
+  port: 8000
+  log: info
+  max-body-mib: 64
+  radiance-home: /opt/ling33-oot-plugins:/opt/radiance/share/radiance
+cards: [0, 1]
+memory:
+  gpu-headroom-mib: 2112
+  host-headroom-mib: 8192
+  queue-reserve: 1
+models:
+  ling-3.3-flash-ktq:
+    model: /srv/models/ling-3.3-flash-ktq-2.25bpw/Ling-3.3-flash-KTQ.rad
+    tp: 2
+    p2p: auto
+    tp-wire: exact
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+    min-p: 0.0
+    max-model-len: 65536
+    max-num-seqs: 1
+    max-num-batched-tokens: 512
+    checkpoint-policy: tip-only
+    checkpoint-slots: 2
+    checkpoint-interval: 2048
+    prefix-cache-mib: 0
+    num-speculative-tokens: 5
+    kv-cache-dtype: bf16
+    state-cache-dtype: f32
+    embedding-placement: ram
+    vision-tower-placement: ram
+    placement: expert_tiered
+    host-pool-mib: 110592
+    weights-disk-tier: false
+    copyless-residents: false
+    mm-max-patches: 1024
+    checkpoint-draft-window: true
+    draft-expert-placement: balanced
