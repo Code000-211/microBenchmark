@@ -12,7 +12,7 @@ env:
   RADIANCE_AR_EXACT_CODED: "0"
 # MicroBench v5.0 — DeepSeek-V4.1-Flash-1214 V3 Compact (2.48 bpw IQR + 103 GiB NF4 Engram + MXFP4 DSpark)
 # Adapted from Pearcenator tp4-ds41-v3-compact-256gib.yaml for CT701 (4x R9700, 251 GiB RAM)
-# Uses lossless bf16 KV cache (131072 x 4 seqs) + tp-wire: exact + zero NVMe expert spill.
+# Uses fp8 KV cache (required by RADIANCE_DS41_PACK_KV=global, 131072 x 4 seqs) + tp-wire: exact + zero NVMe expert spill.
 server:
   host: 0.0.0.0
   port: 8000

@@ -383,5 +383,5 @@
     }
   },
   "config_path": "results/configs/goodman-b__deepseek-v4.1-flash-1214-compact-iqr-2.48bpw-nf4engram-v3__IQR-2.48bpw-NF4Engram__v5__ds41-compact-2.48bpw-v3-tp4-fp8-2seed-v5__2027-01-01.yaml",
-  "config_sha256": "1f2d1cd0abb83dbfef4d8374f0f715e6702c55c659d403a4b49622726f0b67a7"
+  "config_sha256": "afda0ecbb0d1cdb85b6848e75089707bae5d6e35776e92cf336f768a1b905b37"
 }
