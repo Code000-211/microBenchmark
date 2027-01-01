@@ -1,0 +1,70 @@
+# MicroBench v5.0 DS4.1 Compact 2.48bpw TP4 fp8 2-seed - runtime YAML from
+# /home/bernard/.gemini/antigravity-cli/brain/179c830c-37f3-4625-96d8-78c728def403/scratch/mb-v5-ds41-compact.yaml (CT134)
+# verbatim below, plus machine-readable top-level lossless:/env: block (per Codex feedback on #60).
+# kv-cache-dtype=fp8 is required by RADIANCE_DS41_PACK_KV=global, so lossless: false.
+# Mixed engine: first 27 rows radiance-tp4-lab:2.14.0-w39-final-c24 + oot r0.8.0-w39,
+# remaining rows 2.14.0-w40-final-c24 + r0.8.0-w40.
+lossless: false
+env:
+  RADIANCE_DS41_PACK_KV: global
+  RADIANCE_DS41_CHAIN: "1"
+  RADIANCE_DS41_CHAIN_MAX_ROWS: "96"
+  RADIANCE_AR_EXACT_CODED: "0"
+# MicroBench v5.0 — DeepSeek-V4.1-Flash-1214 V3 Compact (2.48 bpw IQR + 103 GiB NF4 Engram + MXFP4 DSpark)
+# Adapted from Pearcenator tp4-ds41-v3-compact-256gib.yaml for CT701 (4x R9700, 251 GiB RAM)
+# Uses fp8 KV cache (required by RADIANCE_DS41_PACK_KV=global, 131072 x 4 seqs) + tp-wire: exact + zero NVMe expert spill.
+server:
+  host: 0.0.0.0
+  port: 8000
+  kernels: libr4d,spechub,libavx,libgeneric,libref
+memory:
+  gpu-memory-mib: 32256
+  host-mib: 208896
+models:
+  deepseek-v4.1-flash-compact:
+    aliases: [deepseek41-compact, ds41-v3-compact]
+    preload: true
+    model: /srv/models/deepseek-v4.1-flash-compact-2.48bpw/deepseek-v4.1-flash-1214-compact-iqr-2.48bpw-nf4engram-v3.rad
+    override-chat-template: /srv/models/deepseek-v4.1-flash-compact-2.48bpw/deepseek41-1214-minja.jinja
+    tp: 4
+    tp-wire: exact
+    placement: expert_tiered
+    place-shadow-slots: 4
+    place-turnover-floor: 4
+    expert-fast-adapt: true
+    expert-early-promote: true
+    draft-expert-placement: auto
+    embedding-placement: ram
+    vision-tower-placement: ram
+    ngram-placement: ram
+    host-pool-mib: 81920
+    weights-disk-tier: false
+    expert-profile: /srv/models/deepseek-v4.1-flash-compact-2.48bpw/deepseek-v4.1-flash-1214-compact-iqr-2.48bpw-nf4engram-v3.profile.json
+    expert-pin-top: 0.0245
+    max-model-len: 131072
+    max-num-seqs: 4
+    max-num-batched-tokens: 8192
+    busy-prefill-chunk: 8192
+    checkpoint-interval: 65536
+    checkpoint-policy: tip-only
+    checkpoint-draft-window: true
+    prefill-span: 4
+    prefill-staging: "off"
+    prefill-span-min: 0
+    prefill-span-first: on
+    prefill-span-pass: step
+    prefix-cache-mib: 0
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    kv-cache-dtype: fp8
+    num-speculative-tokens: 5
+    draft-coupling: on
+    draft-verify: traversal
+    draft-hybrid: "off"
+    draft-suffix: "on"
+    draft-confidence: /srv/models/deepseek-v4.1-flash-compact-2.48bpw/dspark-conf.bin
+    draft-max-lanes: 6
+    temp: 1.0
+    top-p: 0.95
+    top-k: 20
+    reasoning-effort-map: "minimal=20,low=35,medium=55,high=75,xhigh=100,max=100"
