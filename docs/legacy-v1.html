@@ -396,6 +396,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
   --stripe: #111827; --shadow: 0 1px 2px rgba(16,24,40,0.04); --shadow-lg: 0 6px 18px rgba(16,24,40,0.08);
   --oc: #0f766e; --oc-2: #15803d; --oc-bg: #ecfdf5; --oc-border: #a7f3d0;
   --oc-grad: #0f766e;
+  --cap-warn: #b45309; --cap-warn-bg: #fef3c7; --cap-warn-bar: #d97706;
   --sky: #2563eb; --amber: #374151; --rose: #374151;
   --aa-good-bg: rgba(34,197,94,0.11); --aa-bad-bg: rgba(107,114,128,0.05);
   --aa-bar-stroke: rgba(17,24,39,0.16);
@@ -414,6 +415,7 @@ footer a { color: var(--accent); text-decoration: none; font-weight: 650; }
   --bg: #0f1012; --bg-2: #141518; --card: #16171b; --card-2: #1c1d22;
   --fg: #f3f4f6; --muted: #8a8f98; --border: rgba(255,255,255,0.08); --track: rgba(255,255,255,0.08);
   --accent: #f4f4f5; --accent-2: #a1a1aa; --accent-bg: rgba(255,255,255,0.08); --accent-2-bg: rgba(255,255,255,0.06);
+  --cap-warn: #fbbf24; --cap-warn-bg: rgba(251,191,36,0.14); --cap-warn-bar: #f59e0b;
   --pos: #86efac; --pos-bg: rgba(74,222,128,0.10); --neg: #fca5a5; --neg-bg: rgba(248,113,113,0.10);
   --warn: #a1a1aa; --warn-bg: rgba(255,255,255,0.06); --gold: #e4e4e7; --bronze: #a1a1aa; --neu: #71717a;
   --stripe: #f4f4f5; --shadow: 0 1px 0 rgba(255,255,255,0.03) inset; --shadow-lg: 0 8px 24px rgba(0,0,0,0.45);
@@ -658,6 +660,18 @@ body { background: var(--bg); color: var(--fg); }
 }
 .effort-pill.eff-hi { background: color-mix(in srgb, var(--sky) 12%, transparent); color: var(--sky); border-color: color-mix(in srgb, var(--sky) 28%, transparent); }
 .effort-pill.eff-off { opacity: 0.78; }
+.cap-pill {
+  display: inline-block; padding: 1px 6px; border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 650;
+  background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+}
+.cap-pill.cap-warn {
+  background: var(--cap-warn-bg); color: var(--cap-warn);
+  border-color: color-mix(in srgb, var(--cap-warn-bar) 45%, transparent);
+}
+.aa-leg-cap {
+  width: 12px; height: 4px; border-radius: 2px; background: var(--cap-warn-bar); display: inline-block;
+}
 
 /* Inline Score, No-Refusals, Vision & Kernel Speedup Cells */
 .lb-score-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -929,15 +943,15 @@ td.hm-na { color: var(--muted); font-weight: 400; }
 <div class="lb-pareto-head"><h2>Pareto Frontier · Score vs. Mean Tokens (Log Scale)</h2><div class="lb-pareto-ctrl"><div class="lb-metric-tabs" role="group" aria-label="Pareto Y-axis"><button type="button" class="lb-mtab active" data-metric="text">Overall (No Vision)</button><button type="button" class="lb-mtab" data-metric="noref">Excl. Refusals</button><button type="button" class="lb-mtab" data-metric="vision">Vision</button><button type="button" class="lb-mtab" data-metric="overall">All (incl. Vision)</button></div><label><input type="checkbox" id="lb-pareto-zoom"> Zoom top cluster</label></div></div>
 <div class="chart-card" id="lb-pareto-box"><svg viewBox="0 0 960 400" class="pareto-svg" style="max-width:1040px;width:100%" role="img" aria-label="Leaderboard Pareto Frontier"><line x1="64" y1="346.0" x2="912" y2="346.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="350.0" font-size="11.5" text-anchor="end" fill="var(--muted)">0</text><line x1="64" y1="268.0" x2="912" y2="268.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="272.0" font-size="11.5" text-anchor="end" fill="var(--muted)">25</text><line x1="64" y1="190.0" x2="912" y2="190.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="194.0" font-size="11.5" text-anchor="end" fill="var(--muted)">50</text><line x1="64" y1="112.0" x2="912" y2="112.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="116.0" font-size="11.5" text-anchor="end" fill="var(--muted)">75</text><line x1="64" y1="34.0" x2="912" y2="34.0" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1"/><text x="54" y="38.0" font-size="11.5" text-anchor="end" fill="var(--muted)">100</text><line x1="64.0" y1="34" x2="64.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="64.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">0</text><line x1="276.0" y1="34" x2="276.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="276.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">10000</text><line x1="488.0" y1="34" x2="488.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="488.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">20000</text><line x1="700.0" y1="34" x2="700.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="700.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">30000</text><line x1="912.0" y1="34" x2="912.0" y2="346" stroke="var(--border)" stroke-dasharray="3 4" stroke-width="1" opacity="0.65"/><text x="912.0" y="366.0" font-size="11.5" text-anchor="middle" fill="var(--muted)">40000</text><line x1="64" y1="346" x2="912" y2="346" stroke="var(--border)" stroke-width="1.6"/><line x1="64" y1="34" x2="64" y2="346" stroke="var(--border)" stroke-width="1.6"/><path d="M301.7,346.0 L301.7,106.0 L484.4,106.0 L484.4,96.4 L912.0,96.4" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round" opacity="0.9"/><path d="M301.7,106.0 L484.4,96.4" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.55"/><path d="M301.7,346.0 L301.7,106.0 L484.4,106.0 L484.4,96.4 L912.0,96.4 L912.0,346.0 Z" fill="var(--accent)" opacity="0.06"/><g class="lb-click" data-idx="0"><title>museglimmer-1.5-30b-ktq (KTQ-h750-iq8r) · stock | extreme | Score 80.00 | Eff 3.93 | 19831.0 tok</title><circle cx="484.4" cy="96.4" r="16" fill="var(--accent)" opacity="0.20"/><line x1="484.4" y1="96.4" x2="494.4" y2="79.4" stroke="var(--muted)" stroke-width="1" opacity="0.55"/><circle cx="484.4" cy="96.4" r="8.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2.2"/><text x="498.4" y="83.4" font-size="11.5" font-weight="720" text-anchor="start" fill="var(--fg)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">museglimmer-1.5-30b-k… (KTQ-h750-iq8r)</text></g><g class="lb-click" data-idx="1"><title>NemoChonk-Nano-95B-A7B-Preview (h385-iq8r-mtp2b-s98k) · stock | extreme | Score 76.92 | Eff 6.44 | 11211.0 tok</title><circle cx="301.7" cy="106.0" r="16" fill="var(--accent)" opacity="0.20"/><line x1="301.7" y1="106.0" x2="311.7" y2="97.4" stroke="var(--muted)" stroke-width="1" opacity="0.55"/><circle cx="301.7" cy="106.0" r="8.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2.2"/><text x="315.7" y="101.4" font-size="11.5" font-weight="720" text-anchor="start" fill="var(--fg)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">NemoChonk-Nano-95B-A7… (h385-iq8r-mtp2b-s98k)</text></g><g class="lb-click" data-idx="2"><title>NemoChonk-Nano-95B (IQ8R) · nemochonk-nano-95b-iq8r-rtn | extreme | Score 67.69 | Eff 3.99 | 16343.6 tok</title><circle cx="410.5" cy="134.8" r="6.0" fill="var(--neu)" stroke="var(--card)" stroke-width="2.2"/><text x="424.5" y="138.8" font-size="11.5" font-weight="560" text-anchor="start" fill="var(--muted)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">NemoChonk-Nano-95B (IQ8R)</text></g><g class="lb-click" data-idx="3"><title>qwen3.8-next-flash-uncensored (IQR-V4) · radiance213-native | extreme | Score 46.15 | Eff 2.27 | 19816.1 tok</title><circle cx="484.1" cy="202.0" r="6.0" fill="var(--neu)" stroke="var(--card)" stroke-width="2.2"/><text x="498.1" y="206.0" font-size="11.5" font-weight="560" text-anchor="start" fill="var(--muted)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">qwen3.8-next-flash-un… (IQR-V4)</text></g><g class="lb-click" data-idx="4"><title>Qwen4-35B-A3B (IQ4R-V4) · stock | extreme | Score 40.00 | Eff 1.30 | 30412.6 tok</title><circle cx="708.7" cy="221.2" r="6.0" fill="var(--neu)" stroke="var(--card)" stroke-width="2.2"/><text x="722.7" y="225.2" font-size="11.5" font-weight="560" text-anchor="start" fill="var(--muted)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">Qwen4-35B-A3B (IQ4R-V4)</text></g><g class="lb-click" data-idx="5"><title>Qwen4-35B-A3B (IQ6R) · opencast-v58b | extreme | Score 25.38 | Eff 1.59 | 15278.4 tok</title><circle cx="387.9" cy="266.8" r="16" fill="var(--oc)" opacity="0.20"/><line x1="387.9" y1="266.8" x2="397.9" y2="249.8" stroke="var(--muted)" stroke-width="1" opacity="0.55"/><polygon points="387.9,257.3 397.4,266.8 387.9,276.3 378.4,266.8" fill="var(--oc)" stroke="var(--card)" stroke-width="2.2"/><text x="401.9" y="253.8" font-size="11.5" font-weight="780" text-anchor="start" fill="var(--oc)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">⚡ OpenCAST v58b · Qwen4-35B-A3B</text></g><g class="lb-click" data-idx="6"><title>Qwen4-35B-A3B-FITQ (FITQ) · saber-w8i-kvint8-dflash2 | extreme | Score 18.46 | Eff 1.10 | 16181.6 tok</title><circle cx="407.0" cy="288.4" r="6.0" fill="var(--neu)" stroke="var(--card)" stroke-width="2.2"/><text x="421.0" y="292.4" font-size="11.5" font-weight="560" text-anchor="start" fill="var(--muted)" paint-order="stroke" stroke="var(--card)" stroke-width="4.5" stroke-linejoin="round">Qwen4-35B-A3B-FITQ (FITQ)</text></g><text x="488.0" y="388" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)">Mean completion tokens (← fewer is better)</text><text x="18" y="190.0" font-size="12" font-weight="600" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 18 190.0)">Overall Score (↑ better)</text></svg><div class="legend"><span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>extreme frontier</span><span class="legend-item"><span class="legend-dot" style="background:var(--oc);border-radius:2px;transform:rotate(45deg)"></span>OpenCAST steered</span><span class="legend-item"><span class="legend-dot" style="background:var(--neu)"></span>Dominated</span><span class="legend-item">Solid step line = Pareto frontier · hover for exact values</span></div></div>
 <div class="lb-toolbar-head"><h2>Leaderboard Rankings</h2><div class="view-bar" role="group" aria-label="Display layout"><button type="button" class="view-btn" data-view="table" aria-pressed="false">Table</button><button type="button" class="view-btn" data-view="cards" aria-pressed="false">Podium &amp; Cards</button><button type="button" class="view-btn" data-view="bars" aria-pressed="false">Score Bars</button><button type="button" class="view-btn" data-view="matrix" aria-pressed="false">Category Matrix</button><button type="button" class="view-btn active" data-view="aa" aria-pressed="true">Benchmark Bars</button></div></div>
-<div class="filters filters-standalone"><input type="search" id="lb-search" placeholder="Search model, quant, hardware…"><select id="lb-suite"><option value="">All Suites</option><option value="extreme">extreme</option></select><select id="lb-quant"><option value="">All Quants</option><option value="FITQ">FITQ</option><option value="IQ4R-V4">IQ4R-V4</option><option value="IQ6R">IQ6R</option><option value="IQ8R">IQ8R</option><option value="IQR-V4">IQR-V4</option><option value="KTQ-h750-iq8r">KTQ-h750-iq8r</option><option value="h385-iq8r-mtp2b-s98k">h385-iq8r-mtp2b-s98k</option></select><select id="lb-backend"><option value="">All Backends</option><option value="radiance">radiance</option><option value="saber">saber</option></select><select id="lb-config"><option value="">All Configs</option><option value="with">With Config</option><option value="lossless">Lossless</option><option value="lossy">Lossy flags</option><option value="unknown">Unclassified Config</option><option value="missing">No config</option></select><select id="lb-sort"><option value="score:-1">Sort: Overall (No Vision) ↓</option><option value="noref:-1">Sort: Excl. Refusals ↓</option><option value="vision:-1">Sort: Vision ↓</option><option value="allscore:-1">Sort: All incl. Vision ↓</option><option value="eff:-1">Sort: Token-Efficiency ↓</option><option value="fmt:-1">Sort: Format Accuracy ↓</option><option value="tok:1">Sort: Mean Tokens ↑</option><option value="cut:1">Sort: Cutoffs ↑</option><option value="date:-1">Sort: Newest ↓</option></select><label><input type="checkbox" id="lb-pareto"> Pareto only</label><label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label></div>
+<div class="filters filters-standalone"><input type="search" id="lb-search" placeholder="Search model, quant, hardware…"><select id="lb-suite"><option value="">All Suites</option><option value="extreme">extreme</option></select><select id="lb-quant"><option value="">All Quants</option><option value="FITQ">FITQ</option><option value="IQ4R-V4">IQ4R-V4</option><option value="IQ6R">IQ6R</option><option value="IQ8R">IQ8R</option><option value="IQR-V4">IQR-V4</option><option value="KTQ-h750-iq8r">KTQ-h750-iq8r</option><option value="h385-iq8r-mtp2b-s98k">h385-iq8r-mtp2b-s98k</option></select><select id="lb-backend"><option value="">All Backends</option><option value="radiance">radiance</option><option value="saber">saber</option></select><select id="lb-config"><option value="">All Configs</option><option value="with">With Config</option><option value="lossless">Lossless</option><option value="lossy">Lossy flags</option><option value="unknown">Unclassified Config</option><option value="missing">No config</option></select><select id="lb-cap"><option value="">All Token Caps</option><option value="uncapped">Uncapped (no cap)</option><option value="capped">Capped only</option><option value="tight">Tight cap (&lt;128k)</option></select><select id="lb-sort"><option value="score:-1">Sort: Overall (No Vision) ↓</option><option value="noref:-1">Sort: Excl. Refusals ↓</option><option value="vision:-1">Sort: Vision ↓</option><option value="allscore:-1">Sort: All incl. Vision ↓</option><option value="eff:-1">Sort: Token-Efficiency ↓</option><option value="fmt:-1">Sort: Format Accuracy ↓</option><option value="tok:1">Sort: Mean Tokens ↑</option><option value="cut:1">Sort: Cutoffs ↑</option><option value="date:-1">Sort: Newest ↓</option></select><label><input type="checkbox" id="lb-pareto"> Pareto only</label><label><input type="checkbox" id="lb-oc-only"> ⚡ OpenCAST only</label></div>
 <div class="lb-tbl-panel" id="lb-panel-table"><div class="table-wrap"><table id="lb-table"><thead><tr><th>#</th><th class="left">Model &amp; Config</th><th class="sortable" data-sort="score">Overall (No Vis)</th><th class="sortable" data-sort="noref">Excl. Refusals</th><th class="sortable" data-sort="vision">Vision</th><th class="sortable" data-sort="fmt">Format</th><th class="sortable" data-sort="eff">Eff.</th><th class="sortable" data-sort="tok">Ø Tok</th><th class="sortable" data-sort="cut">Cutoffs</th><th>Config</th><th>Pareto</th><th class="sortable" data-sort="date">Date</th></tr></thead><tbody>
-<tr class="lb-row-click" data-idx="0" tabindex="0" data-search="museglimmer-1.5-30b-ktq ktq-h750-iq8r stock radiance 2x r9700 32gb extreme v1-legacy " data-suite="extreme" data-quant="KTQ-h750-iq8r" data-backend="radiance" data-cfg="missing" data-hascfg="0" data-local="1" data-pareto="1" data-oc="0" data-model="museglimmer-1.5-30b-ktq" data-score="82.5" data-noref="82.5" data-allscore="80.0" data-text="82.5" data-vision="50.0" data-kernel="-1" data-eff="3.93" data-fmt="0.892308" data-tok="19831.03" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge rank-1">1</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>museglimmer-1.5-30b-ktq</strong> <span class="loc-badge">LOCAL</span></div><div class="lb-model-sub"><span class="quant-tag">KTQ-h750-iq8r</span><span>radiance · 2x R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>82.50%</strong><span class="lb-score-bar"><span style="width:82.5%"></span></span></div></td><td><span class="lb-noref-same">82.50%</span></td><td><span class="vpill v-hi">50%</span></td><td>89.23%</td><td><span class="eff-chip">3.93</span></td><td title="19831.0 tokens">19.8k</td><td>0/260</td><td><span class="muted">no cfg</span></td><td><span class="pill accent">PARETO</span></td><td>2026-12-24</td></tr>
-<tr class="lb-row-click" data-idx="1" tabindex="0" data-search="nemochonk-nano-95b-a7b-preview h385-iq8r-mtp2b-s98k stock radiance 2x r9700 32gb extreme v1-legacy  think:off effort:off off" data-suite="extreme" data-quant="h385-iq8r-mtp2b-s98k" data-backend="radiance" data-cfg="missing" data-hascfg="0" data-local="1" data-pareto="1" data-oc="0" data-model="nemochonk-nano-95b-a7b-preview" data-score="79.17" data-noref="79.17" data-allscore="76.92" data-text="79.17" data-vision="50.0" data-kernel="-1" data-eff="6.44" data-fmt="0.961538" data-tok="11211.02" data-cut="0" data-date="2026-12-23"><td><span class="rank-badge rank-2">2</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>NemoChonk-Nano-95B-A7B-Preview</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill eff-off" title="Thinking / Reasoning Effort: Off">Think: Off</span></div><div class="lb-model-sub"><span class="quant-tag">h385-iq8r-mtp2b-s98k</span><span>radiance · 2x R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>79.17%</strong><span class="lb-score-bar"><span style="width:79.2%"></span></span></div></td><td><span class="lb-noref-same">79.17%</span></td><td><span class="vpill v-hi">50%</span></td><td>96.15%</td><td><span class="eff-chip">6.44</span></td><td title="11211.0 tokens">11.2k</td><td>0/260</td><td><span class="muted">no cfg</span></td><td><span class="pill accent">PARETO</span></td><td>2026-12-23</td></tr>
-<tr class="lb-row-click" data-idx="2" tabindex="0" data-search="nemochonk-nano-95b iq8r nemochonk-nano-95b-iq8r-rtn radiance 2x r9700 32gb extreme v1-legacy  think:high effort:high high" data-suite="extreme" data-quant="IQ8R" data-backend="radiance" data-cfg="lossy" data-hascfg="1" data-local="1" data-pareto="0" data-oc="0" data-model="nemochonk-nano-95b" data-score="69.17" data-noref="69.17" data-allscore="67.69" data-text="69.17" data-vision="50.0" data-kernel="-1" data-eff="3.99" data-fmt="0.834615" data-tok="16343.62" data-cut="61" data-date="2026-12-24"><td><span class="rank-badge rank-3">3</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>NemoChonk-Nano-95B</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill" title="Thinking / Reasoning Effort: High">Think: High</span></div><div class="lb-model-sub"><span class="quant-tag">IQ8R</span><span>radiance · 2x R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>69.17%</strong><span class="lb-score-bar"><span style="width:69.2%"></span></span></div></td><td><span class="lb-noref-same">69.17%</span></td><td><span class="vpill v-hi">50%</span></td><td>83.46%</td><td><span class="eff-chip">3.99</span></td><td title="16343.6 tokens">16.3k</td><td>61/260</td><td><span class="pill neg" title="kv_cache_dtype: fp8">LOSSY</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
-<tr class="lb-row-click" data-idx="3" tabindex="0" data-search="qwen3.8-next-flash-uncensored iqr-v4 radiance213-native radiance 2xr9700 extreme v1-legacy  think:medium effort:medium medium" data-suite="extreme" data-quant="IQR-V4" data-backend="radiance" data-cfg="lossy" data-hascfg="1" data-local="1" data-pareto="0" data-oc="0" data-model="qwen3.8-next-flash-uncensored" data-score="43.75" data-noref="43.75" data-allscore="46.15" data-text="43.75" data-vision="75.0" data-kernel="-1" data-eff="2.27" data-fmt="0.519231" data-tok="19816.1" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge">4</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>qwen3.8-next-flash-uncensored</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill" title="Thinking / Reasoning Effort: Medium">Think: Medium</span></div><div class="lb-model-sub"><span class="quant-tag">IQR-V4</span><span>radiance · 2xR9700</span><span>· extreme [v1-legacy] (131072)</span></div></div></td><td><div class="lb-score-col"><strong>43.75%</strong><span class="lb-score-bar"><span style="width:43.8%"></span></span></div></td><td><span class="lb-noref-same">43.75%</span></td><td><span class="vpill v-hi">75%</span></td><td>51.92%</td><td><span class="eff-chip">2.27</span></td><td title="19816.1 tokens">19.8k</td><td>0/52</td><td><span class="pill neg" title="tp_wire: wht6; kv_cache_dtype: i8">LOSSY</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
-<tr class="lb-row-click" data-idx="4" tabindex="0" data-search="qwen4-35b-a3b iq4r-v4 stock radiance 2x 9700 32gb extreme v1-legacy " data-suite="extreme" data-quant="IQ4R-V4" data-backend="radiance" data-cfg="missing" data-hascfg="0" data-local="1" data-pareto="0" data-oc="0" data-model="qwen4-35b-a3b" data-score="35.83" data-noref="35.83" data-allscore="40.0" data-text="35.83" data-vision="90.0" data-kernel="-1" data-eff="1.3" data-fmt="0.342308" data-tok="30412.61" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge">5</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>Qwen4-35B-A3B</strong> <span class="loc-badge">LOCAL</span></div><div class="lb-model-sub"><span class="quant-tag">IQ4R-V4</span><span>radiance · 2x 9700 32Gb</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>35.83%</strong><span class="lb-score-bar"><span style="width:35.8%"></span></span></div></td><td><span class="lb-noref-same">35.83%</span></td><td><span class="vpill v-hi">90%</span></td><td>34.23%</td><td><span class="eff-chip">1.30</span></td><td title="30412.6 tokens">30.4k</td><td>0/260</td><td><span class="muted">no cfg</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
-<tr class="lb-row-click is-oc" data-idx="5" tabindex="0" data-search="qwen4-35b-a3b iq6r opencast-v58b radiance 4x radeon ai pro r9700 32gb (210w/-70mv, tp4) extreme v1-legacy opencast v58b think:xhigh effort:xhigh xhigh" data-suite="extreme" data-quant="IQ6R" data-backend="radiance" data-cfg="lossless" data-hascfg="1" data-local="1" data-pareto="0" data-oc="1" data-model="qwen4-35b-a3b" data-score="23.33" data-noref="23.33" data-allscore="25.38" data-text="23.33" data-vision="50.0" data-kernel="-1" data-eff="1.59" data-fmt="0.534615" data-tok="15278.43" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge">6</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>Qwen4-35B-A3B</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill eff-hi" title="Thinking / Reasoning Effort: XHigh">Think: XHigh</span><span class="oc-badge">⚡ OpenCAST v58b</span></div><div class="lb-model-sub"><span class="quant-tag">IQ6R</span><span>radiance · 4x Radeon AI PRO R9700 32GB (210W/-70mV, TP4)</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>23.33%</strong><span class="lb-score-bar is-oc"><span style="width:23.3%"></span></span></div></td><td><span class="lb-noref-same">23.33%</span></td><td><span class="vpill v-hi">50%</span></td><td>53.46%</td><td><span class="eff-chip">1.59</span></td><td title="15278.4 tokens">15.3k</td><td>0/260</td><td><span class="pill pos" title="SHA-256: 925d32e1f3a3f9f0c381b00484845eea3a66f80639662325b801c1bf420fd691">LOSSLESS</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
-<tr class="lb-row-click" data-idx="6" tabindex="0" data-search="qwen4-35b-a3b-fitq fitq saber-w8i-kvint8-dflash2 saber 2x radeon ai pro r9700 32gb extreme v1-legacy  think:high effort:high high" data-suite="extreme" data-quant="FITQ" data-backend="saber" data-cfg="lossy" data-hascfg="1" data-local="1" data-pareto="0" data-oc="0" data-model="qwen4-35b-a3b-fitq" data-score="15.83" data-noref="15.83" data-allscore="18.46" data-text="15.83" data-vision="50.0" data-kernel="-1" data-eff="1.1" data-fmt="0.426923" data-tok="16181.58" data-cut="82" data-date="2026-12-24"><td><span class="rank-badge">7</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>Qwen4-35B-A3B-FITQ</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill" title="Thinking / Reasoning Effort: High">Think: High</span></div><div class="lb-model-sub"><span class="quant-tag">FITQ</span><span>saber · 2x Radeon AI PRO R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>15.83%</strong><span class="lb-score-bar"><span style="width:15.8%"></span></span></div></td><td><span class="lb-noref-same">15.83%</span></td><td><span class="vpill v-hi">50%</span></td><td>42.69%</td><td><span class="eff-chip">1.10</span></td><td title="16181.6 tokens">16.2k</td><td>82/260</td><td><span class="pill neg" title="hc_quant: e4m3; kv_dtype: int8">LOSSY</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
+<tr class="lb-row-click" data-idx="0" tabindex="0" data-search="museglimmer-1.5-30b-ktq ktq-h750-iq8r stock radiance 2x r9700 32gb extreme v1-legacy  nocap uncapped" data-suite="extreme" data-quant="KTQ-h750-iq8r" data-backend="radiance" data-cfg="missing" data-hascfg="0" data-local="1" data-pareto="1" data-oc="0" data-model="museglimmer-1.5-30b-ktq" data-score="82.5" data-noref="82.5" data-allscore="80.0" data-text="82.5" data-vision="50.0" data-kernel="-1" data-eff="3.93" data-fmt="0.892308" data-tok="19831.03" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge rank-1">1</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>museglimmer-1.5-30b-ktq</strong> <span class="loc-badge">LOCAL</span></div><div class="lb-model-sub"><span class="quant-tag">KTQ-h750-iq8r</span><span>radiance · 2x R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>82.50%</strong><span class="lb-score-bar"><span style="width:82.5%"></span></span></div></td><td><span class="lb-noref-same">82.50%</span></td><td><span class="vpill v-hi">50%</span></td><td>89.23%</td><td><span class="eff-chip">3.93</span></td><td title="19831.0 tokens">19.8k</td><td>0/260</td><td><span class="muted">no cfg</span></td><td><span class="pill accent">PARETO</span></td><td>2026-12-24</td></tr>
+<tr class="lb-row-click" data-idx="1" tabindex="0" data-search="nemochonk-nano-95b-a7b-preview h385-iq8r-mtp2b-s98k stock radiance 2x r9700 32gb extreme v1-legacy  think:off effort:off off nocap uncapped" data-suite="extreme" data-quant="h385-iq8r-mtp2b-s98k" data-backend="radiance" data-cfg="missing" data-hascfg="0" data-local="1" data-pareto="1" data-oc="0" data-model="nemochonk-nano-95b-a7b-preview" data-score="79.17" data-noref="79.17" data-allscore="76.92" data-text="79.17" data-vision="50.0" data-kernel="-1" data-eff="6.44" data-fmt="0.961538" data-tok="11211.02" data-cut="0" data-date="2026-12-23"><td><span class="rank-badge rank-2">2</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>NemoChonk-Nano-95B-A7B-Preview</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill eff-off" title="Thinking / Reasoning Effort: Off">Think: Off</span></div><div class="lb-model-sub"><span class="quant-tag">h385-iq8r-mtp2b-s98k</span><span>radiance · 2x R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>79.17%</strong><span class="lb-score-bar"><span style="width:79.2%"></span></span></div></td><td><span class="lb-noref-same">79.17%</span></td><td><span class="vpill v-hi">50%</span></td><td>96.15%</td><td><span class="eff-chip">6.44</span></td><td title="11211.0 tokens">11.2k</td><td>0/260</td><td><span class="muted">no cfg</span></td><td><span class="pill accent">PARETO</span></td><td>2026-12-23</td></tr>
+<tr class="lb-row-click" data-idx="2" tabindex="0" data-search="nemochonk-nano-95b iq8r nemochonk-nano-95b-iq8r-rtn radiance 2x r9700 32gb extreme v1-legacy  think:high effort:high high nocap uncapped" data-suite="extreme" data-quant="IQ8R" data-backend="radiance" data-cfg="lossy" data-hascfg="1" data-local="1" data-pareto="0" data-oc="0" data-model="nemochonk-nano-95b" data-score="69.17" data-noref="69.17" data-allscore="67.69" data-text="69.17" data-vision="50.0" data-kernel="-1" data-eff="3.99" data-fmt="0.834615" data-tok="16343.62" data-cut="61" data-date="2026-12-24"><td><span class="rank-badge rank-3">3</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>NemoChonk-Nano-95B</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill" title="Thinking / Reasoning Effort: High">Think: High</span></div><div class="lb-model-sub"><span class="quant-tag">IQ8R</span><span>radiance · 2x R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>69.17%</strong><span class="lb-score-bar"><span style="width:69.2%"></span></span></div></td><td><span class="lb-noref-same">69.17%</span></td><td><span class="vpill v-hi">50%</span></td><td>83.46%</td><td><span class="eff-chip">3.99</span></td><td title="16343.6 tokens">16.3k</td><td>61/260</td><td><span class="pill neg" title="kv_cache_dtype: fp8">LOSSY</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
+<tr class="lb-row-click" data-idx="3" tabindex="0" data-search="qwen3.8-next-flash-uncensored iqr-v4 radiance213-native radiance 2xr9700 extreme v1-legacy  think:medium effort:medium medium cap capped cap:128k 128k 131072" data-suite="extreme" data-quant="IQR-V4" data-backend="radiance" data-cfg="lossy" data-hascfg="1" data-local="1" data-pareto="0" data-oc="0" data-model="qwen3.8-next-flash-uncensored" data-score="43.75" data-noref="43.75" data-allscore="46.15" data-text="43.75" data-vision="75.0" data-kernel="-1" data-eff="2.27" data-fmt="0.519231" data-tok="19816.1" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge">4</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>qwen3.8-next-flash-uncensored</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill" title="Thinking / Reasoning Effort: Medium">Think: Medium</span> <span class="cap-pill" title="Per-turn output token cap active: 131,072 tokens/turn; 0 cutoffs">Cap: 128k</span></div><div class="lb-model-sub"><span class="quant-tag">IQR-V4</span><span>radiance · 2xR9700</span><span>· extreme [v1-legacy] (131072)</span></div></div></td><td><div class="lb-score-col"><strong>43.75%</strong><span class="lb-score-bar"><span style="width:43.8%"></span></span></div></td><td><span class="lb-noref-same">43.75%</span></td><td><span class="vpill v-hi">75%</span></td><td>51.92%</td><td><span class="eff-chip">2.27</span></td><td title="19816.1 tokens">19.8k</td><td>0/52</td><td><span class="pill neg" title="tp_wire: wht6; kv_cache_dtype: i8">LOSSY</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
+<tr class="lb-row-click" data-idx="4" tabindex="0" data-search="qwen4-35b-a3b iq4r-v4 stock radiance 2x 9700 32gb extreme v1-legacy  nocap uncapped" data-suite="extreme" data-quant="IQ4R-V4" data-backend="radiance" data-cfg="missing" data-hascfg="0" data-local="1" data-pareto="0" data-oc="0" data-model="qwen4-35b-a3b" data-score="35.83" data-noref="35.83" data-allscore="40.0" data-text="35.83" data-vision="90.0" data-kernel="-1" data-eff="1.3" data-fmt="0.342308" data-tok="30412.61" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge">5</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>Qwen4-35B-A3B</strong> <span class="loc-badge">LOCAL</span></div><div class="lb-model-sub"><span class="quant-tag">IQ4R-V4</span><span>radiance · 2x 9700 32Gb</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>35.83%</strong><span class="lb-score-bar"><span style="width:35.8%"></span></span></div></td><td><span class="lb-noref-same">35.83%</span></td><td><span class="vpill v-hi">90%</span></td><td>34.23%</td><td><span class="eff-chip">1.30</span></td><td title="30412.6 tokens">30.4k</td><td>0/260</td><td><span class="muted">no cfg</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
+<tr class="lb-row-click is-oc" data-idx="5" tabindex="0" data-search="qwen4-35b-a3b iq6r opencast-v58b radiance 4x radeon ai pro r9700 32gb (210w/-70mv, tp4) extreme v1-legacy opencast v58b think:xhigh effort:xhigh xhigh nocap uncapped" data-suite="extreme" data-quant="IQ6R" data-backend="radiance" data-cfg="lossless" data-hascfg="1" data-local="1" data-pareto="0" data-oc="1" data-model="qwen4-35b-a3b" data-score="23.33" data-noref="23.33" data-allscore="25.38" data-text="23.33" data-vision="50.0" data-kernel="-1" data-eff="1.59" data-fmt="0.534615" data-tok="15278.43" data-cut="0" data-date="2026-12-24"><td><span class="rank-badge">6</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>Qwen4-35B-A3B</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill eff-hi" title="Thinking / Reasoning Effort: XHigh">Think: XHigh</span><span class="oc-badge">⚡ OpenCAST v58b</span></div><div class="lb-model-sub"><span class="quant-tag">IQ6R</span><span>radiance · 4x Radeon AI PRO R9700 32GB (210W/-70mV, TP4)</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>23.33%</strong><span class="lb-score-bar is-oc"><span style="width:23.3%"></span></span></div></td><td><span class="lb-noref-same">23.33%</span></td><td><span class="vpill v-hi">50%</span></td><td>53.46%</td><td><span class="eff-chip">1.59</span></td><td title="15278.4 tokens">15.3k</td><td>0/260</td><td><span class="pill pos" title="SHA-256: 925d32e1f3a3f9f0c381b00484845eea3a66f80639662325b801c1bf420fd691">LOSSLESS</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
+<tr class="lb-row-click" data-idx="6" tabindex="0" data-search="qwen4-35b-a3b-fitq fitq saber-w8i-kvint8-dflash2 saber 2x radeon ai pro r9700 32gb extreme v1-legacy  think:high effort:high high nocap uncapped" data-suite="extreme" data-quant="FITQ" data-backend="saber" data-cfg="lossy" data-hascfg="1" data-local="1" data-pareto="0" data-oc="0" data-model="qwen4-35b-a3b-fitq" data-score="15.83" data-noref="15.83" data-allscore="18.46" data-text="15.83" data-vision="50.0" data-kernel="-1" data-eff="1.1" data-fmt="0.426923" data-tok="16181.58" data-cut="82" data-date="2026-12-24"><td><span class="rank-badge">7</span></td><td class="left"><div class="lb-model-cell"><div class="lb-model-top"><strong>Qwen4-35B-A3B-FITQ</strong> <span class="loc-badge">LOCAL</span> <span class="effort-pill" title="Thinking / Reasoning Effort: High">Think: High</span></div><div class="lb-model-sub"><span class="quant-tag">FITQ</span><span>saber · 2x Radeon AI PRO R9700 32GB</span><span>· extreme [v1-legacy] (no cap)</span></div></div></td><td><div class="lb-score-col"><strong>15.83%</strong><span class="lb-score-bar"><span style="width:15.8%"></span></span></div></td><td><span class="lb-noref-same">15.83%</span></td><td><span class="vpill v-hi">50%</span></td><td>42.69%</td><td><span class="eff-chip">1.10</span></td><td title="16181.6 tokens">16.2k</td><td>82/260</td><td><span class="pill neg" title="hc_quant: e4m3; kv_dtype: int8">LOSSY</span></td><td><span class="pill">dominated</span></td><td>2026-12-24</td></tr>
 </tbody></table></div></div>
 <div class="lb-dyn-panel hidden" id="lb-panel-dyn"></div>
 <div id="lb-chart" style="display:none"></div>
@@ -1183,6 +1197,7 @@ reasoning_effort = &quot;high&quot;
   const fQuant = document.getElementById('lb-quant');
   const fBack = document.getElementById('lb-backend');
   const fCfg = document.getElementById('lb-config');
+  const fCap = document.getElementById('lb-cap');
   const fPareto = document.getElementById('lb-pareto');
   const fOc = document.getElementById('lb-oc-only');
   const fZoom = document.getElementById('lb-pareto-zoom');
@@ -1381,6 +1396,29 @@ reasoning_effort = &quot;high&quot;
     const cls = (low === 'max' || low === 'xhigh') ? 'effort-pill eff-hi' : (low === 'off' ? 'effort-pill eff-off' : 'effort-pill');
     return ' <span class="' + cls + '" title="Thinking / Reasoning Effort: ' + esc(eff) + '">Think: ' + esc(eff) + '</span>';
   }
+  function fmtCapShort(mt) {
+    if (mt == null || typeof mt === 'boolean') return null;
+    const n = Number(mt);
+    if (!isFinite(n) || n <= 0) return null;
+    if (n >= 1024 && n % 1024 === 0) return (n / 1024) + 'k';
+    if (n >= 1000 && n % 1000 === 0) return (n / 1000) + 'k';
+    if (n >= 1024) return (n / 1024).toFixed(1) + 'k';
+    return String(Math.round(n));
+  }
+  function isCapWarn(e) {
+    const mt = e && e.max_tokens;
+    if (mt == null || mt <= 0) return false;
+    const cuts = Number((e.overall || {}).cutoffs || 0);
+    return mt < 131072 || cuts > 0;
+  }
+  function capPillHtml(e) {
+    const short = fmtCapShort(e && e.max_tokens);
+    if (!short) return '';
+    const warn = isCapWarn(e);
+    const cuts = Number((e.overall || {}).cutoffs || 0);
+    const tip = 'Per-turn output token cap active: ' + Number(e.max_tokens).toLocaleString('en-US') + ' tokens/turn; ' + cuts + ' cutoff(s)';
+    return ' <span class="cap-pill' + (warn ? ' cap-warn' : '') + '" title="' + esc(tip) + '">Cap: ' + esc(short) + '</span>';
+  }
   function aaBaseModel(e) { return aaModelParts(e).base; }
   function aaEffort(e) { return aaModelParts(e).effort; }
   function aaCompactQuant(rawQuant) {
@@ -1562,17 +1600,24 @@ reasoning_effort = &quot;high&quot;
         ? row.pts.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
         : (n <= 13 ? Math.round(row.pts).toLocaleString('en-US') : String(Math.round(row.pts)));
       const effTxt = n <= 8 ? row.eff.toFixed(2) : row.eff.toFixed(1);
+      const capShort = fmtCapShort(row.e.max_tokens);
+      const capWarn = isCapWarn(row.e);
       const tip = aaRunLabel(row.e, false) + ' · Total Points: ' + fmtPts(row.pts, ptsMax) +
         ' · Token Efficiency: ' + row.eff.toFixed(2) + ' · Mean Tokens: ' + fmtTok(row.tok) +
+        (capShort ? (' · Token Cap: ' + capShort + '/turn') : ' · Uncapped') +
         (row.e._pareto ? ' · Pareto-optimal' : '');
 
       const closeY = slot < 120 && Math.abs(yPts - yEff) < (ptsFont + 6);
       const xPtsLbl = closeY ? (xPtsC - valNudge) : xPtsC;
       const xEffLbl = closeY ? (xEffC + valNudge) : xEffC;
       const valGap = n <= 9 ? 7 : 5;
+      const capStripe = capShort
+        ? '<rect x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + Math.min(4, hPts).toFixed(2) + '" rx="1" fill="' + (capWarn ? 'var(--cap-warn-bar)' : 'var(--muted)') + '" opacity="' + (capWarn ? '0.96' : '0.62') + '"/>'
+        : '';
       svg += '<g class="v5-hero-group lb-click" data-idx="' + row.e._idx + '" data-hidx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (cx - slot / 2).toFixed(2) + '" y="' + top + '" width="' + slot.toFixed(2) + '" height="' + (h - top) + '" fill="transparent"/>' +
         '<rect class="aa-bar-rect v5-hero-pts-bar" x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + hPts.toFixed(2) + '" rx="' + barRx + '" fill="' + row.provider.color + '"/>' +
+        capStripe +
         '<text class="v5-hero-val-pts" x="' + xPtsLbl.toFixed(2) + '" y="' + Math.max(44, yPts - valGap).toFixed(2) + '" style="font-size:' + ptsFont + 'px" text-anchor="middle">' + ptsTxt + '</text>' +
         '<rect x="' + xEffL.toFixed(2) + '" y="' + rectYEff.toFixed(2) + '" width="' + wEff.toFixed(2) + '" height="' + hEff.toFixed(2) + '" rx="' + barRx + '" fill="url(#v5-hatch-' + esc(row.provider.key) + ')" stroke="' + row.provider.color + '" stroke-width="' + strokeEff + '"/>' +
         '<text class="v5-hero-val-eff" x="' + xEffLbl.toFixed(2) + '" y="' + Math.max(44, yEff - valGap).toFixed(2) + '" style="font-size:' + effFont + 'px" text-anchor="middle">' + effTxt + '</text>';
@@ -1582,27 +1627,36 @@ reasoning_effort = &quot;high&quot;
         const dispModel = cleanModel.length > maxModelChars ? cleanModel.slice(0, maxModelChars - 1) + '…' : cleanModel;
         const shortQ = aaCompactQuant(row.e.quantization);
         const tokPart = fmtTok(row.tok);
+        const capExtra = capShort ? (' · Cap ' + capShort) : '';
         const paretoExtra = row.e._pareto ? ' · Pareto' : '';
         let subMeta = shortQ + ' · ' + tokPart + ' tok';
-        if (subMeta.length + paretoExtra.length > maxSubChars) subMeta = shortQ + ' · ' + tokPart;
-        const availMeta = Math.max(8, maxSubChars - paretoExtra.length);
+        if (subMeta.length + capExtra.length + paretoExtra.length > maxSubChars) subMeta = shortQ + ' · ' + tokPart;
+        const availMeta = Math.max(8, maxSubChars - capExtra.length - paretoExtra.length);
         if (subMeta.length > availMeta) subMeta = subMeta.slice(0, availMeta - 1) + '…';
         svg += '<text class="v5-hero-lbl" x="' + cx.toFixed(2) + '" y="' + (baseline + 20) + '" style="font-size:' + lblFont + 'px" text-anchor="middle">' + esc(dispModel) + '</text>' +
           '<text class="v5-hero-sub" x="' + cx.toFixed(2) + '" y="' + (baseline + 35) + '" style="font-size:' + subFont + 'px" text-anchor="middle">' + esc(subMeta) +
+          (capShort ? ' · <tspan fill="' + (capWarn ? 'var(--cap-warn)' : 'var(--muted)') + '" font-weight="650">Cap ' + esc(capShort) + '</tspan>' : '') +
           (row.e._pareto ? ' · <tspan fill="var(--pos)" font-weight="650">Pareto</tspan>' : '') + '</text>';
       } else {
         const labelY = baseline + 13;
+        const capTag = capShort ? (' [' + capShort + ']') : '';
+        const maxBase = Math.max(10, maxRotChars - capTag.length);
         let rotLbl = aaRunLabel(row.e, true);
-        if (rotLbl.length > maxRotChars) rotLbl = rotLbl.slice(0, maxRotChars - 1) + '…';
-        svg += '<text class="aa-bar-label" x="' + cx.toFixed(2) + '" y="' + labelY + '" style="font-size:' + rotFont + 'px" text-anchor="end" transform="rotate(' + rotAngle + ' ' + cx.toFixed(2) + ' ' + labelY + ')">' + esc(rotLbl) + '</text>';
+        if (rotLbl.length > maxBase) rotLbl = rotLbl.slice(0, maxBase - 1) + '…';
+        svg += '<text class="aa-bar-label" x="' + cx.toFixed(2) + '" y="' + labelY + '" style="font-size:' + rotFont + 'px" text-anchor="end" transform="rotate(' + rotAngle + ' ' + cx.toFixed(2) + ' ' + labelY + ')">' + esc(rotLbl) +
+          (capShort ? '<tspan fill="' + (capWarn ? 'var(--cap-warn)' : 'var(--muted)') + '" font-weight="650">' + esc(capTag) + '</tspan>' : '') + '</text>';
       }
       svg += '</g>';
     });
     svg += '</svg>';
 
+    const anyCapped = rows.some(r => !!fmtCapShort(r.e.max_tokens));
     let leg = '<div class="aa-legend">';
     leg += '<span class="aa-leg-item"><span class="aa-leg-solid"></span><strong>Total Points</strong> <span class="muted">(left, 0–' + ptsMax.toLocaleString('en-US') + ')</span></span>';
     leg += '<span class="aa-leg-item"><span class="aa-leg-hatch"></span><strong>Token Efficiency</strong> <span class="muted">(right, Score ÷ (1 + tok/1,024))</span></span>';
+    if (anyCapped) {
+      leg += '<span class="aa-leg-item" title="Runs with an active max_tokens per-turn limit show a top bar accent and [cap] tag (amber when <128k or cutoffs > 0)"><span class="aa-leg-cap"></span><span class="muted">Token cap active</span></span>';
+    }
     leg += '<span class="aa-leg-sep" aria-hidden="true"></span>';
     seenProviders.forEach(prov => {
       leg += '<span class="aa-leg-item"><span class="aa-leg-dot" style="background:' + prov.color + '"></span>' + esc(prov.name) + '</span>';
@@ -2306,17 +2360,27 @@ reasoning_effort = &quot;high&quot;
       const rectY = plotVal === 0 ? baseline - 1 : y;
       const rectH = plotVal === 0 ? 1 : Math.max(2, baseline - y);
       const provider = getAAProvider(row.e);
+      const capShort = fmtCapShort(row.e.max_tokens);
+      const capWarn = isCapWarn(row.e);
       const tipVal = isPointsSuite ? (aaFormatValue(row.value) + effUnit) : (aaFormatValue(row.value) + unit);
-      const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + tipVal + (row.n ? ' · n=' + row.n : '');
+      const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + tipVal +
+        (capShort ? (' · Cap: ' + capShort + '/turn') : ' · Uncapped') + (row.n ? ' · n=' + row.n : '');
       const barTxt = (isPointsSuite && (bench.kind === 'overall' || bench.kind === 'category')) ? String(Math.round(displayValue)) : displayValue.toFixed(1);
       const labelY = baseline + 13;
+      const capTag = capShort ? (' [' + capShort + ']') : '';
+      const maxBase = Math.max(10, maxLblChars - capTag.length);
       let runLbl = aaRunLabel(row.e, true);
-      if (runLbl.length > maxLblChars) runLbl = runLbl.slice(0, maxLblChars - 1) + '…';
+      if (runLbl.length > maxBase) runLbl = runLbl.slice(0, maxBase - 1) + '…';
+      const capStripe = capShort
+        ? '<rect x="' + (x - barW / 2).toFixed(2) + '" y="' + rectY.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + Math.min(3.5, rectH).toFixed(2) + '" rx="1" fill="' + (capWarn ? 'var(--cap-warn-bar)' : 'var(--muted)') + '" opacity="' + (capWarn ? '0.96' : '0.6') + '"/>'
+        : '';
       svg += '<g class="aa-bar lb-click" data-idx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (x - slot / 2) + '" y="' + top + '" width="' + slot + '" height="' + (baseline - top + 8) + '" fill="transparent"/>' +
         '<rect class="aa-bar-rect" x="' + (x - barW / 2).toFixed(2) + '" y="' + rectY.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + rectH.toFixed(2) + '" rx="2" fill="' + provider.color + '"/>' +
+        capStripe +
         '<text class="aa-bar-value" x="' + x.toFixed(2) + '" y="' + valueY.toFixed(2) + '" style="font-size:' + valFont + 'px" text-anchor="middle">' + barTxt + '</text>' +
-        '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" style="font-size:' + lblFont + 'px" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(runLbl) + '</text></g>';
+        '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" style="font-size:' + lblFont + 'px" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(runLbl) +
+        (capShort ? '<tspan fill="' + (capWarn ? 'var(--cap-warn)' : 'var(--muted)') + '" font-weight="650">' + esc(capTag) + '</tspan>' : '') + '</text></g>';
     });
     svg += '</svg>';
     return '<section class="aa-chart-card' + (bench.featured ? ' aa-chart-featured' : '') + '">' + head + '<div class="aa-chart-scroll">' + svg + '</div></section>';
@@ -2354,7 +2418,7 @@ reasoning_effort = &quot;high&quot;
         const checked = selected.has(id);
         const secondary = String(e.backend || '') + ' · ' + String(e.label || '');
         return '<label class="aa-run-item"><input type="checkbox" data-aa-run="' + id + '"' + (checked ? ' checked' : '') + ' aria-label="' + esc(aaRunLabel(e, false)) + '">' +
-          '<span class="aa-run-copy"><span class="aa-run-primary">' + esc(aaEffort(e) + ' · ' + String(e.quantization || 'API')) + '</span>' +
+          '<span class="aa-run-copy"><span class="aa-run-primary">' + esc(aaEffort(e) + ' · ' + String(e.quantization || 'API')) + capPillHtml(e) + '</span>' +
           '<span class="aa-run-secondary" title="' + esc(secondary) + '">' + esc(secondary) + '</span></span></label>';
       }).join('');
       return html + '</div></section>';
@@ -2563,7 +2627,7 @@ reasoning_effort = &quot;high&quot;
     if (fSort) fSort.style.display = currentView === 'aa' ? 'none' : '';
     const term = (q && q.value || '').trim().toLowerCase();
     const s = fSuite ? fSuite.value : '', qt = fQuant ? fQuant.value : '', bk = fBack ? fBack.value : '';
-    const cf = fCfg ? fCfg.value : '', po = !!(fPareto && fPareto.checked), ocOnly = !!(fOc && fOc.checked);
+    const cf = fCfg ? fCfg.value : '', capF = fCap ? fCap.value : '', po = !!(fPareto && fPareto.checked), ocOnly = !!(fOc && fOc.checked);
     const sortKey = activeSortKey;
     const dir = activeSortDir;
     const getVal = e => {
@@ -2595,14 +2659,19 @@ reasoning_effort = &quot;high&quot;
       return String(va).localeCompare(String(vb)) * dir;
     };
     const cfgMatch = (status, hasCfg) => (!cf || (cf === 'with' && hasCfg) || (cf === status));
+    const capMatch = (mt) => (!capF || (capF === 'uncapped' && (mt == null || mt <= 0)) || (capF === 'capped' && mt != null && mt > 0) || (capF === 'tight' && mt != null && mt > 0 && mt < 131072));
     const scopeMatch = (isLocal) => (currentScope === 'all' || (currentScope === 'local' && isLocal) || (currentScope === 'api' && !isLocal));
     const baseFiltered = allData.filter(e => {
-      const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite + ' ' + ((e._oc && e._oc.tag) || '')).toLowerCase();
+      const capS = fmtCapShort(e.max_tokens);
+      const capHay = capS ? (' cap capped cap:' + capS + ' ' + capS + ' ' + e.max_tokens) : ' nocap uncapped';
+      const effHay = (e.reasoning_effort || e._effort) ? (' ' + (e.reasoning_effort || e._effort) + ' think:' + (e.reasoning_effort || e._effort)) : '';
+      const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite + ' ' + ((e._oc && e._oc.tag) || '') + effHay + capHay).toLowerCase();
       const ci = e._config_info || {status: 'missing', has_config: false};
       const isLoc = String(e.quantization || '').toUpperCase() !== 'API';
       return (!term || hay.includes(term))
         && (!s || e.suite === s) && (!qt || e.quantization === qt)
         && (!bk || e.backend === bk) && cfgMatch(ci.status, !!ci.has_config)
+        && capMatch(e.max_tokens)
         && scopeMatch(isLoc)
         && (!ocOnly || (e._oc && e._oc.is_oc));
     });
@@ -2681,7 +2750,7 @@ reasoning_effort = &quot;high&quot;
     }
     if (chartBox) chartBox.style.display = 'none';
   }
-  [q, fSuite, fQuant, fBack, fCfg, fPareto, fOc, fZoom].forEach(el => {
+  [q, fSuite, fQuant, fBack, fCfg, fCap, fPareto, fOc, fZoom].forEach(el => {
     if (el) el.addEventListener(el.type === 'search' ? 'input' : 'change', apply);
   });
   if (fSort) {
@@ -2747,6 +2816,7 @@ reasoning_effort = &quot;high&quot;
       ocBadgeHtml(e, true) +
       deltaHtml(e) +
       effortPillHtml(e) +
+      capPillHtml(e) +
       '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
       verPill +
       (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
@@ -2758,10 +2828,12 @@ reasoning_effort = &quot;high&quot;
       .filter(k => sampObj && sampObj[k] != null)
       .map(k => (k === 'temperature' ? 'temp' : k) + '=' + sampObj[k])
       .join(' · ');
+    const capMetaVal = e.max_tokens ? (Number(e.max_tokens).toLocaleString('en-US') + ' tok/turn (capped)') : 'Uncapped (no cap)';
     const metaParts = [
       '<strong>Backend:</strong> ' + esc(e.backend),
       '<strong>Label:</strong> ' + esc(e.label),
       '<strong>Hardware:</strong> ' + esc(e.hardware),
+      '<strong>Token Cap:</strong> ' + esc(capMetaVal),
       '<strong>Thinking:</strong> ' + esc(effVal === 'Default' ? 'Default (unspecified)' : effVal),
       '<strong>Date:</strong> ' + esc(e.date),
     ];

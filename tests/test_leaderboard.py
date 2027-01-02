@@ -1060,6 +1060,33 @@ class TestLeaderboard(unittest.TestCase):
         self.assertIn("<strong>Thinking:</strong>", html)
         self.assertIn("<strong>Sampling:</strong>", html)
 
+    def test_token_cap_badges_and_filter_rendering(self):
+        uncapped = _sample("Uncapped-Model", "KTQ-m382", "v5", 50.0, 20000.0)
+        uncapped["max_tokens"] = None
+        uncapped["overall"]["scoring_mode"] = "points"
+        uncapped["overall"]["total_points"] = 1500.0
+        uncapped["overall"]["max_points"] = 3000
+        tight_cap = _sample("Tight-Cap-Model", "KTQ-m545", "v5", 30.0, 15000.0)
+        tight_cap["max_tokens"] = 32768
+        tight_cap["overall"]["cutoffs"] = 4
+        tight_cap["overall"]["scoring_mode"] = "points"
+        tight_cap["overall"]["total_points"] = 900.0
+        tight_cap["overall"]["max_points"] = 3000
+        default_cap = _sample("Default-Cap-Model", "API", "v5", 60.0, 25000.0)
+        default_cap["max_tokens"] = 131072
+        default_cap["overall"]["scoring_mode"] = "points"
+        default_cap["overall"]["total_points"] = 1800.0
+        default_cap["overall"]["max_points"] = 3000
+
+        html = render_leaderboard_html([uncapped, tight_cap, default_cap])
+        self.assertIn('id="lb-cap"', html)
+        self.assertIn('<span class="cap-pill cap-warn"', html)
+        self.assertIn(">Cap: 32k</span>", html)
+        self.assertIn('<span class="cap-pill"', html)
+        self.assertIn(">Cap: 128k</span>", html)
+        self.assertIn("Token cap active", html)
+        self.assertIn("<strong>Token Cap:</strong>", html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -937,6 +937,35 @@ def _effort_pill_html(eff: str | None) -> str:
     return f' <span class="{cls}" title="Thinking / Reasoning Effort: {escape(lbl)}">Think: {escape(lbl)}</span>'
 
 
+def _fmt_cap_short(mt) -> str | None:
+    if mt is None or isinstance(mt, bool):
+        return None
+    try:
+        n = int(mt)
+    except (TypeError, ValueError):
+        return None
+    if n <= 0:
+        return None
+    if n >= 1024 and n % 1024 == 0:
+        return f"{n // 1024}k"
+    if n >= 1000 and n % 1000 == 0:
+        return f"{n // 1000}k"
+    if n >= 1024:
+        return f"{n / 1024:.1f}k"
+    return str(n)
+
+
+def _cap_pill_html(mt, cutoffs: int = 0) -> str:
+    short = _fmt_cap_short(mt)
+    if not short:
+        return ""
+    is_warn = (int(mt) < 131072) or (int(cutoffs or 0) > 0)
+    cls = "cap-pill cap-warn" if is_warn else "cap-pill"
+    cut_note = f"; {int(cutoffs)} cutoff(s)" if int(cutoffs or 0) > 0 else "; 0 cutoffs"
+    tip = f"Per-turn output token cap active: {int(mt):,} tokens/turn{cut_note}"
+    return f' <span class="{cls}" title="{escape(tip)}">Cap: {escape(short)}</span>'
+
+
 def analyze_radiance_config(yaml_text: str) -> dict:
     """Backward-compatible wrapper around `analyze_engine_config`."""
     return analyze_engine_config(yaml_text, filename="radiance.yaml")
@@ -1717,6 +1746,7 @@ _LB_EXTRA_CSS = """
   --stripe: #111827; --shadow: 0 1px 2px rgba(16,24,40,0.04); --shadow-lg: 0 6px 18px rgba(16,24,40,0.08);
   --oc: #0f766e; --oc-2: #15803d; --oc-bg: #ecfdf5; --oc-border: #a7f3d0;
   --oc-grad: #0f766e;
+  --cap-warn: #b45309; --cap-warn-bg: #fef3c7; --cap-warn-bar: #d97706;
   --sky: #2563eb; --amber: #374151; --rose: #374151;
   --aa-good-bg: rgba(34,197,94,0.11); --aa-bad-bg: rgba(107,114,128,0.05);
   --aa-bar-stroke: rgba(17,24,39,0.16);
@@ -1735,6 +1765,7 @@ _LB_EXTRA_CSS = """
   --bg: #0f1012; --bg-2: #141518; --card: #16171b; --card-2: #1c1d22;
   --fg: #f3f4f6; --muted: #8a8f98; --border: rgba(255,255,255,0.08); --track: rgba(255,255,255,0.08);
   --accent: #f4f4f5; --accent-2: #a1a1aa; --accent-bg: rgba(255,255,255,0.08); --accent-2-bg: rgba(255,255,255,0.06);
+  --cap-warn: #fbbf24; --cap-warn-bg: rgba(251,191,36,0.14); --cap-warn-bar: #f59e0b;
   --pos: #86efac; --pos-bg: rgba(74,222,128,0.10); --neg: #fca5a5; --neg-bg: rgba(248,113,113,0.10);
   --warn: #a1a1aa; --warn-bg: rgba(255,255,255,0.06); --gold: #e4e4e7; --bronze: #a1a1aa; --neu: #71717a;
   --stripe: #f4f4f5; --shadow: 0 1px 0 rgba(255,255,255,0.03) inset; --shadow-lg: 0 8px 24px rgba(0,0,0,0.45);
@@ -1979,6 +2010,18 @@ body { background: var(--bg); color: var(--fg); }
 }
 .effort-pill.eff-hi { background: color-mix(in srgb, var(--sky) 12%, transparent); color: var(--sky); border-color: color-mix(in srgb, var(--sky) 28%, transparent); }
 .effort-pill.eff-off { opacity: 0.78; }
+.cap-pill {
+  display: inline-block; padding: 1px 6px; border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 650;
+  background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+}
+.cap-pill.cap-warn {
+  background: var(--cap-warn-bg); color: var(--cap-warn);
+  border-color: color-mix(in srgb, var(--cap-warn-bar) 45%, transparent);
+}
+.aa-leg-cap {
+  width: 12px; height: 4px; border-radius: 2px; background: var(--cap-warn-bar); display: inline-block;
+}
 
 /* Inline Score, No-Refusals, Vision & Kernel Speedup Cells */
 .lb-score-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -2246,6 +2289,7 @@ _LB_JS = r"""
   const fQuant = document.getElementById('lb-quant');
   const fBack = document.getElementById('lb-backend');
   const fCfg = document.getElementById('lb-config');
+  const fCap = document.getElementById('lb-cap');
   const fPareto = document.getElementById('lb-pareto');
   const fOc = document.getElementById('lb-oc-only');
   const fZoom = document.getElementById('lb-pareto-zoom');
@@ -2444,6 +2488,29 @@ _LB_JS = r"""
     const cls = (low === 'max' || low === 'xhigh') ? 'effort-pill eff-hi' : (low === 'off' ? 'effort-pill eff-off' : 'effort-pill');
     return ' <span class="' + cls + '" title="Thinking / Reasoning Effort: ' + esc(eff) + '">Think: ' + esc(eff) + '</span>';
   }
+  function fmtCapShort(mt) {
+    if (mt == null || typeof mt === 'boolean') return null;
+    const n = Number(mt);
+    if (!isFinite(n) || n <= 0) return null;
+    if (n >= 1024 && n % 1024 === 0) return (n / 1024) + 'k';
+    if (n >= 1000 && n % 1000 === 0) return (n / 1000) + 'k';
+    if (n >= 1024) return (n / 1024).toFixed(1) + 'k';
+    return String(Math.round(n));
+  }
+  function isCapWarn(e) {
+    const mt = e && e.max_tokens;
+    if (mt == null || mt <= 0) return false;
+    const cuts = Number((e.overall || {}).cutoffs || 0);
+    return mt < 131072 || cuts > 0;
+  }
+  function capPillHtml(e) {
+    const short = fmtCapShort(e && e.max_tokens);
+    if (!short) return '';
+    const warn = isCapWarn(e);
+    const cuts = Number((e.overall || {}).cutoffs || 0);
+    const tip = 'Per-turn output token cap active: ' + Number(e.max_tokens).toLocaleString('en-US') + ' tokens/turn; ' + cuts + ' cutoff(s)';
+    return ' <span class="cap-pill' + (warn ? ' cap-warn' : '') + '" title="' + esc(tip) + '">Cap: ' + esc(short) + '</span>';
+  }
   function aaBaseModel(e) { return aaModelParts(e).base; }
   function aaEffort(e) { return aaModelParts(e).effort; }
   function aaCompactQuant(rawQuant) {
@@ -2625,17 +2692,24 @@ _LB_JS = r"""
         ? row.pts.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
         : (n <= 13 ? Math.round(row.pts).toLocaleString('en-US') : String(Math.round(row.pts)));
       const effTxt = n <= 8 ? row.eff.toFixed(2) : row.eff.toFixed(1);
+      const capShort = fmtCapShort(row.e.max_tokens);
+      const capWarn = isCapWarn(row.e);
       const tip = aaRunLabel(row.e, false) + ' · Total Points: ' + fmtPts(row.pts, ptsMax) +
         ' · Token Efficiency: ' + row.eff.toFixed(2) + ' · Mean Tokens: ' + fmtTok(row.tok) +
+        (capShort ? (' · Token Cap: ' + capShort + '/turn') : ' · Uncapped') +
         (row.e._pareto ? ' · Pareto-optimal' : '');
 
       const closeY = slot < 120 && Math.abs(yPts - yEff) < (ptsFont + 6);
       const xPtsLbl = closeY ? (xPtsC - valNudge) : xPtsC;
       const xEffLbl = closeY ? (xEffC + valNudge) : xEffC;
       const valGap = n <= 9 ? 7 : 5;
+      const capStripe = capShort
+        ? '<rect x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + Math.min(4, hPts).toFixed(2) + '" rx="1" fill="' + (capWarn ? 'var(--cap-warn-bar)' : 'var(--muted)') + '" opacity="' + (capWarn ? '0.96' : '0.62') + '"/>'
+        : '';
       svg += '<g class="v5-hero-group lb-click" data-idx="' + row.e._idx + '" data-hidx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (cx - slot / 2).toFixed(2) + '" y="' + top + '" width="' + slot.toFixed(2) + '" height="' + (h - top) + '" fill="transparent"/>' +
         '<rect class="aa-bar-rect v5-hero-pts-bar" x="' + xPtsL.toFixed(2) + '" y="' + rectYPts.toFixed(2) + '" width="' + wPts.toFixed(2) + '" height="' + hPts.toFixed(2) + '" rx="' + barRx + '" fill="' + row.provider.color + '"/>' +
+        capStripe +
         '<text class="v5-hero-val-pts" x="' + xPtsLbl.toFixed(2) + '" y="' + Math.max(44, yPts - valGap).toFixed(2) + '" style="font-size:' + ptsFont + 'px" text-anchor="middle">' + ptsTxt + '</text>' +
         '<rect x="' + xEffL.toFixed(2) + '" y="' + rectYEff.toFixed(2) + '" width="' + wEff.toFixed(2) + '" height="' + hEff.toFixed(2) + '" rx="' + barRx + '" fill="url(#v5-hatch-' + esc(row.provider.key) + ')" stroke="' + row.provider.color + '" stroke-width="' + strokeEff + '"/>' +
         '<text class="v5-hero-val-eff" x="' + xEffLbl.toFixed(2) + '" y="' + Math.max(44, yEff - valGap).toFixed(2) + '" style="font-size:' + effFont + 'px" text-anchor="middle">' + effTxt + '</text>';
@@ -2645,27 +2719,36 @@ _LB_JS = r"""
         const dispModel = cleanModel.length > maxModelChars ? cleanModel.slice(0, maxModelChars - 1) + '…' : cleanModel;
         const shortQ = aaCompactQuant(row.e.quantization);
         const tokPart = fmtTok(row.tok);
+        const capExtra = capShort ? (' · Cap ' + capShort) : '';
         const paretoExtra = row.e._pareto ? ' · Pareto' : '';
         let subMeta = shortQ + ' · ' + tokPart + ' tok';
-        if (subMeta.length + paretoExtra.length > maxSubChars) subMeta = shortQ + ' · ' + tokPart;
-        const availMeta = Math.max(8, maxSubChars - paretoExtra.length);
+        if (subMeta.length + capExtra.length + paretoExtra.length > maxSubChars) subMeta = shortQ + ' · ' + tokPart;
+        const availMeta = Math.max(8, maxSubChars - capExtra.length - paretoExtra.length);
         if (subMeta.length > availMeta) subMeta = subMeta.slice(0, availMeta - 1) + '…';
         svg += '<text class="v5-hero-lbl" x="' + cx.toFixed(2) + '" y="' + (baseline + 20) + '" style="font-size:' + lblFont + 'px" text-anchor="middle">' + esc(dispModel) + '</text>' +
           '<text class="v5-hero-sub" x="' + cx.toFixed(2) + '" y="' + (baseline + 35) + '" style="font-size:' + subFont + 'px" text-anchor="middle">' + esc(subMeta) +
+          (capShort ? ' · <tspan fill="' + (capWarn ? 'var(--cap-warn)' : 'var(--muted)') + '" font-weight="650">Cap ' + esc(capShort) + '</tspan>' : '') +
           (row.e._pareto ? ' · <tspan fill="var(--pos)" font-weight="650">Pareto</tspan>' : '') + '</text>';
       } else {
         const labelY = baseline + 13;
+        const capTag = capShort ? (' [' + capShort + ']') : '';
+        const maxBase = Math.max(10, maxRotChars - capTag.length);
         let rotLbl = aaRunLabel(row.e, true);
-        if (rotLbl.length > maxRotChars) rotLbl = rotLbl.slice(0, maxRotChars - 1) + '…';
-        svg += '<text class="aa-bar-label" x="' + cx.toFixed(2) + '" y="' + labelY + '" style="font-size:' + rotFont + 'px" text-anchor="end" transform="rotate(' + rotAngle + ' ' + cx.toFixed(2) + ' ' + labelY + ')">' + esc(rotLbl) + '</text>';
+        if (rotLbl.length > maxBase) rotLbl = rotLbl.slice(0, maxBase - 1) + '…';
+        svg += '<text class="aa-bar-label" x="' + cx.toFixed(2) + '" y="' + labelY + '" style="font-size:' + rotFont + 'px" text-anchor="end" transform="rotate(' + rotAngle + ' ' + cx.toFixed(2) + ' ' + labelY + ')">' + esc(rotLbl) +
+          (capShort ? '<tspan fill="' + (capWarn ? 'var(--cap-warn)' : 'var(--muted)') + '" font-weight="650">' + esc(capTag) + '</tspan>' : '') + '</text>';
       }
       svg += '</g>';
     });
     svg += '</svg>';
 
+    const anyCapped = rows.some(r => !!fmtCapShort(r.e.max_tokens));
     let leg = '<div class="aa-legend">';
     leg += '<span class="aa-leg-item"><span class="aa-leg-solid"></span><strong>Total Points</strong> <span class="muted">(left, 0–' + ptsMax.toLocaleString('en-US') + ')</span></span>';
     leg += '<span class="aa-leg-item"><span class="aa-leg-hatch"></span><strong>Token Efficiency</strong> <span class="muted">(right, Score ÷ (1 + tok/1,024))</span></span>';
+    if (anyCapped) {
+      leg += '<span class="aa-leg-item" title="Runs with an active max_tokens per-turn limit show a top bar accent and [cap] tag (amber when <128k or cutoffs > 0)"><span class="aa-leg-cap"></span><span class="muted">Token cap active</span></span>';
+    }
     leg += '<span class="aa-leg-sep" aria-hidden="true"></span>';
     seenProviders.forEach(prov => {
       leg += '<span class="aa-leg-item"><span class="aa-leg-dot" style="background:' + prov.color + '"></span>' + esc(prov.name) + '</span>';
@@ -3369,17 +3452,27 @@ _LB_JS = r"""
       const rectY = plotVal === 0 ? baseline - 1 : y;
       const rectH = plotVal === 0 ? 1 : Math.max(2, baseline - y);
       const provider = getAAProvider(row.e);
+      const capShort = fmtCapShort(row.e.max_tokens);
+      const capWarn = isCapWarn(row.e);
       const tipVal = isPointsSuite ? (aaFormatValue(row.value) + effUnit) : (aaFormatValue(row.value) + unit);
-      const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + tipVal + (row.n ? ' · n=' + row.n : '');
+      const tip = aaRunLabel(row.e, false) + ' · ' + bench.label + ': ' + tipVal +
+        (capShort ? (' · Cap: ' + capShort + '/turn') : ' · Uncapped') + (row.n ? ' · n=' + row.n : '');
       const barTxt = (isPointsSuite && (bench.kind === 'overall' || bench.kind === 'category')) ? String(Math.round(displayValue)) : displayValue.toFixed(1);
       const labelY = baseline + 13;
+      const capTag = capShort ? (' [' + capShort + ']') : '';
+      const maxBase = Math.max(10, maxLblChars - capTag.length);
       let runLbl = aaRunLabel(row.e, true);
-      if (runLbl.length > maxLblChars) runLbl = runLbl.slice(0, maxLblChars - 1) + '…';
+      if (runLbl.length > maxBase) runLbl = runLbl.slice(0, maxBase - 1) + '…';
+      const capStripe = capShort
+        ? '<rect x="' + (x - barW / 2).toFixed(2) + '" y="' + rectY.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + Math.min(3.5, rectH).toFixed(2) + '" rx="1" fill="' + (capWarn ? 'var(--cap-warn-bar)' : 'var(--muted)') + '" opacity="' + (capWarn ? '0.96' : '0.6') + '"/>'
+        : '';
       svg += '<g class="aa-bar lb-click" data-idx="' + row.e._idx + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
         '<rect x="' + (x - slot / 2) + '" y="' + top + '" width="' + slot + '" height="' + (baseline - top + 8) + '" fill="transparent"/>' +
         '<rect class="aa-bar-rect" x="' + (x - barW / 2).toFixed(2) + '" y="' + rectY.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + rectH.toFixed(2) + '" rx="2" fill="' + provider.color + '"/>' +
+        capStripe +
         '<text class="aa-bar-value" x="' + x.toFixed(2) + '" y="' + valueY.toFixed(2) + '" style="font-size:' + valFont + 'px" text-anchor="middle">' + barTxt + '</text>' +
-        '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" style="font-size:' + lblFont + 'px" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(runLbl) + '</text></g>';
+        '<text class="aa-bar-label" x="' + x.toFixed(2) + '" y="' + labelY + '" style="font-size:' + lblFont + 'px" text-anchor="end" transform="rotate(-60 ' + x.toFixed(2) + ' ' + labelY + ')">' + esc(runLbl) +
+        (capShort ? '<tspan fill="' + (capWarn ? 'var(--cap-warn)' : 'var(--muted)') + '" font-weight="650">' + esc(capTag) + '</tspan>' : '') + '</text></g>';
     });
     svg += '</svg>';
     return '<section class="aa-chart-card' + (bench.featured ? ' aa-chart-featured' : '') + '">' + head + '<div class="aa-chart-scroll">' + svg + '</div></section>';
@@ -3417,7 +3510,7 @@ _LB_JS = r"""
         const checked = selected.has(id);
         const secondary = String(e.backend || '') + ' · ' + String(e.label || '');
         return '<label class="aa-run-item"><input type="checkbox" data-aa-run="' + id + '"' + (checked ? ' checked' : '') + ' aria-label="' + esc(aaRunLabel(e, false)) + '">' +
-          '<span class="aa-run-copy"><span class="aa-run-primary">' + esc(aaEffort(e) + ' · ' + String(e.quantization || 'API')) + '</span>' +
+          '<span class="aa-run-copy"><span class="aa-run-primary">' + esc(aaEffort(e) + ' · ' + String(e.quantization || 'API')) + capPillHtml(e) + '</span>' +
           '<span class="aa-run-secondary" title="' + esc(secondary) + '">' + esc(secondary) + '</span></span></label>';
       }).join('');
       return html + '</div></section>';
@@ -3626,7 +3719,7 @@ _LB_JS = r"""
     if (fSort) fSort.style.display = currentView === 'aa' ? 'none' : '';
     const term = (q && q.value || '').trim().toLowerCase();
     const s = fSuite ? fSuite.value : '', qt = fQuant ? fQuant.value : '', bk = fBack ? fBack.value : '';
-    const cf = fCfg ? fCfg.value : '', po = !!(fPareto && fPareto.checked), ocOnly = !!(fOc && fOc.checked);
+    const cf = fCfg ? fCfg.value : '', capF = fCap ? fCap.value : '', po = !!(fPareto && fPareto.checked), ocOnly = !!(fOc && fOc.checked);
     const sortKey = activeSortKey;
     const dir = activeSortDir;
     const getVal = e => {
@@ -3658,14 +3751,19 @@ _LB_JS = r"""
       return String(va).localeCompare(String(vb)) * dir;
     };
     const cfgMatch = (status, hasCfg) => (!cf || (cf === 'with' && hasCfg) || (cf === status));
+    const capMatch = (mt) => (!capF || (capF === 'uncapped' && (mt == null || mt <= 0)) || (capF === 'capped' && mt != null && mt > 0) || (capF === 'tight' && mt != null && mt > 0 && mt < 131072));
     const scopeMatch = (isLocal) => (currentScope === 'all' || (currentScope === 'local' && isLocal) || (currentScope === 'api' && !isLocal));
     const baseFiltered = allData.filter(e => {
-      const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite + ' ' + ((e._oc && e._oc.tag) || '')).toLowerCase();
+      const capS = fmtCapShort(e.max_tokens);
+      const capHay = capS ? (' cap capped cap:' + capS + ' ' + capS + ' ' + e.max_tokens) : ' nocap uncapped';
+      const effHay = (e.reasoning_effort || e._effort) ? (' ' + (e.reasoning_effort || e._effort) + ' think:' + (e.reasoning_effort || e._effort)) : '';
+      const hay = (e.model + ' ' + e.quantization + ' ' + e.label + ' ' + e.backend + ' ' + e.hardware + ' ' + e.suite + ' ' + ((e._oc && e._oc.tag) || '') + effHay + capHay).toLowerCase();
       const ci = e._config_info || {status: 'missing', has_config: false};
       const isLoc = String(e.quantization || '').toUpperCase() !== 'API';
       return (!term || hay.includes(term))
         && (!s || e.suite === s) && (!qt || e.quantization === qt)
         && (!bk || e.backend === bk) && cfgMatch(ci.status, !!ci.has_config)
+        && capMatch(e.max_tokens)
         && scopeMatch(isLoc)
         && (!ocOnly || (e._oc && e._oc.is_oc));
     });
@@ -3744,7 +3842,7 @@ _LB_JS = r"""
     }
     if (chartBox) chartBox.style.display = 'none';
   }
-  [q, fSuite, fQuant, fBack, fCfg, fPareto, fOc, fZoom].forEach(el => {
+  [q, fSuite, fQuant, fBack, fCfg, fCap, fPareto, fOc, fZoom].forEach(el => {
     if (el) el.addEventListener(el.type === 'search' ? 'input' : 'change', apply);
   });
   if (fSort) {
@@ -3810,6 +3908,7 @@ _LB_JS = r"""
       ocBadgeHtml(e, true) +
       deltaHtml(e) +
       effortPillHtml(e) +
+      capPillHtml(e) +
       '<span class="quant-tag">' + esc(e.suite) + ' (' + esc(capLbl) + ')</span>' +
       verPill +
       (e._pareto ? '<span class="pill accent">PARETO</span>' : '<span class="pill">dominated</span>') +
@@ -3821,10 +3920,12 @@ _LB_JS = r"""
       .filter(k => sampObj && sampObj[k] != null)
       .map(k => (k === 'temperature' ? 'temp' : k) + '=' + sampObj[k])
       .join(' · ');
+    const capMetaVal = e.max_tokens ? (Number(e.max_tokens).toLocaleString('en-US') + ' tok/turn (capped)') : 'Uncapped (no cap)';
     const metaParts = [
       '<strong>Backend:</strong> ' + esc(e.backend),
       '<strong>Label:</strong> ' + esc(e.label),
       '<strong>Hardware:</strong> ' + esc(e.hardware),
+      '<strong>Token Cap:</strong> ' + esc(capMetaVal),
       '<strong>Thinking:</strong> ' + esc(effVal === 'Default' ? 'Default (unspecified)' : effVal),
       '<strong>Date:</strong> ' + esc(e.date),
     ];
@@ -4424,7 +4525,16 @@ def render_leaderboard_html(
         '<option value="unknown">Unclassified Config</option>'
         '<option value="missing">No config</option>'
         '</select>'
-        '<select id="lb-sort">'
+        + (
+            '<select id="lb-cap">'
+            '<option value="">All Token Caps</option>'
+            '<option value="uncapped">Uncapped (no cap)</option>'
+            '<option value="capped">Capped only</option>'
+            '<option value="tight">Tight cap (&lt;128k)</option>'
+            '</select>'
+            if any(e.get("max_tokens") for e in ranked) and any(not e.get("max_tokens") for e in ranked) else ""
+        )
+        + '<select id="lb-sort">'
         f'<option value="score:-1">Sort: {"Total Points" if has_points else ("Overall (No Vision)" if has_vision else "Overall Score")} ↓</option>'
         f'{extra_sort_opts}'
         '<option value="eff:-1">Sort: Token-Efficiency ↓</option>'
@@ -4463,6 +4573,8 @@ def render_leaderboard_html(
         loc_badge = ' <span class="loc-badge">LOCAL</span>' if is_local else ""
         ver_txt = str(e.get("suite_version") or default_ver_lbl)
         cap_txt = str(e["max_tokens"]) if e["max_tokens"] else "no cap"
+        cap_short = _fmt_cap_short(e.get("max_tokens"))
+        cap_badge = _cap_pill_html(e.get("max_tokens"), int(ov.get("cutoffs") or 0))
         eff_val = infer_reasoning_effort(
             explicit=e.get("reasoning_effort"),
             cfg_info=ci,
@@ -4474,7 +4586,8 @@ def render_leaderboard_html(
         eff_badge = _effort_pill_html(eff_val)
         samp_val = e.get("sampling") or extract_sampling(cfg_info=ci, notes=e.get("notes"))
         eff_search = f" think:{eff_val} effort:{eff_val} {eff_val}" if eff_val else ""
-        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt} {ocm['tag']}{eff_search}".lower()
+        cap_search = f" cap capped cap:{cap_short} {cap_short} {e['max_tokens']}" if cap_short else " nocap uncapped"
+        search_txt = f"{e['model']} {e['quantization']} {e['label']} {e['backend']} {e['hardware']} {e['suite']} {ver_txt} {ocm['tag']}{eff_search}{cap_search}".lower()
         p_badge = '<span class="pill accent">PARETO</span>' if is_p else '<span class="pill">dominated</span>'
         fmt_val = ov.get("format_accuracy")
         fmt_num = float(fmt_val) if isinstance(fmt_val, (int, float)) and not isinstance(fmt_val, bool) else None
@@ -4543,7 +4656,7 @@ def render_leaderboard_html(
             f'data-date="{escape(str(e["date"]))}"{lang_data_attrs}>'
             f'<td><span class="rank-badge{rcls}">{i}</span></td>'
             f'<td class="left"><div class="lb-model-cell">'
-            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{loc_badge}{eff_badge}{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
+            f'<div class="lb-model-top"><strong>{escape(e["model"])}</strong>{loc_badge}{eff_badge}{cap_badge}{_oc_pill_html(ocm)}{_delta_pill_html(ocm)}{ref_badge}</div>'
             f'<div class="lb-model-sub"><span class="quant-tag">{escape(ocm["base_quant"])}</span>'
             f'<span>{escape(e["backend"])} · {escape(e["hardware"])}</span>'
             f'<span>· {escape(e["suite"])} [{escape(ver_txt)}] ({escape(cap_txt)})</span></div>'
