@@ -1,0 +1,61 @@
+# MicroBench v5.0 Glimmer 30B unc KTQ m695 TP4 lossless Q0 2-seed.
+# Model block extracted from /srv/radiance/radiance.yaml on CT701.
+# Container: radiance-tp4-lab:2.14.0-w40-final-c24 + /data/oot-plugins-2.14.0-r0.8.0-w40.
+# 4x AMD Radeon AI PRO R9700 32GB (TP4), 210 W cap / -30 mV VDDGFX offset; 0 GPU resets.
+# Q0 prefill off, bf16 KV, f32 state/checkpoint, tp-wire exact: lossless.
+lossless: true
+env:
+  RADIANCE_KTQ_PREFILL: 'off'
+  RADIANCE_AR_EXACT_CODED: '0'
+server:
+  host: 0.0.0.0
+  port: 8000
+cards: [0, 1, 2, 3]
+memory:
+  gpu-headroom-mib: 128
+  host-mib: 184320
+models:
+  muse-glimmer-1.5-30b-uncensored-TP4:
+    aliases: [muse-glimmer-1.5-30b-TP4, muse-glimmer, muse-glimmer-1.5, muse15, muse-glimmer-1.5-30b-uncensored, muse-glimmer-1.5-uncensored, muse15-uncensored]
+    model: /srv/models/muse-glimmer/muse-glimmer-1.5-30b-uncensored-ktq-v1-m695-dflash2.rad
+    override-chat-template: /data/templates/muse-glimmer-1.5-30b.jinja
+    preload: true             # pure TP4 on-demand guest (best c=1 TTFT/TG; 2xTP2 is default)
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 4
+    tp-wire: exact
+    plugin-options:
+      museglimmer_ktq:
+        int8-verify: off
+    p2p: auto
+    placement: all_vram        # 29.85 GiB KTQ m695 (cub K8.0 LM head, +0.00058 KLD) on 4x R9700
+    vision-tower-placement: vram
+    embedding-placement: vram
+    kv-cache-dtype: bf16
+    state-cache-dtype: f32
+    max-model-len: 1048576     # FULL NATIVE 1M CONTEXT
+    max-num-seqs: 16
+    max-num-batched-tokens: 8192
+    prefix-cache-mib: 65536    # 64 GiB RAM prefix cache (~9.5M extra BF16 tokens in RAM)
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-slots: 64
+    checkpoint-interval: 8192
+    checkpoint-policy: tip-only
+    checkpoint-dtype: f32
+    checkpoint-draft-window: true
+    num-speculative-tokens: auto
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-load: on
+    draft-depth-stop: 0.20
+    draft-depth-load-from: 2
+    draft-depth-lawless: 6
+    mm-max-patches: 16384
+    temp: 1.0
+    top-p: 0.95
+    top-k: 64
+    prefill-tail-snapshot: on
+    reasoning-effort-map: "off=none,minimal=low,medium=high,max=xhigh"
