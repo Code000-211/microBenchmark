@@ -1,0 +1,35 @@
+# MicroBench v5.0 Nano 95B native MXFP4 TP4 lossless Q0 2-seed.
+# Model block extracted from /srv/radiance/mb-v5-nano-mxfp4.yaml on CT701.
+# Container: radiance-tp4-lab:2.14.0-w41-final-c24 + /data/oot-plugins-2.14.0-r0.8.0-w41.
+# 4x AMD Radeon AI PRO R9700 32GB (TP4), 210 W cap / -30 mV VDDGFX offset; 0 GPU resets.
+# Q0 prefill off, bf16 KV, f32 state/checkpoint, tp-wire exact: lossless.
+lossless: true
+env:
+  RADIANCE_KTQ_PREFILL: 'off'
+  RADIANCE_AR_EXACT_CODED: '0'
+server:
+  host: "0.0.0.0"
+  port: 8000
+
+memory:
+  gpu-headroom-mib: 256
+
+models:
+  nemochonk-nano-mxfp4:
+    model: /srv/models/nemochonk-nano-mxfp4-native/nemochonk-nano-95b-a7b-preview-native-i8head.rad
+    tp: 4
+    p2p: on
+    tp-wire: exact
+    kv-cache-dtype: bf16
+    state-cache-dtype: f32
+    checkpoint-dtype: f32
+    embedding-placement: ram
+    vision-tower-placement: ram
+    num-speculative-tokens: 3
+    max-model-len: 131072
+    max-num-seqs: 8
+    max-num-batched-tokens: 4096
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    reasoning-effort: high

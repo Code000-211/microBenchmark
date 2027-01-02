@@ -1,0 +1,70 @@
+# MicroBench v5.0 Nano 95B KTQ m382 TP4 lossless Q0 2-seed.
+# Model block extracted from /srv/radiance/radiance.yaml on CT701.
+# Container: radiance-tp4-lab:2.14.0-w41-final-c24 + /data/oot-plugins-2.14.0-r0.8.0-w41.
+# 4x AMD Radeon AI PRO R9700 32GB (TP4), 210 W cap / -30 mV VDDGFX offset; 0 GPU resets.
+# Q0 prefill off, bf16 KV, f32 state/checkpoint, tp-wire exact: lossless.
+lossless: true
+env:
+  RADIANCE_KTQ_PREFILL: 'off'
+  RADIANCE_AR_EXACT_CODED: '0'
+server:
+  host: 0.0.0.0
+  port: 8000
+cards: [0, 1, 2, 3]
+memory:
+  gpu-headroom-mib: 128
+  host-mib: 184320
+models:
+  nemochonk-nano-TP4:
+    aliases: [nemochonk-nano, nemochonk, mistral-5-nano, nemochonk-nano-m382]
+    model: /srv/models/nemochonk-nano-m382/nemochonk-nano-95b-a7b-preview-ktq-v1-m382-e2s1024.rad
+    preload: false
+    pin: false
+    priority: 10
+    park: {vram: none, ram: never, restore: auto}
+    tp: 4
+    p2p: on
+    tp-wire: exact
+    plugin-options:
+      ktqi:
+        moe-h-a8: on
+      nemochonk_ktq:
+        mtp-kv-fp8: false
+        expert-split: width
+    placement: all_vram
+    host-pool-mib: 0
+    vision-tower-placement: disk
+    embedding-placement: vram
+    draft-expert-placement: auto
+    kv-cache-dtype: bf16
+    state-cache-dtype: f32
+    max-model-len: 524288
+    max-num-seqs: 8
+    max-num-batched-tokens: 16384
+    prefill-span: 4
+    prefill-span-pass: step
+    prefill-span-first: on
+    prefill-tail-snapshot: off
+    prefix-cache-mib: 65536    # 64 GiB RAM prefix cache (all_vram model, huge RAM headroom)
+    prefix-cache-ttl: 0
+    prefix-resume: nearest
+    checkpoint-interval: 4096
+    checkpoint-slots: 32
+    checkpoint-policy: geometric-backoff
+    checkpoint-dtype: f32
+    num-speculative-tokens: 3
+    draft-coupling: on
+    draft-verify: traversal
+    draft-depth: adaptive
+    draft-depth-max: 3
+    draft-depth-min: 1
+    draft-depth-stop: 0.20
+    draft-depth-load: on
+    draft-depth-load-from: 2
+    draft-suffix: on
+    draft-suffix-max: 7
+    draft-hybrid: off
+    temp: 1.0
+    top-p: 1.0
+    min-p: 0.005
+    reasoning-effort-map: "off=none,minimal=low,medium=high,xhigh=max"
