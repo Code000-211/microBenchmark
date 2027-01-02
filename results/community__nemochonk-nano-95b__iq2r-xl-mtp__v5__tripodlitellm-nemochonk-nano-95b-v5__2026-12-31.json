@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "model": "nemochonk-nano-95b",
+  "quantization": "iq2r-xl-mtp",
+  "suite": "v5",
+  "max_tokens": null,
+  "label": "TripodLiteLLM-nemochonk-nano-95b-v5",
+  "backend": "radiance",
+  "hardware": "7900xtx, 64 DDR5",
+  "date": "2026-12-31",
+  "notes": "fp8, 200k max.  Single request. Qwen modified the radiance code for this, it is not vanilla.",
+  "overall": {
+    "n": 60,
+    "accuracy": 0.7,
+    "overall_score": 38.44,
+    "token_efficiency_score": 0.96,
+    "mean_completion_tokens": 39780.4,
+    "cutoffs": 0,
+    "scoring_mode": "points",
+    "total_points": 1153.1,
+    "mean_points": 38.44,
+    "max_points": 3000,
+    "completed_accuracy": 0.7,
+    "content_accuracy": 0.7,
+    "format_accuracy": 0.666667,
+    "pair_accuracy": 0.566667,
+    "test_pass_rate": 0.716667,
+    "mean_wall_s": 314.512,
+    "mean_kernel_speedup": 19.926
+  },
+  "categories": {
+    "agentic_planning": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "test_pass_rate": 0.875
+    },
+    "algorithms": {
+      "n": 8,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "compilers": {
+      "n": 8,
+      "accuracy": 0.25,
+      "cutoffs": 0,
+      "content_accuracy": 0.25,
+      "test_pass_rate": 0.25
+    },
+    "databases": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "decision_reasoning": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "test_pass_rate": 0.875
+    },
+    "llm_kernels": {
+      "n": 8,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "ml_opt": {
+      "n": 8,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "test_pass_rate": 0.75
+    },
+    "physics_control": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "retrieval_infra": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "systems": {
+      "n": 8,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    }
+  },
+  "domains": {
+    "opt_agentic_ops": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "test_pass_rate": 0.875
+    },
+    "opt_combinatorial": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "opt_decision_bayes": {
+      "n": 4,
+      "accuracy": 0.75,
+      "cutoffs": 0,
+      "content_accuracy": 0.75,
+      "test_pass_rate": 0.875
+    },
+    "opt_flash_attn_cpp": {
+      "n": 4,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "opt_go_scheduler": {
+      "n": 4,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0,
+      "test_pass_rate": 0
+    },
+    "opt_int4_gemv_cpp": {
+      "n": 4,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "opt_llm_quantizer": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "opt_lossless_codec": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "opt_physics_control": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "opt_rust_graph_sat": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "opt_scientific_ml": {
+      "n": 4,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "opt_sql_query_plan": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "opt_ts_ast_opt": {
+      "n": 4,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0,
+      "test_pass_rate": 0
+    },
+    "opt_vector_ann": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "opt_vm_superopt": {
+      "n": 4,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    }
+  },
+  "languages": {
+    "cpp": {
+      "n": 8,
+      "accuracy": 0.5,
+      "cutoffs": 0,
+      "content_accuracy": 0.5,
+      "test_pass_rate": 0.5
+    },
+    "go": {
+      "n": 4,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0,
+      "test_pass_rate": 0
+    },
+    "python": {
+      "n": 32,
+      "accuracy": 0.8125,
+      "cutoffs": 0,
+      "content_accuracy": 0.8125,
+      "test_pass_rate": 0.84375
+    },
+    "rust": {
+      "n": 8,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "sql": {
+      "n": 4,
+      "accuracy": 1,
+      "cutoffs": 0,
+      "content_accuracy": 1,
+      "test_pass_rate": 1
+    },
+    "typescript": {
+      "n": 4,
+      "accuracy": 0,
+      "cutoffs": 0,
+      "content_accuracy": 0,
+      "test_pass_rate": 0
+    }
+  }
+}
